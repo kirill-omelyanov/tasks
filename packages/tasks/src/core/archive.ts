@@ -188,6 +188,7 @@ export async function authorize(
   const verdict = judgeAuthorization({
     task,
     ancestors: ancestorsOf(tree, task.id),
+    owners: tree.config.owners,
     identity,
     claimed,
     shown: options.label ?? task.id,

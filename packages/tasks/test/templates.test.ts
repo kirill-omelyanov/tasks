@@ -36,6 +36,7 @@ describe("configTemplate", () => {
       },
       agent: { type: "agent", description: "the coding agent" },
     });
+    expect(detected.config.owners).toEqual(["alice"]);
     expect({ ...detected.config.docs }).toEqual({
       engineering: "docs/engineering",
     });
@@ -55,6 +56,9 @@ describe("configTemplate", () => {
       kind: "v2",
       config: defaultConfig(),
     });
+
+    // The example owner is the person of that roster.
+    expect(proposed).toContain("\n# owners: [ada]\n");
 
     const live = configTemplate({ actors: defaultRoster("ada"), live: true });
     expect(live).toContain("\nactors:\n  ada:\n  agent: the coding agent\n");

@@ -149,6 +149,7 @@ actors: # who tasks may be assigned to; once any is listed, other names are refu
   alice: maintainer; approves plans and does releases
   agent: the coding agent
   codex: { type: agent, description: a second coding agent }
+owners: [alice] # people who may write to any task no live claim protects, whoever it is assigned to
 docs: # where the project's documentation lives; an agent brings it up to date before done
   engineering: docs/engineering
   api: ../api-docs

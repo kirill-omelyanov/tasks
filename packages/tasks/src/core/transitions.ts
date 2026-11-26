@@ -820,6 +820,7 @@ function authorize(
   const verdict = judgeAuthorization({
     task,
     ancestors: ancestorsOf(run.tree, task.id),
+    owners: run.tree.config.owners,
     identity: run.identity,
     claimed,
     shown: run.shown(task.id),

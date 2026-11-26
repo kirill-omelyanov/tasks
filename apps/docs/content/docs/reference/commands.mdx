@@ -275,7 +275,9 @@ assigned; then, by name, every
 other actor an open task names — a name to add to the roster, or to correct — and you,
 marked `(you)`. The counts span the listed projects unless `--local`; `listed` is judged by
 this tree's roster alone, so an actor a listed project names in its own `config.yml` shows
-here as not listed. Without a roster the footer says so: any name may be assigned.
+here as not listed. Without a roster the footer says so: any name may be assigned. In a tree
+that names [owners](/docs/reference/configuration#owners), an owner's type reads
+`person · owner` and the footer names them.
 
 ### `tasks list`
 
@@ -437,8 +439,9 @@ would read as a log heading or a conflict marker is refused (exit `2`), as for `
 **Authorization.** A claimed task whose claim is live or unknown is transitioned only by
 its claimant: the same actor and, when the claim has a session, the same session (a claim
 without a session admits the same actor from any session). An assigned task that nobody
-claims, or whose claim is orphaned, is transitioned only by its assignee or the assignee of
-an ancestor. Anything else may be transitioned by anyone. A refusal is exit `4` with
+claims, or whose claim is orphaned, is transitioned only by its assignee, the assignee of
+an ancestor, or an [owner](/docs/reference/configuration#owners) of the tree when its
+`config.yml` names any. Anything else may be transitioned by anyone. A refusal is exit `4` with
 `details.kind` `authorization`. See [authorization and force](/docs/concepts#sessions-and-liveness).
 
 | Command               | From → to                                                               | Also requires                                                                 | `--force` overrides                                   |

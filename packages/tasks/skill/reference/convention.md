@@ -73,7 +73,7 @@ updated: "2026-09-21T16:40:12Z"
 | `priority`        | `urgent`, `high`, `normal`, `low` | Default `normal`; effective priority is the highest among the ancestors.                                            |
 | `depends_on`      | reference list                    | Start gate: each must be `DONE` before `claim` or `done`.                                                           |
 | `finishes_after`  | reference list                    | Finish gate beyond the children: each must be `DONE` or `CANCELLED`.                                                |
-| `assignee`        | actor or `null`                   | Who must act next; with the assignees of its ancestors, alone may transition the task while no live claim holds it. |
+| `assignee`        | actor or `null`                   | Who must act next; only they, an ancestor's assignee or an owner may transition it while no live claim protects it. |
 | `claimed_by`      | actor or `null`                   | Who is working on it now; set by `claim`.                                                                           |
 | `claimed_at`      | timestamp or `null`               | When that claim was taken.                                                                                          |
 | `claimed_session` | session token or `null`           | The claimant's session; `null` for a claim without one.                                                             |
@@ -149,8 +149,8 @@ is effective priority, then `PAUSED` before `TODO`, then `created`.
 - **Authorization:** a live or unknown claim admits only its claimant (same
   actor, same session when one is recorded; a claim without a session admits
   the same actor from any session); an orphaned claim admits anyone the
-  other rules allow; an unclaimed assigned task admits its assignee and the
-  assignees of its ancestors.
+  other rules allow; an unclaimed assigned task admits its assignee, the
+  assignees of its ancestors and the owners `config.yml` names.
 - **Liveness:** `live` (session heartbeat within `session_timeout_minutes`, not
   ended), `orphaned` (older, or ended by `session-end`), `unknown` (no session,
   or no heartbeat file here). Every command run with a session, reads included,
@@ -209,6 +209,7 @@ actors: # who tasks may be assigned to, each with a line on who they are
   alice: maintainer; approves plans and does releases
   agent: the coding agent
   codex: { type: agent, description: a second coding agent }
+owners: [alice] # people who may write to any task no live claim protects
 docs: # where the project's documentation lives; brought up to date before done
   engineering: docs/engineering
   api: ../api-docs
@@ -242,6 +243,13 @@ a mapping (`codex: { type: agent, description: … }`) says so itself; an unlist
 name is a person, `agent` excepted. A person's `pause` keeps the task for them
 (assignee set, `pause tom: IN_PROGRESS → PAUSED` in the log); an agent's leaves
 it free.
+
+`owners` names the people who plan the tree: an owner may transition, and make
+every other write to, any task of it that no live or unknown claim protects,
+whoever it is assigned to. Nothing else changes with the key: an owner holds
+nothing, and `ready` and `mine` answer as without it. An owner is a person,
+listed under `actors` when the tree has a roster; an agent among the owners is
+refused (exit `2`), so the key never widens what you, an agent, may write.
 
 `docs` names where the project's documentation lives: name → path relative to
 the project root, a directory or a file, inside the repository or beside it

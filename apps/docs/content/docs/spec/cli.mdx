@@ -177,8 +177,10 @@ with its alias for a foreign tree, `via` and `session` are `null` when the headi
 configured order, then by name every other actor an open task of the spanned trees names, and the
 caller; each row carries `type` (`person` or `agent`, see [Actors](/docs/spec/sessions#actors)),
 `description` (the roster's line, or `null`), `listed`, and the open tasks the actor is `claimed`
-on and `assigned` to. `projects` and `unavailable` are as in the
-[collection object](/docs/spec/cli#collection-object).
+on and `assigned` to. In a tree that names [owners](/docs/spec/configuration#owners), every
+row carries `owner` as well, `true` for an owner, and an owner no other rule lists gets a row;
+in a tree that names none the key MUST be absent, so its rows keep the shape above. `projects`
+and `unavailable` are as in the [collection object](/docs/spec/cli#collection-object).
 
 ## Commands
 

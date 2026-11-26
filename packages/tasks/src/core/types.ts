@@ -482,6 +482,12 @@ export interface ActorJson {
   claimed: number;
   /** Open tasks the actor must act on: `assignee`. */
   assigned: number;
+  /**
+   * Whether the tree names the actor among its `owners`. Present on every
+   * row of a tree that names owners, and absent in one that names none, so
+   * such a tree keeps the shape it had.
+   */
+  owner?: boolean;
 }
 
 export interface ActorsJson {

@@ -53,7 +53,7 @@ into date objects.
 | `priority` | `urgent` \| `high` \| `normal` \| `low` | default `normal` | How the task ranks in `ready` against others; see [Priority](/docs/spec/lifecycle#priority). |
 | `depends_on` | reference[] | default `[]` | Start-gate references. |
 | `finishes_after` | reference[] | default `[]` | Finish-gate references beyond the task's own children: the task is done only after they are resolved; `cancel` does not wait for them. |
-| `assignee` | string \| null | default `null` | The actor the task waits on: must act next, alone may transition it while unclaimed. Independent of status. |
+| `assignee` | string \| null | default `null` | The actor the task waits on: must act next. While the task is unclaimed, only the assignee, the assignee of an ancestor or an owner of the tree may transition it ([Authorization](/docs/spec/lifecycle#authorization)). Independent of status. |
 | `claimed_by` | string \| null | default `null` | The actor working on the task right now. |
 | `claimed_at` | timestamp \| null | default `null` | When that claim was taken. |
 | `claimed_session` | string \| null | default `null` | The session token of the claimant, when known. |

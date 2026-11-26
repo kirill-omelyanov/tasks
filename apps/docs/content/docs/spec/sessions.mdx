@@ -48,7 +48,8 @@ unlisted name is a person, `agent` excepted. The type tells an actor who comes b
 own work from one whose every run acts under the same name, and it decides what a `pause`
 leaves behind: a person's keeps the task for them, an agent's leaves it free
 ([Transitions](/docs/spec/lifecycle#transitions)). An implementation MUST report the type in
-the [actors object](/docs/spec/cli#actors-object).
+the [actors object](/docs/spec/cli#actors-object). Only a person may be named among the
+tree's [owners](/docs/spec/configuration#owners).
 
 <Callout type="info" title="Non-normative">
   Two actors share one machine in the target mode: the maintainer's terminal

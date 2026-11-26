@@ -188,8 +188,9 @@ logging rules. No other transitions exist.
   protects nothing: the task MAY be transitioned by any actor the remaining rules authorize, and
   the log entry MUST record the superseded session and when it was last seen, as a takeover does.
   Liveness protects live work; authority governs the rest.
-- An assigned task that is not claimed MUST be transitioned only by its assignee or by the
-  assignee of one of its ancestors: authority flows down the tree.
+- An assigned task that is not claimed MUST be transitioned only by its assignee, by the
+  assignee of one of its ancestors — authority flows down the tree — or by an owner of the
+  tree, when its configuration names any ([Owners](/docs/spec/configuration#owners)).
 - Any other task MAY be transitioned by anyone.
 - The same rules authorize every other write to a task — `state`, a dependency edit, `move`,
   `delete` — not only its transitions.

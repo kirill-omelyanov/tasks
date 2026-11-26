@@ -60,6 +60,7 @@ describe("parsing a v2 config.yml", () => {
       sessionTimeoutMinutes: 30,
       archiveResolvedAfterDays: null,
       actors: {},
+      owners: [],
       docs: {},
       customFields: [],
       projects: {},
@@ -234,6 +235,42 @@ docs:
     expect(err.message).toContain('unknown key "statuses"');
     expect(err.message).toContain(FILE);
     expect(err.details).toEqual({ file: FILE, key: "statuses" });
+  });
+
+  it("reads owners as people of the tree, and refuses anyone else", () => {
+    const roster =
+      "actors:\n  alice:\n  bob: reviews\n  agent:\n  codex: { type: agent }\n";
+    expect(v2(`version: 2\n${roster}owners: [bob, alice]\n`).owners).toEqual([
+      "bob",
+      "alice",
+    ]);
+    // Without a roster any person's name will do; absent or empty names none.
+    expect(v2("version: 2\nowners: [carol.d@example.com]\n").owners).toEqual([
+      "carol.d@example.com",
+    ]);
+    expect(v2("version: 2\nowners:\n").owners).toEqual([]);
+    expect(v2("version: 2\nowners: []\n").owners).toEqual([]);
+    expect(v2(`version: 2\n${roster}`).owners).toEqual([]);
+
+    for (const [source, message] of [
+      ["version: 2\nowners: alice\n", "owners must be a list of actors"],
+      ["version: 2\nowners: [007]\n", "is read by YAML as a number"],
+      ["version: 2\nowners: [two words]\n", 'owner "two words" must match'],
+      ["version: 2\nowners: [alice, alice]\n", 'lists "alice" twice'],
+      // An owner is one of the tree's actors when it lists any.
+      [
+        `version: 2\n${roster}owners: [carol]\n`,
+        'owner "carol" is not listed under actors: (alice, bob, agent, codex)',
+      ],
+      // Never an agent: by the conventional name, or by its declared type.
+      ["version: 2\nowners: [agent]\n", 'owner "agent" is an agent'],
+      [`version: 2\n${roster}owners: [agent]\n`, 'owner "agent" is an agent'],
+      [`version: 2\n${roster}owners: [codex]\n`, 'owner "codex" is an agent'],
+    ] as const) {
+      const err = usage(() => v2(source));
+      expect(err.message, source).toContain(message);
+      expect(err.details, source).toMatchObject({ file: FILE, key: "owners" });
+    }
   });
 
   it("reads custom_fields as the project's own keys, and refuses what is not one", () => {
@@ -475,6 +512,24 @@ projects:
   backend: ../backend
   web: "packages/web site"
 `);
+  });
+
+  it("writes the owners after the actors, and nothing when the tree names none", () => {
+    const config = defaultConfig();
+    config.actors.alice = { type: "person", description: null };
+    config.actors.agent = { type: "agent", description: null };
+    expect(renderConfig(config)).not.toContain("owners");
+    config.owners.push("alice");
+    config.docs.engineering = "docs/engineering";
+    expect(renderConfig(config)).toBe(`version: 2
+actors:
+  alice:
+  agent:
+owners: [alice]
+docs:
+  engineering: docs/engineering
+`);
+    expect(v2(renderConfig(config))).toEqual(config);
   });
 
   it("writes the actors, the docs, the custom fields, then the projects, a bare name without a value", () => {

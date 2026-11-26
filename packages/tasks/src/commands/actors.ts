@@ -4,7 +4,9 @@ import {
   actorTypeOf,
   descriptionOf,
   isListed,
+  isOwner,
   listedActors,
+  ownersOf,
 } from "../core/actors.js";
 import { hasOpenStatus } from "../core/derive.js";
 import type { ActorJson, ActorsJson } from "../core/types.js";
@@ -60,7 +62,9 @@ export function actorsCommand(): Command {
         if (fm.assignee !== null) tally(fm.assignee, "assigned");
       }
 
-      const others = [...counts.keys(), context.identity.actor]
+      // An owner of a tree without a roster is named nowhere else.
+      const owners = ownersOf(config);
+      const others = [...counts.keys(), context.identity.actor, ...owners]
         .filter((actor) => !isListed(config, actor))
         .sort();
       const names = new Set([...listedActors(config), ...others]);
@@ -71,6 +75,8 @@ export function actorsCommand(): Command {
         listed: isListed(config, actor),
         claimed: counts.get(actor)?.claimed ?? 0,
         assigned: counts.get(actor)?.assigned ?? 0,
+        // Only where the tree names owners: other trees keep their shape.
+        ...(owners.length > 0 ? { owner: isOwner(config, actor) } : {}),
       }));
       const result: ActorsJson = {
         actor: context.identity.actor,

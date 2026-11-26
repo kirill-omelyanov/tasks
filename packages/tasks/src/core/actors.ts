@@ -45,6 +45,16 @@ export function actorTypeOf(config: Config, actor: string): ActorType {
   return config.actors[actor]?.type ?? defaultActorType(actor);
 }
 
+/** The tree's owners, in configured order; empty when it names none. */
+export function ownersOf(config: Config): readonly string[] {
+  return config.owners;
+}
+
+/** Whether the tree names `actor` among its owners. */
+export function isOwner(config: Config, actor: string): boolean {
+  return config.owners.includes(actor);
+}
+
 function configFileOf(project: Project): string {
   return path.join(project.tasksDir, CONFIG_FILENAME);
 }

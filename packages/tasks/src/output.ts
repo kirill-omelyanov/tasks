@@ -756,7 +756,7 @@ export function renderActors(result: ActorsJson): string {
     ];
     lines.push([
       name,
-      row.type,
+      row.owner === true ? `${row.type} · owner` : row.type,
       description,
       open.length === 0 ? out.dim("—") : open.join(" · "),
     ]);
@@ -767,6 +767,12 @@ export function renderActors(result: ActorsJson): string {
       ? "config.yml lists no actors: any name may be assigned"
       : plural(listed, "listed actor"),
   ];
+  const owners = result.actors.filter((row) => row.owner === true);
+  if (owners.length > 0) {
+    parts.push(
+      `${owners.length === 1 ? "owner" : "owners"} ${owners.map((row) => row.actor).join(", ")}: may write to any task no live claim protects`,
+    );
+  }
   if (result.projects.length > 0) {
     parts.push(`projects ${result.projects.join(", ")}`);
   }

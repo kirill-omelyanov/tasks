@@ -33,6 +33,12 @@ export interface Config {
    */
   actors: Record<string, ActorEntry>;
   /**
+   * The tree's owners, in configured order: people who may write to any task
+   * that no live or unknown claim protects, whoever it is assigned to. Empty
+   * when the tree names none, and then the rules are the ones without them.
+   */
+  owners: string[];
+  /**
    * Name → path relative to the project root, a directory or a file, inside
    * the repository or beside it: where the project's documentation lives,
    * which an agent brings up to date before `done`. Has no prototype.
@@ -71,6 +77,7 @@ export const CONFIG_KEYS = [
   "session_timeout_minutes",
   "archive_resolved_after_days",
   "actors",
+  "owners",
   "docs",
   "custom_fields",
   "projects",
@@ -93,6 +100,7 @@ export function defaultConfig(): Config {
     sessionTimeoutMinutes: DEFAULT_SESSION_TIMEOUT_MINUTES,
     archiveResolvedAfterDays: null,
     actors: Object.create(null) as Record<string, ActorEntry>,
+    owners: [],
     docs: Object.create(null) as Record<string, string>,
     customFields: [],
     projects: Object.create(null) as Record<string, string>,
@@ -345,6 +353,57 @@ function parseV2(
     }
   }
 
+  const owners = doc.owners;
+  if (owners !== undefined && owners !== null) {
+    if (!Array.isArray(owners)) {
+      throw invalid(
+        file,
+        `owners must be a list of actors ([alice]): the people who may write to any task no live claim protects, got ${describe(owners)}.`,
+        "owners",
+      );
+    }
+    const roster = Object.keys(config.actors);
+    for (const owner of owners) {
+      if (typeof owner !== "string") {
+        throw invalid(
+          file,
+          `owners entry ${describe(owner)} is read by YAML as a number, a boolean, null or a collection, not as a name; an owner is an actor, quoted when YAML would take it for something else.`,
+          "owners",
+        );
+      }
+      if (!ACTOR_PATTERN.test(owner)) {
+        throw invalid(
+          file,
+          `owner "${owner}" must match ${ACTOR_PATTERN.source} (letters, digits and . _ @ + -, no spaces).`,
+          "owners",
+        );
+      }
+      if (config.owners.includes(owner)) {
+        throw invalid(file, `owners lists "${owner}" twice.`, "owners");
+      }
+      if (roster.length > 0 && !Object.hasOwn(config.actors, owner)) {
+        throw invalid(
+          file,
+          `owner "${owner}" is not listed under actors: (${roster.join(", ")}); an owner is one of the tree's actors.`,
+          "owners",
+        );
+      }
+      const type = Object.hasOwn(config.actors, owner)
+        ? config.actors[owner]!.type
+        : defaultActorType(owner);
+      if (type === "agent") {
+        // An agent owner would lift the lock a hand-off to a person puts on
+        // the agent, which the convention keeps on purpose.
+        throw invalid(
+          file,
+          `owner "${owner}" is an agent; an owner is a person. A task handed to a person stays out of an agent's reach, and an agent among the owners would undo that.`,
+          "owners",
+        );
+      }
+      config.owners.push(owner);
+    }
+  }
+
   const docs = doc.docs;
   if (docs !== undefined && docs !== null) {
     if (!isMapping(docs)) {
@@ -560,7 +619,8 @@ export async function loadConfig(
 
 /**
  * Canonical `config.yml`: `version` first, then only the keys that differ
- * from their defaults, actors, docs and aliases in their configured order.
+ * from their defaults, actors, owners, docs and aliases in their configured
+ * order.
  */
 export function renderConfig(config: Config): string {
   const lines = [`version: ${CONVENTION_VERSION}`];
@@ -591,6 +651,9 @@ export function renderConfig(config: Config): string {
         if (description !== null) lines.push(`    description: ${description}`);
       }
     }
+  }
+  if (config.owners.length > 0) {
+    lines.push(`owners: [${config.owners.map(yamlScalar).join(", ")}]`);
   }
   const docs = Object.entries(config.docs);
   if (docs.length > 0) {

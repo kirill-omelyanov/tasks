@@ -41,7 +41,11 @@ function exampleRoster(): Record<string, string | null> {
  */
 export function configTemplate(options: ConfigTemplateOptions = {}): string {
   const prefix = options.live === true ? "" : "# ";
-  const roster = Object.entries(options.actors ?? exampleRoster())
+  const actors = options.actors ?? exampleRoster();
+  // The example owner is a person of the roster above it.
+  const owner =
+    Object.keys(actors).find((actor) => actor !== AGENT_ACTOR) ?? "alice";
+  const roster = Object.entries(actors)
     .map(
       ([actor, description]) =>
         `${prefix}  ${yamlScalar(actor)}:${description === null ? "" : ` ${description}`}`,
@@ -69,6 +73,11 @@ version: 2
 # pause keeps the task for them, an agent's leaves it free.
 ${prefix}actors:
 ${roster}
+
+# The owners of this tree: people who may write to any task that no live claim
+# protects, whoever it is assigned to. With an owner listed, a person replans
+# what was given to the agent without --force. Listed actors, persons only.
+# owners: [${yamlScalar(owner)}]
 
 # Where the project's documentation lives, by name, as paths relative to this
 # project's root (a path may leave the repository: ../api-docs); an agent

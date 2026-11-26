@@ -15,6 +15,7 @@ actors:                          # who tasks may be assigned to
   alice: maintainer; approves plans and does releases
   agent: the coding agent
   codex: { type: agent, description: a second coding agent }
+owners: [alice]                  # people who may write to any task no live claim protects
 docs:                            # where the project's documentation lives
   engineering: docs/engineering
   api: ../api-docs
@@ -31,6 +32,7 @@ projects:                        # aliases for sibling trees
 | `session_timeout_minutes` | integer ≥ 1 | 30 | Liveness threshold for claims. |
 | `archive_resolved_after_days` | integer ≥ 1 | none | Resolved subtrees whose root's `updated` is older than this, and that `archive --resolved-before` would take (no open task references them from outside), are reported by validation as not yet archived; `archive --resolved-before` without a value uses it. |
 | `actors` | map actor → one-line description or `null`, or `{ type, description }` | `{}` | The roster: who tasks may be assigned to, each with a line on who they are and a `type`, `person` or `agent`; a bare entry is a person, the name `agent` an agent. See [Actors](/docs/spec/sessions#actors). |
+| `owners` | list of actors | `[]` | The tree's owners: people who may write to any task of it that no live or unknown claim protects, whoever it is assigned to. See [Owners](#owners). |
 | `docs` | map name → relative path | `{}` | Where the project's documentation lives, by name: the locations an agent brings up to date before `done`. See [Documentation](#documentation). |
 | `custom_fields` | list of key names | `[]` | The frontmatter keys of the project's own that manifests may carry beside the defined ten ([Task file](/docs/spec/task-file#serialization)); a name is letters, digits, `_` and `-`, starting with a letter or `_`, and not a defined field. Once any is listed, validation reports a key outside the list as an error and a listed one not at all; empty or absent, an undefined key is a warning. |
 | `projects` | map alias → relative path | `{}` | See [Projects](/docs/spec/projects). |
@@ -48,6 +50,30 @@ SHOULD be diagnosed. Validation reports an open task whose `assignee` or `claime
 unlisted. Keys match the actor pattern and MUST be read as the names written (a name YAML would
 take for a number or a boolean, `007` or `True`, is refused unquoted); a bare name carries
 `null`. Empty or absent, the roster constrains nothing.
+
+## Owners
+
+`owners` names the people who plan the tree. An owner MAY do what the assignee of an ancestor
+may ([Authorization](/docs/spec/lifecycle#authorization)): transition, and make every other
+write to, any task of the tree that no live or unknown claim protects. That is all the key
+changes. An owner holds nothing: what is ready and for whom, the hold of a claimed or assigned
+task over its subtree, the gates and the preconditions of every command are as they are
+without the key, and a live or unknown claim is protected from an owner as from anyone.
+
+Each entry matches the actor pattern and MUST be a person. An entry that names an actor of
+type `agent` ([Actors](/docs/spec/sessions#actors)) — the name `agent`, or a roster entry
+carrying that type — MUST be rejected as a usage error, and so MUST an entry the roster does
+not list when the tree has one. The owners of the tree that holds the task apply. Empty or
+absent, the key changes nothing: authorization is the assignee's and the ancestors' alone.
+
+<Callout type="info" title="Non-normative">
+  Authority flows down from assigned ancestors, and a flat tree has groups, not epics: the
+  person who assigns a task to the agent is nobody's ancestor, so replanning it would mean a
+  force every time, which teaches forcing. Naming that person an owner states once who plans
+  the tree. An agent among the owners would lift the lock a hand-off to a person puts on the
+  agent, which this convention keeps on purpose; admitting agents later would relax the rule,
+  while withdrawing them would tighten it, so the rule starts strict.
+</Callout>
 
 ## Documentation
 

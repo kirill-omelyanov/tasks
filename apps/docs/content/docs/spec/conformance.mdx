@@ -37,7 +37,8 @@ persist derived conditions; or repair drift as a side effect.
 ## Manager
 
 A Manager MUST additionally: implement claiming with authorization, including ancestors'
-assignees, the start gate, session recording, the liveness rules and the cascade liveness rule;
+assignees and the tree's owners, the start gate, session recording, the liveness rules and the
+cascade liveness rule;
 implement `handoff`, `session-check`, `heartbeat` and `session-end`; detect at
 least the [validation](/docs/spec/task-file#validation) findings at the given severities and confine repair to
 `index.md`; archive subtrees with path reservation, merge and dependent checks, and purge them;

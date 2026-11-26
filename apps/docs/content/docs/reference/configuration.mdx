@@ -37,6 +37,11 @@ version: 2
 #   alice:
 #   agent: the coding agent
 
+# The owners of this tree: people who may write to any task that no live claim
+# protects, whoever it is assigned to. With an owner listed, a person replans
+# what was given to the agent without --force. Listed actors, persons only.
+# owners: [alice]
+
 # Where the project's documentation lives, by name, as paths relative to this
 # project's root (a path may leave the repository: ../api-docs); an agent
 # brings the listed documentation up to date before done.
@@ -83,6 +88,12 @@ version: 2
         "The roster: who tasks may be assigned to, each with a line on who they are. Once any is listed, assign, handoff, new --assign and --as refuse other names.",
       type: "map of actor → line or null",
       default: "{}",
+    },
+    owners: {
+      description:
+        "The people who plan the tree: an owner may write to any task that no live or unknown claim protects, whoever it is assigned to. Persons only, listed under actors when the tree has a roster.",
+      type: "list of actors",
+      default: "[]",
     },
     docs: {
       description:
@@ -201,6 +212,39 @@ open tasks, and the names in use that it lacks. Without the key, any name may be
 and `agent`, or the names given (run as `agent`, the bare form is refused: name the
 person); without the flag the scaffold carries those two names commented out, ready to
 switch on.
+
+### `owners`
+
+```yaml
+owners: [alice]
+```
+
+The people who plan the tree. Without the key, an assigned task that nobody claims is
+written only by its assignee or the assignee of an ancestor — and in a flat tree, where
+tasks sit under groups and not under epics, the person who ran `tasks assign <task> agent`
+is nobody's ancestor: `priority`, `defer`, `unassign`, `done` and `claim` on that task are
+then refused to them, and replanning means `--force` every time.
+
+An owner may do what the assignee of an ancestor may, on every task of the tree: any
+transition, and every other write — `state`, a dependency edit, `move`, `delete`. Three
+things stay as they are:
+
+- **A live claim is protected.** A task claimed by a session that is live, or whose
+  liveness cannot be judged, is written only by its claimant; an owner needs `--force`
+  there like anyone. An orphaned claim protects nothing, from an owner either.
+- **An owner holds nothing.** The key changes who may write and nothing about what is
+  ready: `tasks ready` and `tasks mine` answer the same with and without it, for the owner
+  and for the agent, and a claimed or assigned ancestor still holds its subtree.
+- **An owner is a person.** `owners: [agent]`, or an actor the roster gives `type: agent`,
+  is refused with exit `2`: a task handed to a person stays out of an agent's reach, and an
+  agent among the owners would undo that. When the tree has a roster, an owner is one of
+  its actors; a name it lacks is refused the same way.
+
+The owners of the tree that holds the task apply, so a listed project names its own.
+[`tasks actors`](/docs/reference/commands#tasks-actors) marks them, and a refusal names
+them: `… only agent, the assignee of an ancestor or the owner of this tree (alice) may …`.
+A CLI older than this key refuses a tree that carries it, as it refuses any key it does
+not know.
 
 ### `docs`
 

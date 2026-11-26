@@ -57,8 +57,10 @@ Paragraphs marked **Non-normative** are explanation, not requirement.
 - **Actor** — an identity string, opaque to implementations: a person, an agent, a tool.
   **Session** — a token identifying one run of an agent, opaque likewise; both follow the pattern
   under [Actors](/docs/spec/sessions#actors). **Claimant** — the actor working on a task right now. **Assignee** —
-  the actor a task waits on: who must act on it next, and who alone may transition it while it is
-  not claimed.
+  the actor a task waits on: who must act on it next. While the task is not claimed, it is
+  transitioned only by the assignee, the assignee of an ancestor, or an owner of the tree
+  ([Authorization](/docs/spec/lifecycle#authorization)). **Owner** — a person the tree's
+  configuration names among its `owners`.
 - **Start gate** — the conditions under which a task may be claimed. **Finish gate** — the
   conditions under which a task may be done. **Situation** — the one word an overview says about
   a task, computed from its status and its surroundings (see [Situation](/docs/spec/lifecycle#situation)).
@@ -87,6 +89,11 @@ revisions loses nothing; validation reports such a key as a warning. A configura
 implementation does not know is a usage error (see [Configuration](/docs/spec/configuration)), so an older
 implementation refuses a newer tree rather than misreading it. Field meanings MUST NOT change,
 fields MUST NOT be removed, constraints MAY be relaxed but MUST NOT be tightened.
+
+The `owners` key of [Configuration](/docs/spec/configuration#owners) is such a relaxation.
+`assignee` still means what it meant, the actor who must act on the task next; a tree that
+names owners lets them write to the task as well, and a tree without the key is authorized as
+before.
 
 ## Design constraints
 

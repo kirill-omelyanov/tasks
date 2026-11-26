@@ -76,6 +76,8 @@ export interface TreeSpec {
     string,
     string | null | { type?: ActorType; description?: string | null }
   >;
+  /** The tree's owners: people of the roster, when it has one. */
+  owners?: string[];
   /** Documentation locations: name → path relative to the project root. */
   docs?: Record<string, string>;
   /** The project's own frontmatter keys, declared. */
@@ -175,6 +177,7 @@ export function specConfig(spec: TreeSpec): Config {
             description: value.description ?? null,
           };
   }
+  config.owners.push(...(spec.owners ?? []));
   Object.assign(config.docs, spec.docs ?? {});
   config.customFields.push(...(spec.custom_fields ?? []));
   Object.assign(config.projects, spec.projects ?? {});

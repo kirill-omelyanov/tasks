@@ -491,6 +491,15 @@ one), `description` is the roster's line or `null`, `listed` whether `config.yml
 actor, `claimed` and `assigned` count the open tasks across the spanned trees. `projects`
 and `unavailable` are as in the collection object.
 
+In a tree whose `config.yml` names [`owners`](/docs/reference/configuration#owners), every
+row carries one more key, `owner`: `true` for an owner, `false` for anyone else, and an
+owner that nothing else lists gets a row of its own. In a tree that names none the key is
+absent, so the rows above are the whole shape there.
+
+```json
+{ "actor": "alice", "type": "person", "description": "maintainer; approves plans and does releases", "listed": true, "claimed": 1, "assigned": 2, "owner": true }
+```
+
 ### `state`
 
 ```json

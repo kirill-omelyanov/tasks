@@ -142,8 +142,10 @@ these lists. A transition adds `cascaded` (the ids a cascade reached) and `holds
 descendants the task now holds) where they apply. A dry run of `defer`, `schedule` or `cancel`
 (`--dry-run`) answers as the real run would: when that would succeed, the task object as it
 stands with `dry_run: true` and `cascaded`, the tasks the cascade would reach (`cancel` adds
-`dependents` as above); when it would be refused, the same refusal, with `cascaded` added to
-its `details`.
+`dependents` as above); when it would be refused, the same refusal. A refusal met once the
+task's status allows the command — of authorization, of a `BACKLOG` ancestor, of a claim the
+cascade would cross — carries `cascaded` in its `details`; an earlier one starts no cascade
+and is the real run's, unchanged.
 
 ## Collection object
 

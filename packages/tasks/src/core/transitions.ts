@@ -638,7 +638,9 @@ interface Outcome {
  * Decide everything from the fresh tree, then write. The order of the checks
  * follows the precondition column of the spec's table, so the first refusal
  * a caller sees is the one the table names first. A dry run stops before
- * the write; refused, it carries what the cascade would have reached.
+ * the write. Refused once the status allows the command, it carries what the
+ * cascade would have reached; a task that is not there, or whose status the
+ * command does not apply to, starts no cascade and is refused as it is.
  */
 async function decide(run: Run, id: string): Promise<Outcome> {
   checkListedValue(run);

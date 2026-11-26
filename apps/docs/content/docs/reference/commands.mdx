@@ -592,11 +592,15 @@ tasks cancel ops/payments -m "moved to the provider" --dry-run
 ```
 
 When the real run would be refused, the dry run is refused the same way, exit code and
-`details.kind` included, and names the reach beside the refusal: a cascade stopped by a
-live claim is exit `4`, `cascade-claim`, with `details.claims` as always and
-`details.cascaded` listing what the cascade would have reached. With `--force` the preview
-is of the forced run. Under `--json` a successful dry run is the task object as it stands
-plus `dry_run: true` and `cascaded`.
+`details.kind` included. A refusal met once the task's status allows the command —
+authorization, a `BACKLOG` ancestor above a `schedule`, a live claim beneath — names the
+reach beside it: a cascade stopped by a live claim is exit `4`, `cascade-claim`, with
+`details.claims` as always and `details.cascaded` listing what the cascade would have
+reached. An earlier refusal — a missing `-m`, a task that is not there, a status the
+command does not apply to — starts no cascade and is exactly the real run's. With
+`--force` the preview is of the forced run. Under `--json` a successful dry run is the
+task object as it stands plus `dry_run: true` and `cascaded`; `--fields` trims it like any
+task object, so name those two keys to keep them.
 
 ### `tasks schedule`
 

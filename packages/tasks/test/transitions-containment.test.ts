@@ -906,18 +906,23 @@ describe("--dry-run", () => {
       [["defer", "done", "--as", "alice"], 4],
       [["defer", "epic"], 2],
     ];
-    const kinds: unknown[] = [];
+    const refusals: unknown[] = [];
     for (const [argv, code] of cases) {
       const dry = await sandbox.run(...argv, "--dry-run", "--json");
       expect(dry.code, argv.join(" ")).toBe(code);
-      kinds.push(errorOf(dry).details?.kind);
+      // No cascade would start, so there is no reach to name.
+      expect(errorOf(dry).details ?? {}, argv.join(" ")).not.toHaveProperty(
+        "cascaded",
+      );
+      refusals.push(errorOf(dry));
     }
     // Not even the lock directory a refused write leaves behind.
     expect(await treeFiles(sandbox)).toEqual(before);
+    // The real run's refusal, to the letter.
     for (const [index, [argv, code]] of cases.entries()) {
       const real = await sandbox.run(...argv, "--json");
       expect(real.code, argv.join(" ")).toBe(code);
-      expect(errorOf(real).details?.kind, argv.join(" ")).toEqual(kinds[index]);
+      expect(errorOf(real), argv.join(" ")).toEqual(refusals[index]);
     }
   });
 
@@ -945,5 +950,15 @@ describe("--dry-run", () => {
       dry_run: true,
       cascaded: ["epic/a"],
     });
+    // Like any key of a task object, the two go when they are not named.
+    const trimmed = await sandbox.run(
+      "defer",
+      "epic",
+      "--dry-run",
+      "--json",
+      "--fields",
+      "id,status",
+    );
+    expect(trimmed.json()).toEqual({ id: "epic", status: "TODO" });
   });
 });

@@ -43,7 +43,7 @@ export function mineRows(span: Span): DerivedTask[] {
 export function mineCommand(): Command {
   return new Command("mine")
     .description(
-      "open tasks you have claimed or are assigned, each with its situation; the JSON carries each task's last log entry; spans the listed projects",
+      "open tasks you have claimed or are assigned, each with its situation; the JSON carries each task's last log entry; spans the listed projects; --as <actor> lists what is on that actor (`tasks mine --as agent`)",
     )
     .option("--local", "the local tree only, not the projects it lists")
     .option("--json", "emit machine-readable JSON")

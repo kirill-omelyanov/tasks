@@ -67,7 +67,7 @@ export function buildCli(): Command {
     )
     .option(
       "--as <actor>",
-      "act as this actor; the identity that would have acted is logged as the operator",
+      "act as this actor, and on a read see what they see (`tasks ready --as agent` is the agent's queue); a write logs the identity that would have acted as the operator",
     )
     .option(
       "--session <token>",

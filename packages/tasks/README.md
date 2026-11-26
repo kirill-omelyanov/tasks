@@ -50,6 +50,9 @@ show one computed **situation** per task — `ready`, `blocked by X`,
 `tasks` with no command says where you stand in a tree — what is on you, what
 is in work, what is free to take, what waits in the backlog — and names the
 four commands to go on with; `tasks --help` lists every command by purpose.
+`tasks ready --as agent` is the agent's queue, in the order it will take it.
+For a person at the command line, see
+[looking and planning](https://agenttasks.dev/docs/guides/planning).
 
 ## Commands
 

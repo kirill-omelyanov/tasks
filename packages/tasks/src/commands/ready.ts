@@ -34,7 +34,7 @@ export function readyCommand(): Command {
   return priorityOption(
     scopeOptions(
       new Command("ready").description(
-        "the tasks free for you to take, best first: effective priority, then paused before todo, then oldest; --priority keeps a level and above; spans the listed projects",
+        "the tasks free for you to take, best first: effective priority, then paused before todo, then oldest; --priority keeps a level and above; spans the listed projects; --as <actor> lists that actor's instead, so `tasks ready --as agent` is what the agent takes next",
       ),
     ),
   )

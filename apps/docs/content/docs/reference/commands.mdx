@@ -19,7 +19,7 @@ them to any invocation:
 | Option              | Effect                                                                                                                                      |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `-C`, `--dir <dir>` | Start the search for `.tasks/` in `<dir>` instead of the current directory. For `init`, the directory to scaffold in.                        |
-| `--as <actor>`      | Act as this actor. The identity that would have acted is recorded as the operator: `alice via agent`. On a command that opens the tree, it must be listed when `config.yml` lists [actors](/docs/reference/configuration#actors). See [the actor](/docs/reference/configuration#the-actor). |
+| `--as <actor>`      | Act as this actor. On a read that is looking through their eyes, with nothing written and nothing logged: `tasks ready --as agent` is the agent's queue. On a write, the identity that would have acted is recorded as the operator: `alice via agent`. On a command that opens the tree, it must be listed when `config.yml` lists [actors](/docs/reference/configuration#actors). See [the actor](/docs/reference/configuration#the-actor). |
 | `--session <token>` | The session token, else `TASKS_SESSION`. Recorded on claims and in every log heading. See [sessions](/docs/reference/configuration#the-session). |
 | `-v`, `--version`   | Print the CLI version and exit `0`.                                                                                                          |
 | `-h`, `--help`      | Print help for the program or a command and exit `0`.                                                                                        |
@@ -328,6 +328,10 @@ local tree and keeps the set to it; `--all` lifts a configured scope and spans a
 level, an inherited level counting: `ready --priority high` is the urgent and high work you
 could take.
 
+The set is the calling actor's, so **`tasks ready --as agent`** is the agent's: its queue,
+in the order `claim --next` will take it. That is what a person planning looks at — see
+[looking and planning](/docs/guides/planning). A read under `--as` writes and logs nothing.
+
 An empty set is success: exit `0` with `"count": 0`. **Fails** with exit `3` when
 `--scope` names no task or group, and exit `2` when `--scope` and `--all` are combined or
 `--priority` names a level outside the four.
@@ -349,7 +353,7 @@ last activity — is in the JSON, as `last_entry` on every row, where an agent's
 reads it; a person reads it with [`tasks show`](#tasks-show) or
 [`tasks log <task>`](#tasks-log). What was left for you is in the task's files (`## Notes`
 of `task.md`, `design.md`, `state.md`). Not restricted by `scope`. Use `--as <actor>` to see
-someone else's.
+someone else's: `tasks mine --as agent` is what is on the agent, its claims and its inbox.
 
 ### `tasks actors`
 

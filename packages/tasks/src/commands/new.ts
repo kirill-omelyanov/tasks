@@ -68,28 +68,31 @@ function pathPart(arg: string): string {
  * The title is the first heading of the body, so it is one line of text.
  * With one argument and no title the message says which of the two is
  * missing: an argument that is no path was meant as the title, and the path
- * is what the caller left out.
+ * is what the caller left out. No title at all was the parser's refusal
+ * while the parser required one, so its `kind` is still `parser`; a blank
+ * title was never the parser's to refuse.
  */
 function parseTitle(arg: string, words: string[]): string {
   const title = words.join(" ").trim();
   if (title.length === 0) {
+    const kind = words.length === 0 ? { kind: "parser" } : {};
     const rest = pathPart(arg);
     if (isTaskPath(rest)) {
       throw TaskError.usage(
         `A task needs a title after its path: tasks new ${arg} "<title>".`,
-        { path: arg, title },
+        { ...kind, path: arg, title },
       );
     }
     if (rest.endsWith("/") && isTaskPath(rest.slice(0, -1))) {
       throw TaskError.usage(
         `"${arg}" says where the task goes; it needs the task's own name and a title: tasks new ${arg}<name> "<title>".`,
-        { path: arg, title },
+        { ...kind, path: arg, title },
       );
     }
     const slug = slugOf(arg);
     throw TaskError.usage(
       `tasks new needs the task's path before its title, for example \`tasks new ${slug ?? "<path>"} ${JSON.stringify(arg)}\`. The path is where the task goes and how it is named from then on: ${PATH_RULE}.`,
-      { title: arg, suggestion: slug },
+      { ...kind, title: arg, suggestion: slug },
     );
   }
   if (/[\r\n]/.test(title)) {

@@ -448,7 +448,10 @@ describe("new: what a person types", () => {
     expect(error.message).toContain(
       'a path is one or more names joined by "/", each of lower-case letters, digits and hyphens',
     );
+    // A missing argument was the parser's refusal in 1.0.0: the kind a
+    // caller branched on then is still there.
     expect(error.details).toEqual({
+      kind: "parser",
       title: "No path at all",
       suggestion: "no-path-at-all",
     });
@@ -459,11 +462,21 @@ describe("new: what a person types", () => {
     expect(errorOf(path1).message).toBe(
       'A task needs a title after its path: tasks new ops/refund "<title>".',
     );
+    expect(errorOf(path1).details).toEqual({
+      kind: "parser",
+      path: "ops/refund",
+      title: "",
+    });
     const group = await sandbox.run("new", "ops/payments/", "--json");
     expect(group.code).toBe(2);
     expect(errorOf(group).message).toContain(
       'it needs the task\'s own name and a title: tasks new ops/payments/<name> "<title>".',
     );
+    expect(errorOf(group).details).toMatchObject({ kind: "parser" });
+    // A blank title was given, and refused by the command then as now.
+    const blank = await sandbox.run("new", "ops/refund", " ", "--json");
+    expect(blank.code).toBe(2);
+    expect(errorOf(blank).details).toEqual({ path: "ops/refund", title: "" });
     expect(await sandbox.exists(".tasks/ops")).toBe(false);
   });
 

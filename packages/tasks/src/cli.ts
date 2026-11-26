@@ -164,11 +164,18 @@ function commandName(command: Command): string {
  * The arguments beyond what `command` declares. The parser hands them over
  * without a word, so a command that takes one task and is given two acts on
  * the first alone; a variadic argument takes everything, and nothing is left.
+ *
+ * `--json` is never among them. A group named without a subcommand (`dep`)
+ * lets unknown options through to answer with its own usage error, so the
+ * parser hands `--json` over as an argument; it shaped the answer all the
+ * same, as it does wherever it stands on the line.
  */
 function unusedArguments(command: Command): string[] {
   const declared = command.registeredArguments;
   if (declared.some((argument) => argument.variadic)) return [];
-  return command.args.slice(declared.length);
+  return command.args
+    .slice(declared.length)
+    .filter((argument) => argument !== "--json");
 }
 
 /** What the command takes, for the warning: `one task`, `<task> <actor>`. */

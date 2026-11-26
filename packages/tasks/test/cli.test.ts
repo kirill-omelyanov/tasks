@@ -650,6 +650,17 @@ describe("arguments a command does not take", () => {
     const unknown = await sandbox.run("show", "a", "b", "--bogus", "--json");
     expect(unknown.code).toBe(ExitCode.Usage);
     expect(JSON.parse(unknown.stderr)).not.toHaveProperty("ignored");
+    // A group without its subcommand: `--json` shaped the answer, so it is
+    // not named as ignored.
+    for (const group of ["dep", "after", "hooks", "skill", "completion"]) {
+      const bare = await sandbox.run(group, "--json");
+      expect(bare.code, group).toBe(ExitCode.Usage);
+      expect(bare.stdout, group).toBe("");
+      expect(JSON.parse(bare.stderr), group).not.toHaveProperty("ignored");
+    }
+    // What such a group was given beside it still is.
+    const extra = await sandbox.run("dep", "--bogus", "--json");
+    expect(JSON.parse(extra.stderr)).toMatchObject({ ignored: ["--bogus"] });
   });
 });
 

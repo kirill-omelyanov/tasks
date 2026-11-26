@@ -256,8 +256,9 @@ with its syntax: `tasks <command> --help`.
   (`--ids short` on `mine`, `ready` and `list` prints each task's shortest
   name for a person; the JSON keeps the id whole);
   `show <task> [--archived]`; `resume <task>`; `actors`;
-  `log <task> [--since <when>] [--actor <actor>]`;
-  `log --since <when> [--actor <actor>] [--scope <path>] [--archived]`;
+  `log <task> [--since <when>] [--actor <actor>] [--oneline]`;
+  `log --since <when> [--actor <actor>] [--scope <path>] [--archived] [--oneline]`
+  (`--oneline`: one line per entry, to scan);
   `dep list <task>`; `after list <task>`; `validate [--fix]`.
 - **Work a task:** `claim <task>` / `claim --next`; `state <task> [--edit]`;
   `log <task> "<text>"`; `note <task> "<text>"`; `pause <task> -m <text>`;

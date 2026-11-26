@@ -29,7 +29,7 @@ import { ExitCode } from "../src/errors.js";
 import type { TreeSpec } from "./fixtures.js";
 import { writeTree } from "./fixtures.js";
 import type { CliResult, Sandbox } from "./helpers.js";
-import { makeSandbox, treeSandbox } from "./helpers.js";
+import { asTerminal, makeSandbox, treeSandbox } from "./helpers.js";
 
 let sandbox: Sandbox;
 
@@ -2140,13 +2140,13 @@ describe("time in overviews", () => {
     });
     for (const argv of [["list"], ["ready"], ["tree"], ["mine"]]) {
       const out = plain((await sandbox.run(...argv)).stdout);
-      expect(out, argv.join(" ")).toMatch(/SITUATION\s+UPDATED\s+PRIORITY/);
+      expect(out, argv.join(" ")).toMatch(/SITUATION\s+UPDATED\s+TITLE/);
       expect(out, argv.join(" ")).not.toContain("CREATED");
     }
     const sorted = plain(
       (await sandbox.run("list", "--sort", "created")).stdout,
     );
-    expect(sorted).toMatch(/SITUATION\s+CREATED\s+UPDATED\s+PRIORITY/);
+    expect(sorted).toMatch(/SITUATION\s+CREATED\s+UPDATED\s+TITLE/);
     const bounded = plain(
       (await sandbox.run("list", "--created-since", "2025-01-01")).stdout,
     );
@@ -2187,6 +2187,102 @@ describe("overview width", () => {
       expect(out, argv.join(" ")).toContain(title);
       expect(out, argv.join(" ")).not.toContain("…");
     }
+  });
+});
+
+describe("overview columns", () => {
+  const PLAIN: TreeSpec = {
+    tasks: {
+      "ops/a": {},
+      "ops/b": { status: "BACKLOG" },
+      "ops/c": { assignee: "tester" },
+    },
+  };
+  const OVERVIEWS = [["list"], ["ready"], ["tree"], ["mine"]];
+
+  function heading(text: string): string[] {
+    return plain(text)
+      .split("\n")[0]!
+      .trim()
+      .split(/\s{2,}/);
+  }
+
+  it("print neither PRIORITY nor LABELS while no row has a value there", async () => {
+    sandbox = await treeSandbox(PLAIN);
+    for (const argv of OVERVIEWS) {
+      const out = (await sandbox.run(...argv)).stdout;
+      expect(heading(out), argv.join(" ")).toEqual([
+        argv[0] === "tree" ? "TASK" : "ID",
+        "SITUATION",
+        "UPDATED",
+        "TITLE",
+      ]);
+    }
+  });
+
+  it("bring PRIORITY back as soon as one task has a level other than normal", async () => {
+    sandbox = await treeSandbox(PLAIN);
+    expect((await sandbox.run("priority", "ops/c", "high")).code).toBe(0);
+    for (const argv of OVERVIEWS) {
+      const out = (await sandbox.run(...argv)).stdout;
+      expect(heading(out), argv.join(" ")).toEqual([
+        argv[0] === "tree" ? "TASK" : "ID",
+        "SITUATION",
+        "UPDATED",
+        "PRIORITY",
+        "TITLE",
+      ]);
+      expect(plain(out), argv.join(" ")).toMatch(/\bc\s.*\shigh\s/);
+    }
+    // A listing the high task is not in has nothing to show in the column.
+    const backlog = (await sandbox.run("list", "--backlog")).stdout;
+    expect(heading(backlog)).not.toContain("PRIORITY");
+  });
+
+  it("bring LABELS back as soon as one row carries a label, each on its own", async () => {
+    sandbox = await treeSandbox({
+      tasks: { ...PLAIN.tasks, "ops/d": { state: true } },
+    });
+    for (const argv of [["list"], ["ready"], ["tree"]]) {
+      const out = (await sandbox.run(...argv)).stdout;
+      expect(heading(out), argv.join(" ")).toEqual([
+        argv[0] === "tree" ? "TASK" : "ID",
+        "SITUATION",
+        "UPDATED",
+        "LABELS",
+        "TITLE",
+      ]);
+      expect(plain(out)).toMatch(/\bd\s+ready\s+\S+\s+started\s/);
+    }
+  });
+
+  it("give the freed width to the title", async () => {
+    const title = "A title that needs the whole of the line it is given";
+    sandbox = await treeSandbox({
+      tasks: {
+        "ops/payments/refund-round-rounding": { title },
+        "ops/payments/other": { title: "Short" },
+      },
+    });
+    /** The title as the row of the long task shows it at 80 columns. */
+    const shownTitle = async (): Promise<string> => {
+      const listed = await asTerminal({ stdout: 80 }, () =>
+        sandbox.run("list"),
+      );
+      const row = plain(listed.stdout)
+        .split("\n")
+        .find((line) => line.startsWith("ops/payments/refund-round-rounding"))!;
+      expect(row.length).toBeLessThanOrEqual(80);
+      return row.slice(row.lastIndexOf("  ") + 2);
+    };
+    // Id, situation and age leave the title what is left of 80 columns.
+    const free = await shownTitle();
+    expect(free).toBe("A title that needs the …");
+    // One row with a priority brings the column back: ten columns less.
+    await sandbox.run("priority", "ops/payments/other", "low");
+    const squeezed = await shownTitle();
+    expect(squeezed).toBe("A title that …");
+    expect(free.length - squeezed.length).toBe("PRIORITY".length + 2);
   });
 });
 

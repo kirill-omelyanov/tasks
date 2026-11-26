@@ -411,33 +411,59 @@ function priorityCell(d: DerivedTask): string {
   return priorityLabel(d) ?? "";
 }
 
+/** The columns of one overview: its headings, and a task's cells beneath them. */
+interface Columns {
+  head: string[];
+  /** The cells after the task's name: from SITUATION to TITLE. */
+  cells(d: DerivedTask): string[];
+}
+
+/**
+ * The columns an overview of `rows` prints, `first` naming the task. PRIORITY
+ * and LABELS are there only when some row has something to say in them: a
+ * column that is empty in every row tells nothing, and its width is the
+ * title's to use. A level other than `normal` and every label are still
+ * always shown, since the row that has one brings its column back.
+ */
+function overviewColumns(
+  rows: readonly DerivedTask[],
+  options: OverviewOptions,
+  first: string,
+): Columns {
+  const now = options.now ?? new Date();
+  const priority = rows.some((d) => priorityLabel(d) !== null);
+  const labelled = rows.some((d) => labels(d, now).length > 0);
+  return {
+    head: [
+      first,
+      "SITUATION",
+      ...timeHeads(options),
+      ...(priority ? ["PRIORITY"] : []),
+      ...(labelled ? ["LABELS"] : []),
+      "TITLE",
+    ],
+    cells: (d) => [
+      situationCell(d),
+      ...timeCells(d, options),
+      ...(priority ? [priorityCell(d)] : []),
+      ...(labelled ? [labels(d, now).join(" · ")] : []),
+      d.snapshot.task.title,
+    ],
+  };
+}
+
 /** The overview of `ready` and `list`: one row per task, by situation. */
 export function renderOverview(
   rows: DerivedTask[],
   options: OverviewOptions = {},
 ): string {
   if (rows.length === 0) return ui.dim(options.empty ?? "No tasks.");
-  const now = options.now ?? new Date();
-  const head = [
-    "ID",
-    "SITUATION",
-    ...timeHeads(options),
-    "PRIORITY",
-    "LABELS",
-    "TITLE",
-  ];
-  const lines: Array<string[] | string> = [headingRow(head)];
+  const columns = overviewColumns(rows, options, "ID");
+  const lines: Array<string[] | string> = [headingRow(columns.head)];
   for (const d of rows) {
-    lines.push([
-      shownId(d, options.project),
-      situationCell(d),
-      ...timeCells(d, options),
-      priorityCell(d),
-      labels(d, now).join(" · "),
-      d.snapshot.task.title,
-    ]);
+    lines.push([shownId(d, options.project), ...columns.cells(d)]);
   }
-  return aligned(lines, fitFor(head, options));
+  return aligned(lines, fitFor(columns.head, options));
 }
 
 interface TreeNode {
@@ -641,16 +667,8 @@ export function renderTree(
 ): string {
   if (rows.length === 0) return ui.dim(options.empty ?? "No tasks.");
   const roots = nestRows(rows, options);
-  const now = options.now ?? new Date();
-  const head = [
-    "TASK",
-    "SITUATION",
-    ...timeHeads(options),
-    "PRIORITY",
-    "LABELS",
-    "TITLE",
-  ];
-  const lines: Array<string[] | string> = [headingRow(head)];
+  const columns = overviewColumns(rows, options, "TASK");
+  const lines: Array<string[] | string> = [headingRow(columns.head)];
   const walk = (list: TreeLine[], depth: number) => {
     const indent = "  ".repeat(depth);
     for (const line of list) {
@@ -659,21 +677,14 @@ export function renderTree(
         lines.push([`${indent}${out.dim(line.name)}`]);
       } else {
         const { d } = line.task;
-        lines.push([
-          `${indent}${line.name}`,
-          situationCell(d),
-          ...timeCells(d, options),
-          priorityCell(d),
-          labels(d, now).join(" · "),
-          d.snapshot.task.title,
-        ]);
+        lines.push([`${indent}${line.name}`, ...columns.cells(d)]);
         lines.push(...finishesAfterLines(d, `${indent}  `));
       }
       walk(line.children, depth + 1);
     }
   };
   walk(foldSiblings(roots.map(foldingOf)), 0);
-  return aligned(lines, fitFor(head, options));
+  return aligned(lines, fitFor(columns.head, options));
 }
 
 /**
@@ -708,28 +719,14 @@ export function renderMine(
     return ui.dim(options.empty ?? "Nothing claimed by or assigned to you.");
   }
   const now = options.now ?? new Date();
-  const head = [
-    "ID",
-    "SITUATION",
-    ...timeHeads(options),
-    "PRIORITY",
-    "LABELS",
-    "TITLE",
-  ];
-  const lines: Array<string[] | string> = [headingRow(head)];
+  const columns = overviewColumns(rows, options, "ID");
+  const lines: Array<string[] | string> = [headingRow(columns.head)];
   for (const d of rows) {
-    lines.push([
-      shownId(d, options.project),
-      situationCell(d),
-      ...timeCells(d, options),
-      priorityCell(d),
-      labels(d, now).join(" · "),
-      d.snapshot.task.title,
-    ]);
+    lines.push([shownId(d, options.project), ...columns.cells(d)]);
     const entry = d.derived.last_entry;
     if (entry !== null) lines.push(...entryLines(entry, now));
   }
-  return aligned(lines, fitFor(head, options));
+  return aligned(lines, fitFor(columns.head, options));
 }
 
 /**

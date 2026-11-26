@@ -333,6 +333,10 @@ unchanged: the rows in the order asked for, `created` and `updated` on each task
 `--reverse` without `--sort`, a `--sort` key other than the two, or a bound outside the
 grammar exit `2`.
 
+An overview prints the PRIORITY and LABELS columns only when some row has something there —
+a level other than `normal`, a label — so a listing where every priority is `normal` and
+nothing is labelled gives their width to the titles; one such row brings its column back.
+
 In a terminal, an overview fits the window: when a row would wrap, TITLE gives way first and
 is cut with an ellipsis, then SITUATION, then LABELS, each down to a floor; ids, ages and
 priorities are never cut, and `show` has the full text. Output that is piped or redirected

@@ -151,7 +151,8 @@ function __tasks_complete
     ${CANDIDATES} $tokens[2..-1] "$current" 2>/dev/null
 end
 
-complete -c tasks -f -a '(__tasks_complete)'
+# -k: in the order given, which for commands is the order of the help.
+complete -c tasks -f -k -a '(__tasks_complete)'
 `;
 
 const SCRIPTS: Readonly<Record<Shell, string>> = {

@@ -382,21 +382,49 @@ describe("the completion scripts", () => {
   );
 
   it.skipIf(!hasShell("fish"))(
-    "fish: loads without an error and lists the candidates with their descriptions",
+    "fish: loads without an error and completes ids, last names, groups, actors and aliases",
     async () => {
       const result = await inShell(
         "fish",
         ["--no-config"],
         [
           "tasks completion fish | source",
-          "complete -C 'tasks show ch'",
+          // The values fish would offer, in its order, without descriptions.
+          "function t; complete -C \"$argv[1]\" | string replace -r '\\t.*' '' | string join '|'; end",
+          "t 'tasks show ch'",
+          "t 'tasks show ops/payments/r'",
+          "t 'tasks reopen '",
+          "t 'tasks new ops/p'",
+          "t 'tasks assign chargeback a'",
+          "t 'tasks assign chargeback dana@ex'",
+          "t 'tasks priority chargeback '",
+          "t 'tasks list --wa'",
+          "mkdir -p sub/dir; t 'tasks -C su'",
+          "printf 'projects:\\n  api: ../repo\\n' >> .tasks/config.yml",
+          "t 'tasks show ap'",
+          "t 'tasks show api:item-59' | string replace -r '\\|.*' ''",
+          // A description rides behind a tab, as fish reads it.
           "complete -C 'tasks sho'",
         ].join("\n"),
       );
       expect(result.stderr).toBe("");
       expect(result.code).toBe(0);
-      expect(result.stdout).toContain("chargeback");
-      expect(result.stdout).toContain("show\tone task");
+      expect(result.stdout.trimEnd().split("\n")).toEqual([
+        "chargeback",
+        "ops/payments/refund-round",
+        "ops/ledger/close",
+        "ops/payments/|ops/payments/chargeback/|ops/payments/refund-round/",
+        "alice|agent",
+        "dana@example.com",
+        // The order the candidates were given in, not the alphabet's.
+        "urgent|high|normal|low",
+        "--waiting",
+        "sub/",
+        "api:",
+        // Fish replaces the whole word, so the alias stays on the value.
+        "api:item-59",
+        "show\tone task: its fields and its definition",
+      ]);
     },
   );
 });

@@ -10,7 +10,7 @@ import {
   transitionJson,
 } from "../core/transitions.js";
 import type { TransitionCommand } from "../core/types.js";
-import { compactAge } from "../core/time.js";
+import { agoText } from "../core/time.js";
 import { TaskError } from "../errors.js";
 import {
   emitTaskJson,
@@ -301,11 +301,10 @@ const FIELD_COMMANDS: ReadonlySet<string> = new Set([
 
 /** Whose claim the takeover ended; the token and the timestamp are in the log. */
 function supersededText(claim: SupersededClaim): string {
-  const age = claim.last_seen === null ? null : compactAge(claim.last_seen);
   const seen =
-    age === null
+    claim.last_seen === null
       ? claim.liveness
-      : `${claim.liveness}, last seen ${age === "now" ? "just now" : `${age} ago`}`;
+      : `${claim.liveness}, last seen ${agoText(claim.last_seen)}`;
   return `superseded ${claim.claimant} on ${claim.id} (${seen})`;
 }
 

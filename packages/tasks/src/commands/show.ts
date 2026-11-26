@@ -7,9 +7,15 @@ import type { DerivedTask, SnapshotTask } from "../core/derive.js";
 import { deriveTree } from "../core/derive.js";
 import type { LoadedTree } from "../core/projects.js";
 import type { Task } from "../core/task.js";
+import { formatIso } from "../core/time.js";
 import type { TaskWithDerivedJson, WorkspaceFilename } from "../core/types.js";
-import { lastLogEntry, workspaceFiles } from "../core/workspace.js";
-import { emitTaskJson, renderShow, writeOut } from "../output.js";
+import { lastLogEntry, stateMtime, workspaceFiles } from "../core/workspace.js";
+import {
+  emitTaskJson,
+  renderShow,
+  terminalWidth,
+  writeOut,
+} from "../output.js";
 import { FIELDS_FLAG, FIELDS_HELP } from "./options.js";
 
 /** What `show --json` prints: the task object with derived conditions. */
@@ -116,8 +122,16 @@ export function showCommand(): Command {
           emitTaskJson(context, result);
           return;
         }
+        // For a person: the age of the resume point, by the file's own time.
+        const written = await stateMtime(task.dir);
         writeOut(
-          renderShow(shown, { ...extras, archived, custom_fields: task.extra }),
+          renderShow(shown, {
+            ...extras,
+            archived,
+            custom_fields: task.extra,
+            stateWritten: written === null ? null : formatIso(written),
+            width: terminalWidth(),
+          }),
         );
       },
     );

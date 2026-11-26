@@ -1162,6 +1162,104 @@ describe("show", () => {
     expect(out).not.toContain("../backend:x");
   });
 
+  it("says where a paused task stands: its last entry and its state.md", async () => {
+    const log = [
+      "## 2026-01-01T00:00:00Z tester",
+      "new: TODO",
+      "",
+      "## 2026-01-03T10:00:00Z agent via alice s:s7",
+      "handoff tester: IN_PROGRESS → PAUSED",
+      "The table is in design.md; pick a rounding rule.",
+      "",
+    ].join("\n");
+    sandbox = await treeSandbox({
+      tasks: {
+        "ops/round": {
+          status: "PAUSED",
+          assignee: "tester",
+          state: true,
+          log,
+        },
+        "ops/fresh": {},
+        "ops/noted": { log: "## 2026-01-02T00:00:00Z tester\n\n" },
+      },
+    });
+    await sandbox.age(".tasks/ops/round/state.md", 3 * 60);
+
+    const lines = plain((await sandbox.run("show", "ops/round")).stdout).split(
+      "\n",
+    );
+    const field = (label: string) =>
+      lines.find((line) => line.startsWith(`  ${label} `))?.trim();
+    // Who, on whose behalf, when, and the line that names what happened;
+    // the entry's further lines are `log`'s and `resume`'s.
+    expect(field("last entry")).toMatch(
+      /^last entry\s+agent via alice · \d+(mo|y) ago · handoff tester: IN_PROGRESS → PAUSED$/,
+    );
+    expect(field("state.md")).toMatch(
+      /^state\.md\s+written 3h ago · `tasks resume ops\/round` prints it$/,
+    );
+    expect(lines.join("\n")).not.toContain("pick a rounding rule");
+    // After the timestamps, before the path.
+    const at = (label: string) =>
+      lines.findIndex((line) => line.startsWith(`  ${label} `));
+    expect(at("updated")).toBeLessThan(at("last entry"));
+    expect(at("last entry")).toBeLessThan(at("state.md"));
+    expect(at("state.md")).toBeLessThan(at("path"));
+
+    // No state.md, no such line; no log, no last entry.
+    const fresh = plain((await sandbox.run("show", "ops/fresh")).stdout);
+    expect(fresh).not.toMatch(/^ {2}state\.md /m);
+    expect(fresh).not.toMatch(/^ {2}last entry /m);
+    // An entry without text still says who and when.
+    expect(plain((await sandbox.run("show", "ops/noted")).stdout)).toMatch(
+      /^ {2}last entry\s+tester · \d+(mo|y) ago$/m,
+    );
+    // The JSON is as it was: the entry whole, nothing about the file's age.
+    const json = (
+      await sandbox.run("show", "ops/round", "--json")
+    ).json<ShowJson>();
+    expect(json.last_entry?.text).toBe(
+      "handoff tester: IN_PROGRESS → PAUSED\nThe table is in design.md; pick a rounding rule.",
+    );
+    expect(Object.keys(json)).not.toContain("state_written");
+  });
+
+  it("keeps the last entry on one line in a terminal, cutting the text and never who or when", async () => {
+    const text =
+      "Compared the three retry schedules against the last quarter. ".repeat(6);
+    sandbox = await treeSandbox({
+      tasks: {
+        "ops/long": { log: `## 2026-01-02T00:00:00Z tester\n${text}\n` },
+      },
+    });
+    const narrow = await asTerminal({ stdout: 80 }, () =>
+      sandbox.run("show", "ops/long"),
+    );
+    const line = plain(narrow.stdout)
+      .split("\n")
+      .find((candidate) => candidate.startsWith("  last entry"))!;
+    expect(line.length).toBe(80);
+    expect(line).toMatch(
+      /^ {2}last entry\s+tester · \d+(mo|y) ago · Compared the three/,
+    );
+    expect(line.endsWith("…")).toBe(true);
+    // Piped, nothing is cut.
+    const piped = plain((await sandbox.run("show", "ops/long")).stdout);
+    expect(piped).toContain(text.trimEnd());
+  });
+
+  it("names an archived task's state.md without the command that reads live tasks", async () => {
+    sandbox = await treeSandbox({
+      archived: { old: { status: "DONE", state: true } },
+    });
+    const shown = plain(
+      (await sandbox.run("show", "old", "--archived")).stdout,
+    );
+    expect(shown).toMatch(/^ {2}state\.md\s+written (just now|\d+\w+ ago)$/m);
+    expect(shown).not.toContain("tasks resume");
+  });
+
   it("prints the stored status beside the situation", async () => {
     sandbox = await treeSandbox({
       tasks: { a: { status: "PAUSED", state: true, depends_on: ["b"] }, b: {} },

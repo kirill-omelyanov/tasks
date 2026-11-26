@@ -14,7 +14,7 @@ import {
 import { customFieldText, normalizeBody } from "./core/frontmatter.js";
 import { ancestorPaths, compareIds, qualifyId } from "./core/ids.js";
 import type { UnavailableTree } from "./core/projects.js";
-import { compactAge } from "./core/time.js";
+import { agoText, compactAge } from "./core/time.js";
 import type {
   ActorsJson,
   BlockedByJson,
@@ -707,6 +707,20 @@ function entryLines(
   ];
 }
 
+/**
+ * An entry in one line for a card: who made it (and on whose behalf), how
+ * long ago, then its first line, which names what happened. The text comes
+ * last, so a long one is what a narrow terminal cuts.
+ */
+function lastEntryField(entry: LastEntryJson, now: Date): string {
+  const who =
+    entry.via === null ? entry.actor : `${entry.actor} via ${entry.via}`;
+  const first = entry.text.split("\n")[0] ?? "";
+  return [who, agoText(entry.time, now), ...(first === "" ? [] : [first])].join(
+    " · ",
+  );
+}
+
 /** What the screen of a bare `tasks` says. */
 export interface StatusView {
   /** The name of the directory that holds `.tasks/`. */
@@ -810,14 +824,23 @@ export function renderActors(result: ActorsJson): string {
   return aligned(lines);
 }
 
-function fieldLines(fields: ReadonlyArray<readonly [string, string | null]>) {
+/** A field of a card: its label, its value (`null` leaves it out). */
+type Field = readonly [label: string, value: string | null, fit?: "fit"];
+
+/**
+ * The fields of a card, labels aligned. A field marked `fit` is free text
+ * that may run long (a log entry's first line): in a terminal `fit` wide it
+ * is cut with an ellipsis so the card keeps its shape; nothing else is cut.
+ */
+function fieldLines(fields: ReadonlyArray<Field>, fit: number | null = null) {
   const present = fields.filter(
-    (field): field is readonly [string, string] => field[1] !== null,
+    (field): field is readonly [string, string, "fit"?] => field[1] !== null,
   );
   const width = Math.max(...present.map(([label]) => label.length));
-  return present.map(
-    ([label, value]) => `  ${out.dim(label.padEnd(width))}  ${value}`,
-  );
+  return present.map(([label, value, mark]) => {
+    const line = `  ${out.dim(label.padEnd(width))}  ${value}`;
+    return mark === "fit" && fit !== null ? cutVisible(line, fit) : line;
+  });
 }
 
 /**
@@ -908,37 +931,79 @@ export interface ShowExtras {
   referenced_by: string[];
   /** Read from `.archive/` with `--archived`. */
   archived?: boolean;
+  /** When `state.md` was last written; `null` or absent without one. */
+  stateWritten?: string | null;
+  /** The instant ages count from (default: the clock). */
+  now?: Date;
+  /** The terminal's width, which the last entry's line is cut to. */
+  width?: number | null;
+}
+
+/**
+ * Where the resume point is: how fresh `state.md` is, and the command that
+ * prints it. `show` says what a task is, `resume` what it takes to continue
+ * it; a person reading the first is pointed to the second.
+ */
+function stateField(
+  d: DerivedTask,
+  extras: ShowExtras,
+  now: Date,
+): string | null {
+  if (extras.stateWritten === null || extras.stateWritten === undefined) {
+    return null;
+  }
+  const written = `written ${agoText(extras.stateWritten, now)}`;
+  // An archived task is read where it lies; `resume` reads live ones.
+  return extras.archived === true
+    ? written
+    : `${written} · \`tasks resume ${d.json.id}\` prints it`;
 }
 
 /** `show`: the stored fields and the situation, then the body. */
 export function renderShow(d: DerivedTask, extras: ShowExtras): string {
   const { json } = d;
+  const now = extras.now ?? new Date();
+  const entry = d.derived.last_entry;
   const lines = [
     headerLine(d),
-    ...fieldLines([
-      ["status", json.status],
-      ["situation", situationLine(d)],
-      ["priority", priorityField(d)],
-      ["assignee", json.assignee],
-      ["claimed by", claimField(d)],
-      ["depends on", referenceList(d, json.depends_on, d.snapshot.start.refs)],
+    ...fieldLines(
       [
-        "finishes after",
-        referenceList(d, json.finishes_after, d.snapshot.finish.refs),
+        ["status", json.status],
+        ["situation", situationLine(d)],
+        ["priority", priorityField(d)],
+        ["assignee", json.assignee],
+        ["claimed by", claimField(d)],
+        [
+          "depends on",
+          referenceList(d, json.depends_on, d.snapshot.start.refs),
+        ],
+        [
+          "finishes after",
+          referenceList(d, json.finishes_after, d.snapshot.finish.refs),
+        ],
+        ["children", childrenField(d)],
+        ["referenced by", listOrNull(extras.referenced_by)],
+        ["workspace", listOrNull(extras.workspace)],
+        ["created", json.created],
+        ["updated", json.updated],
+        // Where the task stands: who touched it last and how, and the resume
+        // point by name; `log` and `resume` print the rest.
+        [
+          "last entry",
+          entry === null ? null : lastEntryField(entry, now),
+          "fit",
+        ],
+        ["state.md", stateField(d, extras, now)],
+        ["path", json.path],
+        [
+          "archived",
+          extras.archived === true
+            ? `yes; tasks restore ${json.id} brings it back`
+            : null,
+        ],
       ],
-      ["children", childrenField(d)],
-      ["referenced by", listOrNull(extras.referenced_by)],
-      ["workspace", listOrNull(extras.workspace)],
-      ["created", json.created],
-      ["updated", json.updated],
-      ["path", json.path],
-      [
-        "archived",
-        extras.archived === true
-          ? `yes; tasks restore ${json.id} brings it back`
-          : null,
-      ],
-    ]),
+      extras.width ?? null,
+    ),
     ...customFieldLines(extras.custom_fields),
     ...blockedSection(d),
   ];

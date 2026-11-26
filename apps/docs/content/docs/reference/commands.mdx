@@ -224,6 +224,20 @@ that is not listed; the JSON carries `depends_on`, `finishes_after` and `blocked
 as stored. **Fails** with exit `3` for an unknown or archived task, and with exit `4`
 when its `task.md` is malformed.
 
+For a person it also says where the task stands, in two lines after the timestamps:
+
+```txt
+  last entry  agent · 3h ago · handoff alice: IN_PROGRESS → PAUSED
+  state.md    written 3h ago · `tasks resume ops/payments/refund-round` prints it
+```
+
+`last entry` is the task's last activity: who made the entry (`agent via alice` when it was
+made on someone's behalf), how long ago, and its first line, which names what happened; in
+a terminal a long line is cut to the window, the text and never the name or the age. The
+whole entry is in `tasks log <task>`. The `state.md` line is there only when the task has a
+resume point: how fresh the file is, and the command that prints it. `show` is what the
+task is; [`resume`](#tasks-resume) is what it takes to continue it.
+
 `--archived` reads a task under `.archive/` without restoring it: `<task>` is then its former
 path in full (`alias:path` for a listed project), as `restore` takes it, and the output is the
 same with `archived: true` in the JSON and an `archived` line in the human form; the derived

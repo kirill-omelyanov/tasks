@@ -94,6 +94,16 @@ export function minutesSince(date: Date, now: Date = new Date()): number {
   return (now.getTime() - date.getTime()) / MINUTE_MS;
 }
 
+/**
+ * An age as a sentence says it: `3h ago`, `just now` under a minute. A
+ * timestamp that is not canonical is shown as it is, as `compactAge` does.
+ */
+export function agoText(timestamp: string, now: Date = new Date()): string {
+  const age = compactAge(timestamp, now);
+  if (age === "now") return "just now";
+  return isIsoTimestamp(timestamp) ? `${age} ago` : age;
+}
+
 const DAY_MINUTES = 24 * 60;
 const MONTH_DAYS = 30;
 const YEAR_DAYS = 365;

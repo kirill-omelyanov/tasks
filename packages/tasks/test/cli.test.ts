@@ -1959,7 +1959,8 @@ describe("mine", () => {
         sandbox.run("mine"),
       );
       const lines = plain(mine.stdout).trimEnd().split("\n");
-      expect(lines, String(width)).toHaveLength(5);
+      // The heading and one line per task; the footer follows a blank line.
+      expect(lines.slice(0, lines.indexOf("")), String(width)).toHaveLength(3);
       expect(mine.stdout, String(width)).not.toContain("Сверил");
     }
     // The JSON carries each entry whole, as it always did.
@@ -2695,6 +2696,217 @@ describe("overview columns", () => {
     const squeezed = await shownTitle();
     expect(squeezed).toBe("A title that …");
     expect(free.length - squeezed.length).toBe("PRIORITY".length + 2);
+  });
+});
+
+describe("--ids", () => {
+  /** Flat under groups, long ids and long titles: a tree as a person keeps one. */
+  const LONG: TreeSpec = {
+    tasks: {
+      "ops/payments/chargeback-evidence-upload": {
+        title: "Upload chargeback evidence within the deadline",
+        assignee: "tester",
+      },
+      "ops/payments/refund-round-rounding": {
+        title: "Округление возвратов при частичном возврате",
+      },
+      "ops/ledger-reconciliation/daily-close-export": {
+        title: "Экспорт ежедневного закрытия для finance",
+        assignee: "tester",
+      },
+      "ops/ledger-reconciliation/monthly-export": {
+        title: "Monthly export of the ledger for the auditors",
+      },
+      "ops/payments-reconciliation/monthly-export": {
+        title: "Monthly export of reconciled payments for finance",
+      },
+      "billing/subscriptions/trial-extension-rules": {
+        title: "Rules for extending a trial",
+        assignee: "tester",
+      },
+      export: { title: "A task at the top, named like a last name" },
+      "docs/export": { title: "How to export" },
+    },
+  };
+  /** The shortest name the command line accepts for each task of `LONG`. */
+  const SHORT: Record<string, string> = {
+    "ops/payments/chargeback-evidence-upload": "chargeback-evidence-upload",
+    "ops/payments/refund-round-rounding": "refund-round-rounding",
+    "ops/ledger-reconciliation/daily-close-export": "daily-close-export",
+    // Two tasks end alike: as many names as tell them apart.
+    "ops/ledger-reconciliation/monthly-export":
+      "ledger-reconciliation/monthly-export",
+    "ops/payments-reconciliation/monthly-export":
+      "payments-reconciliation/monthly-export",
+    "billing/subscriptions/trial-extension-rules": "trial-extension-rules",
+    // An exact id wins on the command line, so `export` is the task at the
+    // top and the one beneath `docs` keeps its group.
+    export: "export",
+    "docs/export": "docs/export",
+  };
+  const FLAT = [["list"], ["ready"], ["mine"]];
+  const HINT =
+    "wider than this terminal; --ids short prints the shortest name of each task";
+
+  /** The heading of the first column, then the first cell of every row. */
+  function firstColumn(text: string): string[] {
+    const lines = plain(text).split("\n");
+    const end = lines.indexOf("");
+    return lines
+      .slice(0, end === -1 ? undefined : end)
+      .map((line) => line.split(/\s+/)[0]!);
+  }
+
+  /** The widest line of an output, in columns (no wide character here). */
+  function widest(text: string): number {
+    return Math.max(
+      ...plain(text)
+        .split("\n")
+        .map((line) => [...line].length),
+    );
+  }
+
+  it("names each task by the shortest name the command line accepts, under TASK", async () => {
+    sandbox = await treeSandbox(LONG);
+    const ids = collection(await sandbox.run("list", "--json")).tasks.map(
+      (task) => task.id,
+    );
+    expect(ids).toHaveLength(8);
+    const [heading, ...names] = firstColumn(
+      (await sandbox.run("list", "--ids", "short")).stdout,
+    );
+    // ID stands over whole ids only.
+    expect(heading).toBe("TASK");
+    expect(names).toEqual(ids.map((id) => SHORT[id]));
+    // What is shown can be typed: each name is the task of its row.
+    for (const [index, name] of names.entries()) {
+      const shown = await sandbox.run("show", name, "--json");
+      expect(shown.json<ShowJson>().id, name).toBe(ids[index]);
+    }
+
+    // `ready` and `mine` name their rows the same way, `=` or a space.
+    for (const argv of [
+      ["ready", "--ids=short"],
+      ["mine", "--ids", "short"],
+    ]) {
+      const [head, ...rows] = firstColumn((await sandbox.run(...argv)).stdout);
+      expect(head, argv[0]).toBe("TASK");
+      expect(rows.length, argv[0]).toBeGreaterThan(0);
+      for (const row of rows) {
+        expect(Object.values(SHORT), argv[0]).toContain(row);
+      }
+    }
+  });
+
+  it("keeps the alias of a listed project on a short name", async () => {
+    sandbox = await treeSandbox({ tasks: { "ops/a": {} } });
+    await sandbox.project("api", "../api", {
+      tasks: {
+        "webhooks/delivery/retry-log": {},
+        "webhooks/delivery/dead-letters": {},
+      },
+    });
+    const listed = await sandbox.run("list", "--ids", "short");
+    expect(firstColumn(listed.stdout)).toEqual([
+      "TASK",
+      "a",
+      "api:dead-letters",
+      "api:retry-log",
+    ]);
+    const shown = await sandbox.run("show", "api:retry-log", "--json");
+    expect(shown.json<ShowJson>().id).toBe("api:webhooks/delivery/retry-log");
+  });
+
+  it("is asked for, never taken from the width of the terminal", async () => {
+    sandbox = await treeSandbox(LONG);
+    for (const argv of FLAT) {
+      const what = argv.join(" ");
+      const piped = plain((await sandbox.run(...argv)).stdout);
+      const narrow = plain(
+        (await asTerminal({ stdout: 80 }, () => sandbox.run(...argv))).stdout,
+      );
+      // The same ids, whole, in a terminal of any width: the title alone
+      // gives way.
+      expect(firstColumn(narrow), what).toEqual(firstColumn(piped));
+      expect(firstColumn(narrow)[0], what).toBe("ID");
+      // Too wide for 80 columns even so; the last line names what helps.
+      expect(widest(narrow), what).toBeGreaterThan(80);
+      expect(narrow.trimEnd().split("\n").at(-1), what).toBe(HINT);
+      expect(HINT.length).toBeLessThanOrEqual(80);
+
+      // Nothing is said where nothing is cut, or where the table fits.
+      expect(piped, what).not.toContain("--ids");
+      const wide = await asTerminal({ stdout: 160 }, () =>
+        sandbox.run(...argv),
+      );
+      expect(plain(wide.stdout), what).not.toContain("--ids");
+      expect(widest(wide.stdout), what).toBeLessThanOrEqual(160);
+
+      // A caller who chose a form is told nothing about the other.
+      const chosen = plain(
+        (
+          await asTerminal({ stdout: 80 }, () =>
+            sandbox.run(...argv, "--ids", "full"),
+          )
+        ).stdout,
+      );
+      expect(firstColumn(chosen), what).toEqual(firstColumn(piped));
+      expect(chosen, what).not.toContain("--ids");
+    }
+  });
+
+  it("fits every listing into 80 columns and wider with --ids short", async () => {
+    sandbox = await treeSandbox(LONG);
+    for (const width of [80, 100, 120, 160]) {
+      for (const argv of FLAT) {
+        const short = await asTerminal({ stdout: width }, () =>
+          sandbox.run(...argv, "--ids", "short"),
+        );
+        const what = `${argv[0]} at ${width}`;
+        expect(short.code, what).toBe(ExitCode.Success);
+        expect(widest(short.stdout), what).toBeLessThanOrEqual(width);
+        expect(plain(short.stdout), what).not.toContain("--ids");
+        // From 100 columns the ids fit whole, without the option.
+        if (width >= 100) {
+          const whole = await asTerminal({ stdout: width }, () =>
+            sandbox.run(...argv),
+          );
+          expect(widest(whole.stdout), what).toBeLessThanOrEqual(width);
+        }
+      }
+    }
+  });
+
+  it("says nothing when the short names would not make the table narrower", async () => {
+    const name =
+      "a-task-at-the-top-whose-own-name-is-as-long-as-a-line-of-a-terminal";
+    sandbox = await treeSandbox({ tasks: { [name]: {}, [`${name}-b`]: {} } });
+    const narrow = await asTerminal({ stdout: 80 }, () => sandbox.run("list"));
+    expect(widest(narrow.stdout)).toBeGreaterThan(80);
+    expect(plain(narrow.stdout)).not.toContain("--ids");
+  });
+
+  it("leaves the JSON as it is, refuses a form it does not know, and is no option of tree", async () => {
+    sandbox = await treeSandbox(LONG);
+    for (const argv of FLAT) {
+      const plainJson = collection(await sandbox.run(...argv, "--json"));
+      const shortJson = collection(
+        await sandbox.run(...argv, "--ids", "short", "--json"),
+      );
+      expect(shortJson, argv[0]).toEqual(plainJson);
+    }
+
+    const wrong = await sandbox.run("list", "--ids", "tiny", "--json");
+    expect(wrong.code).toBe(ExitCode.Usage);
+    expect(envelope(wrong).error).toMatchObject({
+      message: 'Invalid --ids "tiny": expected full or short.',
+      details: { ids: "tiny", allowed: ["full", "short"] },
+    });
+
+    // `tree` names tasks beneath the line of their group already.
+    const tree = await sandbox.run("tree", "--ids", "short", "--json");
+    expect(tree.code).toBe(ExitCode.Usage);
+    expect(envelope(tree).error.details).toEqual({ kind: "parser" });
   });
 });
 

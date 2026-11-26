@@ -4,7 +4,7 @@ import type { Command, Option } from "commander";
 
 import { detectTreeVersion } from "./config.js";
 import { findProject } from "./discovery.js";
-import { compareIds } from "./ids.js";
+import { ID_FORMS, compareIds } from "./ids.js";
 import type { ProjectLoad } from "./projects.js";
 import { Projects } from "./projects.js";
 import type { Task } from "./task.js";
@@ -111,6 +111,7 @@ const OPTION_VALUES: Readonly<Record<string, Slot | readonly string[]>> = {
   "--scope": "movable",
   "--priority": PRIORITIES,
   "--sort": ["created", "updated"],
+  "--ids": ID_FORMS,
 };
 
 /* ------------------------------------------------------------------------ */

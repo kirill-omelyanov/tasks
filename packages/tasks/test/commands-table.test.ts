@@ -61,7 +61,7 @@ const LOG_ROW =
   'log <task> "<text>", log <task> [--since <when>] [--actor <actor>] [--archived] [--oneline], log --since <duration|timestamp> [--actor <actor>] [--scope <path>] [--local] [--archived] [--oneline]';
 const COMPLETION_ROW = "completion <zsh|bash|fish>";
 const OVERVIEW_ROW =
-  "list [--<situation>] [--active] [--priority <level>] [--updated-before <when>] [--created-since <when>] [--sort created|updated] [--reverse] [--depth <n> | --top], tree [--sort created|updated] [--reverse] [--depth <n> | --top]";
+  "list [--<situation>] [--active] [--priority <level>] [--updated-before <when>] [--created-since <when>] [--sort created|updated] [--reverse] [--depth <n> | --top] [--ids full|short], tree [--sort created|updated] [--reverse] [--depth <n> | --top]";
 
 /**
  * A transition that requires a message, `--force` on all twelve, and
@@ -122,7 +122,7 @@ const TABLE: Entry[] = [
     options: ["--fields <list>"],
   },
   {
-    row: "ready [--scope <path>] [--all] [--local] [--priority <level>]",
+    row: "ready [--scope <path>] [--all] [--local] [--priority <level>] [--ids full|short]",
     path: ["ready"],
     args: [],
     options: [
@@ -130,14 +130,15 @@ const TABLE: Entry[] = [
       "--all",
       "--local",
       "--priority <level>",
+      "--ids <form>",
       "--fields <list>",
     ],
   },
   {
-    row: "mine [--as <actor>] [--local]",
+    row: "mine [--as <actor>] [--local] [--ids full|short]",
     path: ["mine"],
     args: [],
-    options: ["--local", "--fields <list>"],
+    options: ["--local", "--ids <form>", "--fields <list>"],
   },
   {
     row: "actors [--local]",
@@ -159,6 +160,7 @@ const TABLE: Entry[] = [
       "--reverse",
       "--depth <n>",
       "--top",
+      "--ids <form>",
       "--fields <list>",
     ],
   },

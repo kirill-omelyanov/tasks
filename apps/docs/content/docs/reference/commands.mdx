@@ -307,7 +307,7 @@ the second command of the [agent protocol](/docs/guides/agent-protocol), after `
 ### `tasks ready`
 
 ```sh
-tasks ready [--scope <path>] [--all] [--local] [--priority <level>] [--json]
+tasks ready [--scope <path>] [--all] [--local] [--priority <level>] [--ids full|short] [--json]
 ```
 
 | Option           | Effect                                                                   |
@@ -316,6 +316,7 @@ tasks ready [--scope <path>] [--all] [--local] [--priority <level>] [--json]
 | `--all`          | Ignore the configured scope.                                             |
 | `--local`        | The local tree only, not the projects it lists; implied by a scope.      |
 | `--priority <level>` | Only the tasks whose effective priority is at least this level: `urgent`, `high`, `normal` or `low`. |
+| `--ids <form>`   | How the first column names a task: `full`, its id whole (the default), or `short`; see [naming tasks in a listing](#naming-tasks-in-a-listing). |
 
 The tasks free for you — the calling actor — to take, best first: effective priority,
 then `PAUSED` before `TODO`, then oldest. A task is ready when it is `TODO` or `PAUSED`,
@@ -333,13 +334,13 @@ in the order `claim --next` will take it. That is what a person planning looks a
 [looking and planning](/docs/guides/planning). A read under `--as` writes and logs nothing.
 
 An empty set is success: exit `0` with `"count": 0`. **Fails** with exit `3` when
-`--scope` names no task or group, and exit `2` when `--scope` and `--all` are combined or
-`--priority` names a level outside the four.
+`--scope` names no task or group, and exit `2` when `--scope` and `--all` are combined,
+`--priority` names a level outside the four or `--ids` a form other than the two.
 
 ### `tasks mine`
 
 ```sh
-tasks mine [--local] [--json]
+tasks mine [--local] [--ids full|short] [--json]
 ```
 
 Open tasks whose claimant or assignee is you: first the claims of this session, then
@@ -354,6 +355,7 @@ reads it; a person reads it with [`tasks show`](#tasks-show) or
 [`tasks log <task>`](#tasks-log). What was left for you is in the task's files (`## Notes`
 of `task.md`, `design.md`, `state.md`). Not restricted by `scope`. Use `--as <actor>` to see
 someone else's: `tasks mine --as agent` is what is on the agent, its claims and its inbox.
+`--ids short` [names the tasks](#naming-tasks-in-a-listing) as it does for `list`.
 
 ### `tasks actors`
 
@@ -376,7 +378,8 @@ that names [owners](/docs/reference/configuration#owners), an owner's type reads
 
 ```sh
 tasks list [--scope <path>] [--all] [--local] [--depth <n> | --top] [--<situation>…] [--active] [--priority <level>]
-           [--updated-before <when>] [--created-since <when>] [--sort created|updated] [--reverse] [--json]
+           [--updated-before <when>] [--created-since <when>] [--sort created|updated] [--reverse]
+           [--ids full|short] [--json]
 ```
 
 Every open task, in tree order unless `--sort` says otherwise, with its situation, the age
@@ -434,6 +437,41 @@ In a terminal, an overview fits the window: when a row would wrap, TITLE gives w
 is cut with an ellipsis, then SITUATION, then LABELS, each down to a floor; ids, ages and
 priorities are never cut, and `show` has the full text. Output that is piped or redirected
 is never cut, and neither is `--json`. The same holds for `ready`, `tree` and `mine`.
+
+#### Naming tasks in a listing
+
+`list`, `ready` and `mine` name each task by its id in full, under ID. That never changes
+with the window: where a table is too wide, the title gives way, not the id. With ids as
+long as `ops/ledger-reconciliation/daily-close-export`, a terminal of 80 columns cannot
+hold such a table at all, and then the line under it names the way out:
+
+```txt
+wider than this terminal; --ids short prints the shortest name of each task
+```
+
+**`--ids short`** names each task by the shortest name the command line accepts for it,
+and heads the column TASK, so ID always stands over whole ids:
+
+```sh
+tasks ready --ids short
+```
+
+```txt
+TASK                        SITUATION          UPDATED  TITLE
+chargeback-evidence-upload  waiting for alice  1h       Upload chargeback evide…
+refund-round-rounding       waiting for alice  1h       Round refunds to the ce…
+daily-close-export          waiting for alice  1h       Export the daily close …
+```
+
+The short name is the task's last name, or as many of its last names as tell it from
+another task that ends alike (`ledger-reconciliation/monthly-export` beside
+`payments-reconciliation/monthly-export`); a task of a listed project keeps its alias
+(`api:retry-log`). It is judged against every live task of the tree, shown or not, so
+what a listing prints can be typed as it stands. It names the task for now: a task created
+later with the same last name makes it ambiguous, while the id in full stays good. The
+form is yours to ask for, in a terminal or piped; `--ids full` is the default, said
+aloud. `--json` carries the id in full either way, and `tree`, which names tasks beneath
+the line of their group, does not take the option. A form other than the two exits `2`.
 
 `--depth <n>` keeps the tasks at most *n* levels of containment deep, and `--top` is
 `--depth 1`: the top level alone — the epics, each with its `open 2/5` progress, and the

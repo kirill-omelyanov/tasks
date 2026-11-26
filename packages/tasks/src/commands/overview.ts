@@ -13,7 +13,8 @@ import {
   updatedBefore,
 } from "../core/derive.js";
 import { unavailableReason } from "../core/gates.js";
-import { compareIds } from "../core/ids.js";
+import type { IdForm } from "../core/ids.js";
+import { ID_FORMS, compareIds, shortestNames } from "../core/ids.js";
 import type { UnavailableTree } from "../core/projects.js";
 import type { TreeDerivation } from "../core/snapshot.js";
 import { snapshotAll, snapshotFromContext } from "../core/snapshot.js";
@@ -30,7 +31,9 @@ import { TaskError } from "../errors.js";
 import type { OverviewOptions } from "../output.js";
 import {
   emitCollectionJson,
+  idsHint,
   renderCollectionFooter,
+  renderOverview,
   terminalWidth,
   writeOut,
 } from "../output.js";
@@ -71,6 +74,11 @@ export interface TimeFilterOptions {
   createdSince?: string;
 }
 
+/** The option of `ready`, `mine` and `list` that names the tasks: `--ids`. */
+export interface IdsOptions {
+  ids?: string;
+}
+
 /** What the time options resolve to, once, when the span opens. */
 export interface TimeSelection {
   /** The key `--sort` names, or `null` for the tree order. */
@@ -94,6 +102,8 @@ export interface Span {
   priority: Priority | null;
   /** The order and the time filters asked for. */
   time: TimeSelection;
+  /** How a flat overview names a task, as `--ids` asked; `null` without it. */
+  ids: IdForm | null;
   /** The instant the command started: ages and durations count from it. */
   now: Date;
   /** The local tree first, then every listed tree that loaded. */
@@ -155,6 +165,31 @@ export function timeFilterOptions(command: Command): Command {
       "--created-since <when>",
       "only tasks created at or after a timestamp, a date, or a duration back from now",
     );
+}
+
+/**
+ * Declare `--ids <form>` on a flat overview. The form is asked for, never
+ * taken from the width of the terminal: a table reads the same in every
+ * window unless the caller says otherwise.
+ */
+export function idsOption(command: Command): Command {
+  return command.option(
+    "--ids <form>",
+    "how the first column names a task: full, its id whole (the default), or short, the shortest name the command line accepts for it",
+  );
+}
+
+/** The form `--ids` names, `null` without it; any other word is refused. */
+export function resolveIds(options: IdsOptions): IdForm | null {
+  if (options.ids === undefined) return null;
+  const form = ID_FORMS.find((known) => known === options.ids);
+  if (form === undefined) {
+    throw TaskError.usage(
+      `Invalid --ids "${options.ids}": expected ${ID_FORMS.join(" or ")}.`,
+      { ids: options.ids, allowed: [...ID_FORMS] },
+    );
+  }
+  return form;
 }
 
 /**
@@ -253,7 +288,8 @@ export type SpanOptionSet = SpanOptions &
   DepthOptions &
   PriorityOptions &
   SortOptions &
-  TimeFilterOptions;
+  TimeFilterOptions &
+  IdsOptions;
 
 /**
  * The span of an open context: what `openSpan` derives, for a caller that
@@ -270,6 +306,7 @@ export async function spanOf(
   const depth = resolveDepth(options);
   const priority = resolvePriority(options);
   const time = resolveTime(options, now);
+  const ids = resolveIds(options);
   const local = options.local === true || scope !== null;
   const trees = await snapshotAll(
     snapshotFromContext(context),
@@ -281,7 +318,17 @@ export async function spanOf(
     : (await context.projects.listed()).filter(
         (load): load is UnavailableTree => load.kind !== "ok",
       );
-  return { context, scope, depth, priority, time, now, trees, unavailable };
+  return {
+    context,
+    scope,
+    depth,
+    priority,
+    time,
+    ids,
+    now,
+    trees,
+    unavailable,
+  };
 }
 
 /**
@@ -349,7 +396,8 @@ export function timeOrder(
  * The overview's rendering options for this span: ids carry their alias,
  * ages count from the command's start, a CREATED column joins UPDATED when
  * `created` is the key or the filter in play, and in a terminal the rows
- * are fitted to its width (piped output is never cut).
+ * are fitted to its width (piped output is never cut). A flat overview names
+ * its tasks as `--ids` asks.
  */
 export function viewOptions(span: Span): OverviewOptions {
   return {
@@ -357,7 +405,29 @@ export function viewOptions(span: Span): OverviewOptions {
     now: span.now,
     created: span.time.sort === "created" || span.time.createdSince !== null,
     width: terminalWidth(),
+    ids: span.ids ?? "full",
+    shortNames: () => shortNamesOf(span),
   };
+}
+
+/**
+ * For every task of the span, by the id an overview shows (qualified for a
+ * listed project), the shortest name the command line accepts: judged
+ * against every live task of its own tree, shown or not, as the command
+ * line judges it.
+ */
+function shortNamesOf(span: Span): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const { load } of span.trees) {
+    const live = [...load.tree.byId.keys(), ...load.tree.malformedById.keys()];
+    for (const [id, name] of shortestNames(live)) {
+      out.set(
+        span.context.projects.qualify(load, id),
+        span.context.projects.qualify(load, name),
+      );
+    }
+  }
+  return out;
 }
 
 /** Every task of every spanned tree, unscoped, for `readySet` to filter. */
@@ -422,12 +492,14 @@ export function unavailableText(load: UnavailableTree): string {
 /**
  * Print the rows: the collection object under `--json`; otherwise the
  * rendering, then the footer (count, scope, depth, projects, the listed
- * projects that could not be shown, malformed manifests).
+ * projects that could not be shown, malformed manifests), then a `hint`
+ * when the rendering has one to give.
  */
 export function emitOverview(
   span: Span,
   rows: readonly DerivedTask[],
   render: (rows: DerivedTask[]) => string,
+  hint: (rows: DerivedTask[]) => string | null = () => null,
 ): void {
   const collection = collectionOf(span, rows);
   if (span.context.json) {
@@ -437,4 +509,25 @@ export function emitOverview(
   writeOut(render([...rows]));
   writeOut("");
   writeOut(renderCollectionFooter(collection, span.depth, span.unavailable));
+  const said = hint([...rows]);
+  if (said !== null) writeOut(said);
+}
+
+/**
+ * Print a flat overview (`ready`, `mine`, `list`): one row per task, named
+ * as `--ids` asks. Without the option, under a table too wide for the
+ * terminal, a line names it; a caller who chose a form is told nothing.
+ */
+export function emitTable(
+  span: Span,
+  rows: readonly DerivedTask[],
+  empty: string,
+): void {
+  const view = { ...viewOptions(span), empty };
+  emitOverview(
+    span,
+    rows,
+    (shown) => renderOverview(shown, view),
+    (shown) => (span.ids === null ? idsHint(shown, view) : null),
+  );
 }

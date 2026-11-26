@@ -253,6 +253,8 @@ with its syntax: `tasks <command> --help`.
   (the situations: `--blocked`, `--waiting`, `--parked`, …; `--priority high`
   is urgent and high; `--updated-before 2w` is untouched for two weeks);
   `tree [--sort created|updated] [--reverse] [--top] [--depth <n>]`;
+  (`--ids short` on `mine`, `ready` and `list` prints each task's shortest
+  name for a person; the JSON keeps the id whole);
   `show <task> [--archived]`; `resume <task>`; `actors`;
   `log <task> [--since <when>] [--actor <actor>]`;
   `log --since <when> [--actor <actor>] [--scope <path>] [--archived]`;

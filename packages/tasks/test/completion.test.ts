@@ -264,12 +264,19 @@ describe("completion candidates: groups, actors, levels", () => {
     expect(await offered("assign", "refund", "a")).toEqual(["alice", "agent"]);
   });
 
-  it("offers the priority levels and the sort keys", async () => {
+  it("offers the priority levels, the sort keys and the forms of --ids", async () => {
     sandbox = await treeSandbox(TREE);
     const levels = ["urgent", "high", "normal", "low"];
     expect(await offered("priority", "refund", "")).toEqual(levels);
     expect(await offered("ready", "--priority", "")).toEqual(levels);
     expect(await offered("list", "--sort", "")).toEqual(["created", "updated"]);
+    for (const command of ["list", "ready", "mine"]) {
+      expect(await offered(command, "--ids", ""), command).toEqual([
+        "full",
+        "short",
+      ]);
+    }
+    expect(await offered("ready", "--ids", "s")).toEqual(["short"]);
     // A value that is free text gets no candidates.
     expect(await offered("log", "--since", "")).toEqual([]);
     expect(await offered("done", "refund", "-m", "")).toEqual([]);

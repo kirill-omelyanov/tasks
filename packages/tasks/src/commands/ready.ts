@@ -2,20 +2,24 @@ import { Command } from "commander";
 
 import type { DerivedTask } from "../core/derive.js";
 import { readySet } from "../core/derive.js";
-import { renderOverview } from "../output.js";
 import { FIELDS_FLAG, FIELDS_HELP } from "./options.js";
-import type { PriorityOptions, Span, SpanOptions } from "./overview.js";
+import type {
+  IdsOptions,
+  PriorityOptions,
+  Span,
+  SpanOptions,
+} from "./overview.js";
 import {
   allTasks,
   atPriority,
-  emitOverview,
+  emitTable,
+  idsOption,
   openSpan,
   priorityOption,
   scopeOptions,
-  viewOptions,
 } from "./overview.js";
 
-interface ReadyOptions extends SpanOptions, PriorityOptions {
+interface ReadyOptions extends SpanOptions, PriorityOptions, IdsOptions {
   json?: boolean;
 }
 
@@ -31,10 +35,12 @@ export function readyRows(span: Span): DerivedTask[] {
 }
 
 export function readyCommand(): Command {
-  return priorityOption(
-    scopeOptions(
-      new Command("ready").description(
-        "the tasks free for you to take, best first: effective priority, then paused before todo, then oldest; --priority keeps a level and above; spans the listed projects; --as <actor> lists that actor's instead, so `tasks ready --as agent` is what the agent takes next",
+  return idsOption(
+    priorityOption(
+      scopeOptions(
+        new Command("ready").description(
+          "the tasks free for you to take, best first: effective priority, then paused before todo, then oldest; --priority keeps a level and above; spans the listed projects; --as <actor> lists that actor's instead, so `tasks ready --as agent` is what the agent takes next",
+        ),
       ),
     ),
   )
@@ -43,11 +49,6 @@ export function readyCommand(): Command {
     .action(async (options: ReadyOptions, command: Command) => {
       const span = await openSpan(command, options, true);
       const rows = readyRows(span);
-      emitOverview(span, rows, (shown) =>
-        renderOverview(shown, {
-          ...viewOptions(span),
-          empty: "Nothing is ready for you to take.",
-        }),
-      );
+      emitTable(span, rows, "Nothing is ready for you to take.");
     });
 }

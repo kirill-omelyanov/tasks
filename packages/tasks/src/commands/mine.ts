@@ -2,12 +2,11 @@ import { Command } from "commander";
 
 import type { DerivedTask } from "../core/derive.js";
 import { readyComparator } from "../core/derive.js";
-import { renderOverview } from "../output.js";
 import { FIELDS_FLAG, FIELDS_HELP } from "./options.js";
-import type { Span } from "./overview.js";
-import { emitOverview, openSpan, spanTasks, viewOptions } from "./overview.js";
+import type { IdsOptions, Span } from "./overview.js";
+import { emitTable, idsOption, openSpan, spanTasks } from "./overview.js";
 
-interface MineOptions {
+interface MineOptions extends IdsOptions {
   local?: boolean;
   json?: boolean;
 }
@@ -41,11 +40,13 @@ export function mineRows(span: Span): DerivedTask[] {
 }
 
 export function mineCommand(): Command {
-  return new Command("mine")
-    .description(
-      "open tasks you have claimed or are assigned, each with its situation; the JSON carries each task's last log entry; spans the listed projects; --as <actor> lists what is on that actor (`tasks mine --as agent`)",
-    )
-    .option("--local", "the local tree only, not the projects it lists")
+  return idsOption(
+    new Command("mine")
+      .description(
+        "open tasks you have claimed or are assigned, each with its situation; the JSON carries each task's last log entry; spans the listed projects; --as <actor> lists what is on that actor (`tasks mine --as agent`)",
+      )
+      .option("--local", "the local tree only, not the projects it lists"),
+  )
     .option("--json", "emit machine-readable JSON")
     .option(FIELDS_FLAG, FIELDS_HELP)
     .action(async (options: MineOptions, command: Command) => {
@@ -54,11 +55,6 @@ export function mineCommand(): Command {
       const rows = mineRows(span);
       // A plain table for a person, like `list`: the last entry of each
       // task is the JSON's, where an agent's entry step reads it.
-      emitOverview(span, rows, (shown) =>
-        renderOverview(shown, {
-          ...viewOptions(span),
-          empty: "Nothing claimed by or assigned to you.",
-        }),
-      );
+      emitTable(span, rows, "Nothing claimed by or assigned to you.");
     });
 }

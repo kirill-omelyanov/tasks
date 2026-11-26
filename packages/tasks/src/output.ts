@@ -12,6 +12,7 @@ import {
   situationText,
 } from "./core/derive.js";
 import { customFieldText, normalizeBody } from "./core/frontmatter.js";
+import type { IdForm } from "./core/ids.js";
 import { ancestorPaths, compareIds, qualifyId } from "./core/ids.js";
 import type { UnavailableTree } from "./core/projects.js";
 import { agoText, compactAge } from "./core/time.js";
@@ -359,6 +360,14 @@ export interface OverviewOptions {
   order?: (a: DerivedTask, b: DerivedTask) => number;
   /** The width to fit, a terminal's; `null` or absent cuts nothing. */
   width?: number | null;
+  /** `--ids`: how a flat overview names a task (default: the id in full). */
+  ids?: IdForm;
+  /**
+   * For each id an overview shows, the shortest name the command line
+   * accepts for it. Read for `--ids short`, and to name that option under a
+   * table of full ids that the terminal cannot hold.
+   */
+  shortNames?: () => ReadonlyMap<string, string>;
 }
 
 /**
@@ -452,18 +461,83 @@ function overviewColumns(
   };
 }
 
-/** The overview of `ready` and `list`: one row per task, by situation. */
+/**
+ * The rows of a flat overview, each task named as `--ids` asks: by its id in
+ * full under ID, or by the shortest name the command line accepts for it
+ * under TASK, so the heading ID always stands over whole ids.
+ */
+function overviewTable(
+  rows: readonly DerivedTask[],
+  options: OverviewOptions,
+  form: IdForm,
+): { head: string[]; body: string[][] } {
+  const short = form === "short" ? options.shortNames?.() : undefined;
+  const columns = overviewColumns(
+    rows,
+    options,
+    short === undefined ? "ID" : "TASK",
+  );
+  return {
+    head: columns.head,
+    body: rows.map((d) => {
+      const id = shownId(d, options.project);
+      return [short?.get(id) ?? id, ...columns.cells(d)];
+    }),
+  };
+}
+
+/** The overview of `ready`, `list` and `mine`: one row per task, by situation. */
 export function renderOverview(
   rows: DerivedTask[],
   options: OverviewOptions = {},
 ): string {
   if (rows.length === 0) return ui.dim(options.empty ?? "No tasks.");
-  const columns = overviewColumns(rows, options, "ID");
-  const lines: Array<string[] | string> = [headingRow(columns.head)];
-  for (const d of rows) {
-    lines.push([shownId(d, options.project), ...columns.cells(d)]);
-  }
-  return aligned(lines, fitFor(columns.head, options));
+  const { head, body } = overviewTable(rows, options, options.ids ?? "full");
+  return aligned([headingRow(head), ...body], fitFor(head, options));
+}
+
+/**
+ * The least width a table takes in a terminal: every column at its widest,
+ * the ones that give way at their floors.
+ */
+function fittedWidth(
+  head: readonly string[],
+  body: ReadonlyArray<readonly string[]>,
+): number {
+  let total = 2 * Math.max(0, head.length - 1);
+  head.forEach((name, column) => {
+    const widest = Math.max(
+      visibleWidth(name),
+      ...body.map((row) => visibleWidth(row[column] ?? "")),
+    );
+    const floor = GIVES_WAY.find(([giving]) => giving === name)?.[1];
+    total += floor === undefined ? widest : Math.min(widest, floor);
+  });
+  return total;
+}
+
+/**
+ * What to say under an overview of full ids that the terminal cannot hold
+ * even with its title cut to the least: the option that names each task by
+ * its shortest name, when that would make the table narrower. The table
+ * itself never changes with the width of the terminal; `null` when there is
+ * nothing to say, and always outside a terminal.
+ */
+export function idsHint(
+  rows: readonly DerivedTask[],
+  options: OverviewOptions,
+): string | null {
+  const { width } = options;
+  if (width === undefined || width === null || rows.length === 0) return null;
+  if (options.shortNames === undefined) return null;
+  const full = overviewTable(rows, options, "full");
+  const needed = fittedWidth(full.head, full.body);
+  if (needed <= width) return null;
+  const short = overviewTable(rows, options, "short");
+  if (fittedWidth(short.head, short.body) >= needed) return null;
+  return ui.dim(
+    "wider than this terminal; --ids short prints the shortest name of each task",
+  );
 }
 
 interface TreeNode {

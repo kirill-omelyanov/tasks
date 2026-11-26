@@ -111,6 +111,45 @@ export function compareIds(a: string, b: string): number {
   return left.length - right.length;
 }
 
+/** How a listing names a task (`--ids`): by its id in full, or by its shortest name. */
+export const ID_FORMS = ["full", "short"] as const;
+
+export type IdForm = (typeof ID_FORMS)[number];
+
+/**
+ * For each id, the shortest name the command line accepts for it: as few of
+ * its last names as resolve to it alone, and the id itself when none shorter
+ * does. A run of last names resolves to a task when no other id ends with it
+ * and none is named exactly so, which is the rule of `resolveSuffix`; `ids`
+ * is therefore every id that rule is judged against, shown or not.
+ */
+export function shortestNames(ids: Iterable<string>): Map<string, string> {
+  const all = [...ids];
+  // How many ids end with each run of last names, an id counting for itself.
+  const holders = new Map<string, number>();
+  for (const id of all) {
+    const segments = segmentsOf(id);
+    for (let from = 0; from < segments.length; from += 1) {
+      const suffix = segments.slice(from).join("/");
+      holders.set(suffix, (holders.get(suffix) ?? 0) + 1);
+    }
+  }
+  const out = new Map<string, string>();
+  for (const id of all) {
+    const segments = segmentsOf(id);
+    let name = id;
+    for (let from = segments.length - 1; from > 0; from -= 1) {
+      const suffix = segments.slice(from).join("/");
+      if (holders.get(suffix) === 1) {
+        name = suffix;
+        break;
+      }
+    }
+    out.set(id, name);
+  }
+  return out;
+}
+
 /** The native path of `id` under `baseDir` (`.tasks/` or `.tasks/.archive/`). */
 export function idToNative(baseDir: string, id: string): string {
   return path.join(baseDir, ...segmentsOf(id));

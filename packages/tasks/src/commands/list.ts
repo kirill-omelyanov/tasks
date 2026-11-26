@@ -2,10 +2,10 @@ import { Command } from "commander";
 
 import type { DerivedTask, ListFilterName } from "../core/derive.js";
 import { hasOpenStatus, situationFilter } from "../core/derive.js";
-import { renderOverview } from "../output.js";
 import { FIELDS_FLAG, FIELDS_HELP } from "./options.js";
 import type {
   DepthOptions,
+  IdsOptions,
   PriorityOptions,
   SortOptions,
   SpanOptions,
@@ -14,7 +14,8 @@ import type {
 import {
   atPriority,
   depthOptions,
-  emitOverview,
+  emitTable,
+  idsOption,
   openSpan,
   priorityOption,
   scopeOptions,
@@ -22,7 +23,6 @@ import {
   spanTasks,
   timeFilterOptions,
   timeOrder,
-  viewOptions,
   withinTime,
 } from "./overview.js";
 
@@ -58,7 +58,8 @@ type ListOptions = SpanOptions &
   DepthOptions &
   PriorityOptions &
   SortOptions &
-  TimeFilterOptions & {
+  TimeFilterOptions &
+  IdsOptions & {
     json?: boolean;
   } & Partial<Record<ListFilterName, boolean>>;
 
@@ -86,7 +87,7 @@ export function listCommand(): Command {
   for (const [name, description] of LIST_FILTERS) {
     command.option(`--${name}`, description);
   }
-  return sortOptions(timeFilterOptions(priorityOption(command)))
+  return idsOption(sortOptions(timeFilterOptions(priorityOption(command))))
     .option("--json", "emit machine-readable JSON")
     .option(FIELDS_FLAG, FIELDS_HELP)
     .action(async (options: ListOptions, cmd: Command) => {
@@ -97,11 +98,6 @@ export function listCommand(): Command {
       );
       const order = timeOrder(span);
       if (order !== null) rows.sort(order);
-      emitOverview(span, rows, (shown) =>
-        renderOverview(shown, {
-          ...viewOptions(span),
-          empty: "No tasks match.",
-        }),
-      );
+      emitTable(span, rows, "No tasks match.");
     });
 }

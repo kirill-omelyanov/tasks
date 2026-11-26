@@ -78,20 +78,70 @@ export function emitCollectionJson(
   });
 }
 
-/** A borderless table; the renderers build on it. */
 /** The width of the terminal on stdout, or `null` when stdout is not one. */
 export function terminalWidth(): number | null {
   return process.stdout.isTTY ? (process.stdout.columns ?? null) : null;
 }
 
-export const ui = {
-  success: (msg: string): string => `${pc.green("✓")} ${msg}`,
-  info: (msg: string): string => `${pc.cyan("•")} ${msg}`,
-  warn: (msg: string): string => `${pc.yellow("!")} ${msg}`,
-  error: (msg: string): string => `${pc.red("✗")} ${msg}`,
-  dim: (msg: string): string => pc.dim(msg),
-  bold: (msg: string): string => pc.bold(msg),
-};
+/* ------------------------------------------------------------------------ */
+/* Colour                                                                   */
+/* ------------------------------------------------------------------------ */
+
+type Colors = ReturnType<typeof pc.createColors>;
+
+/**
+ * Whether what is written to `stream` is coloured. The rule is the one
+ * picocolors applies to the process (`NO_COLOR` and `--no-color` turn colour
+ * off; `FORCE_COLOR`, `--color`, Windows and `CI` turn it on; otherwise a
+ * terminal that is not `TERM=dumb`), asked of the stream itself: with stdout
+ * on a terminal and stderr in a file, the file gets no codes.
+ */
+export function colorEnabled(
+  stream: { isTTY?: boolean },
+  env: NodeJS.ProcessEnv = process.env,
+  argv: readonly string[] = process.argv,
+  platform: string = process.platform,
+): boolean {
+  if (env.NO_COLOR || argv.includes("--no-color")) return false;
+  return (
+    Boolean(env.FORCE_COLOR) ||
+    argv.includes("--color") ||
+    platform === "win32" ||
+    (stream.isTTY === true && env.TERM !== "dumb") ||
+    Boolean(env.CI)
+  );
+}
+
+/** The colours of stdout, where every rendering goes. */
+let out: Colors = pc.createColors(colorEnabled(process.stdout));
+/** The colours of stderr, where warnings and errors go. */
+let err: Colors = pc.createColors(colorEnabled(process.stderr));
+
+/**
+ * Decide the colours of both streams anew. `run` calls it first, so one
+ * process (a test, an embedding) may run commands against different streams.
+ */
+export function configureColors(): void {
+  out = pc.createColors(colorEnabled(process.stdout));
+  err = pc.createColors(colorEnabled(process.stderr));
+}
+
+/** The marks and emphases of a line, coloured as `colors` is now. */
+function marks(colors: () => Colors) {
+  return {
+    success: (msg: string): string => `${colors().green("✓")} ${msg}`,
+    info: (msg: string): string => `${colors().cyan("•")} ${msg}`,
+    warn: (msg: string): string => `${colors().yellow("!")} ${msg}`,
+    error: (msg: string): string => `${colors().red("✗")} ${msg}`,
+    dim: (msg: string): string => colors().dim(msg),
+    bold: (msg: string): string => colors().bold(msg),
+  };
+}
+
+/** For a line that `writeOut` prints. */
+export const ui = marks(() => out);
+/** For a line that `writeErr` prints: coloured only when stderr is. */
+export const uiErr = marks(() => err);
 
 /* ------------------------------------------------------------------------ */
 /* Renderers                                                                */
@@ -223,15 +273,15 @@ function indentLines(text: string, indent: string): string[] {
 function colorSituation(situation: Situation, text: string): string {
   switch (situation) {
     case "done":
-      return pc.green(text);
+      return out.green(text);
     case "cancelled":
-      return pc.dim(text);
+      return out.dim(text);
     case "working":
-      return pc.yellow(text);
+      return out.yellow(text);
     case "ready":
-      return pc.cyan(text);
+      return out.cyan(text);
     case "blocked":
-      return pc.red(text);
+      return out.red(text);
     default:
       return text;
   }
@@ -311,7 +361,7 @@ function fitFor(
 
 /** The heading row of an overview, in bold. */
 function headingRow(head: readonly string[]): string[] {
-  return head.map((name) => pc.bold(name));
+  return head.map((name) => out.bold(name));
 }
 
 /** The time columns: UPDATED always, CREATED before it on request. */
@@ -323,7 +373,7 @@ function timeHeads(options: OverviewOptions): string[] {
 function timeCells(d: DerivedTask, options: OverviewOptions): string[] {
   const { created, updated } = d.snapshot.task.frontmatter;
   const now = options.now ?? new Date();
-  const age = (timestamp: string) => pc.dim(compactAge(timestamp, now));
+  const age = (timestamp: string) => out.dim(compactAge(timestamp, now));
   return options.created ? [age(created), age(updated)] : [age(updated)];
 }
 
@@ -380,7 +430,7 @@ function finishesAfterLines(d: DerivedTask, indent: string): string[] {
         : ref.satisfied
           ? ` (${ref.status?.toLowerCase() ?? "resolved"})`
           : ` (${ref.reason ?? "missing"})`;
-    return `${indent}${pc.dim("↳")} after ${shown}${state}`;
+    return `${indent}${out.dim("↳")} after ${shown}${state}`;
   });
 }
 
@@ -577,7 +627,7 @@ export function renderTree(
     for (const line of list) {
       if (line.task === null) {
         // A group or project line: the name alone, dimmed, nothing beside it.
-        lines.push([`${indent}${pc.dim(line.name)}`]);
+        lines.push([`${indent}${out.dim(line.name)}`]);
       } else {
         const { d } = line.task;
         lines.push([
@@ -610,7 +660,7 @@ function entryLines(
   const [first = "", ...rest] = entry.text.split("\n");
   const who =
     entry.via === null ? entry.actor : `${entry.actor} via ${entry.via}`;
-  const stamp = pc.dim(`(${who}, ${compactAge(entry.time, now)})`);
+  const stamp = out.dim(`(${who}, ${compactAge(entry.time, now)})`);
   return [
     `${indent}${first === "" ? stamp : `${first}  ${stamp}`}`,
     ...(rest.length === 0 ? [] : indentLines(rest.join("\n"), indent)),
@@ -661,16 +711,16 @@ export function renderMine(
  */
 export function renderActors(result: ActorsJson): string {
   const lines: Array<string[] | string> = [
-    ["ACTOR", "TYPE", "DESCRIPTION", "OPEN"].map((head) => pc.bold(head)),
+    ["ACTOR", "TYPE", "DESCRIPTION", "OPEN"].map((head) => out.bold(head)),
   ];
   for (const row of result.actors) {
     const name =
       row.actor === result.actor
-        ? `${row.actor} ${pc.dim("(you)")}`
+        ? `${row.actor} ${out.dim("(you)")}`
         : row.actor;
     const description = row.listed
       ? (row.description ?? "")
-      : pc.yellow("not listed in this tree's config.yml");
+      : out.yellow("not listed in this tree's config.yml");
     const open = [
       ...(row.claimed > 0 ? [`${row.claimed} claimed`] : []),
       ...(row.assigned > 0 ? [`${row.assigned} assigned`] : []),
@@ -679,7 +729,7 @@ export function renderActors(result: ActorsJson): string {
       name,
       row.type,
       description,
-      open.length === 0 ? pc.dim("—") : open.join(" · "),
+      open.length === 0 ? out.dim("—") : open.join(" · "),
     ]);
   }
   const listed = result.actors.filter((row) => row.listed).length;
@@ -691,7 +741,7 @@ export function renderActors(result: ActorsJson): string {
   if (result.projects.length > 0) {
     parts.push(`projects ${result.projects.join(", ")}`);
   }
-  lines.push("", pc.dim(parts.join(" · ")));
+  lines.push("", out.dim(parts.join(" · ")));
   return aligned(lines);
 }
 
@@ -701,7 +751,7 @@ function fieldLines(fields: ReadonlyArray<readonly [string, string | null]>) {
   );
   const width = Math.max(...present.map(([label]) => label.length));
   return present.map(
-    ([label, value]) => `  ${pc.dim(label.padEnd(width))}  ${value}`,
+    ([label, value]) => `  ${out.dim(label.padEnd(width))}  ${value}`,
   );
 }
 
@@ -716,7 +766,7 @@ function customFieldLines(fields: ExtraKeys | undefined): string[] {
   const rows = fieldLines(
     entries.map(([key, value]) => [key, customFieldText(value)] as const),
   );
-  return [`  ${pc.dim("custom fields")}`, ...rows.map((row) => `  ${row}`)];
+  return [`  ${out.dim("custom fields")}`, ...rows.map((row) => `  ${row}`)];
 }
 
 function listOrNull(values: readonly string[]): string | null {
@@ -738,7 +788,7 @@ function referenceList(
 }
 
 function headerLine(d: DerivedTask): string {
-  return `${pc.bold(d.snapshot.task.title)}  ${pc.dim(d.json.id)}`;
+  return `${out.bold(d.snapshot.task.title)}  ${out.dim(d.json.id)}`;
 }
 
 function priorityField(d: DerivedTask): string {
@@ -772,7 +822,7 @@ function blockedSection(d: DerivedTask): string[] {
   const byRef = new Map(d.snapshot.start.refs.map((ref) => [ref.ref, ref]));
   return [
     "",
-    pc.bold("Blocked by"),
+    out.bold("Blocked by"),
     aligned(
       d.derived.blocked_by.map((blocked) => [
         `  ${referenceText(byRef.get(blocked.ref) ?? null, blocked.ref, d.snapshot.project)}`,
@@ -894,7 +944,7 @@ export function renderResume(d: DerivedTask, extras: ResumeExtras): string {
   if (extras.ancestors.length > 0) {
     sections.push(
       [
-        pc.bold("Ancestors"),
+        out.bold("Ancestors"),
         aligned(
           extras.ancestors.map((ancestor) => [
             `  ${ancestor.id}`,
@@ -903,7 +953,7 @@ export function renderResume(d: DerivedTask, extras: ResumeExtras): string {
             // Colour codes around nothing would survive the trailing trim.
             ancestor.workspace.length === 0
               ? ""
-              : pc.dim(ancestor.workspace.join(", ")),
+              : out.dim(ancestor.workspace.join(", ")),
           ]),
         ),
       ].join("\n"),
@@ -913,7 +963,7 @@ export function renderResume(d: DerivedTask, extras: ResumeExtras): string {
   if (extras.children.length > 0) {
     sections.push(
       [
-        pc.bold("Children"),
+        out.bold("Children"),
         aligned(
           extras.children.map((child) => [
             `  ${child.json.id}`,
@@ -928,20 +978,20 @@ export function renderResume(d: DerivedTask, extras: ResumeExtras): string {
 
   sections.push(
     [
-      pc.bold("Workspace"),
-      `  ${listOrNull(extras.workspace) ?? pc.dim("task.md only")}`,
+      out.bold("Workspace"),
+      `  ${listOrNull(extras.workspace) ?? out.dim("task.md only")}`,
     ].join("\n"),
   );
 
   if (extras.docs.length > 0) {
     sections.push(
       [
-        pc.bold("Docs"),
+        out.bold("Docs"),
         aligned(
           extras.docs.map((location) => [
             `  ${location.name}`,
             location.path,
-            location.present ? "" : pc.dim("absent here"),
+            location.present ? "" : out.dim("absent here"),
           ]),
         ),
       ].join("\n"),
@@ -950,9 +1000,9 @@ export function renderResume(d: DerivedTask, extras: ResumeExtras): string {
 
   sections.push(
     [
-      pc.bold("state.md"),
+      out.bold("state.md"),
       extras.state === null
-        ? pc.dim("  No state.md yet: nothing to resume from.")
+        ? out.dim("  No state.md yet: nothing to resume from.")
         : extras.state.trimEnd(),
     ].join("\n"),
   );
@@ -960,7 +1010,7 @@ export function renderResume(d: DerivedTask, extras: ResumeExtras): string {
   const entry = d.derived.last_entry;
   if (entry !== null) {
     sections.push(
-      [pc.bold("Last entry"), ...entryLines(entry, new Date(), "  ")].join(
+      [out.bold("Last entry"), ...entryLines(entry, new Date(), "  ")].join(
         "\n",
       ),
     );
@@ -981,7 +1031,7 @@ export function renderLogEntries(
   return entries
     .map((entry) =>
       [
-        `${pc.dim(entryHeading(entry))}  ${pc.bold(entry.task)}${archived.has(entry.task) ? pc.dim(" (archived)") : ""}`,
+        `${out.dim(entryHeading(entry))}  ${out.bold(entry.task)}${archived.has(entry.task) ? out.dim(" (archived)") : ""}`,
         ...indentLines(entry.text, "  "),
       ].join("\n"),
     )
@@ -990,7 +1040,7 @@ export function renderLogEntries(
 
 function findingText(finding: FindingJson): string {
   const subject = finding.task === null ? "" : `${finding.task}: `;
-  return `${subject}${finding.message} ${pc.dim(`[${finding.kind}]`)}`;
+  return `${subject}${finding.message} ${out.dim(`[${finding.kind}]`)}`;
 }
 
 /** `validate`: what was fixed, then errors, then warnings, then a count. */
@@ -1065,9 +1115,9 @@ export function renderDepList(refs: ResolvedRef[]): string {
   for (const ref of refs) {
     lines.push([
       qualifyId(ref.project, ref.id),
-      ref.satisfied ? pc.green("yes") : pc.red("no"),
+      ref.satisfied ? out.green("yes") : out.red("no"),
       ref.satisfied
-        ? pc.dim(ref.status ?? "")
+        ? out.dim(ref.status ?? "")
         : blockedDetail({
             ref: ref.ref,
             task: ref.task,

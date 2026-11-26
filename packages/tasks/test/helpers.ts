@@ -217,6 +217,74 @@ export async function makeSandbox(): Promise<Sandbox> {
   return sandbox;
 }
 
+/** What a stream reports about itself while `asTerminal` runs. */
+export interface TerminalSpec {
+  /** stdout is a terminal, this many columns wide when a number is given. */
+  stdout?: boolean | number;
+  /** stderr is a terminal. */
+  stderr?: boolean;
+}
+
+/**
+ * The environment a colour test starts from: nothing that forces colour on or
+ * off, whatever the suite itself runs under (`CI` turns colour on).
+ */
+export const PLAIN_TERMINAL_ENV: Record<string, string | undefined> = {
+  CI: undefined,
+  FORCE_COLOR: undefined,
+  NO_COLOR: undefined,
+  TERM: "xterm-256color",
+};
+
+function setTerminal(
+  stream: NodeJS.WriteStream,
+  value: boolean | number | undefined,
+): () => void {
+  const saved = {
+    isTTY: Object.getOwnPropertyDescriptor(stream, "isTTY"),
+    columns: Object.getOwnPropertyDescriptor(stream, "columns"),
+  };
+  const define = (key: "isTTY" | "columns", to: unknown) =>
+    Object.defineProperty(stream, key, {
+      value: to,
+      configurable: true,
+      writable: true,
+    });
+  define("isTTY", value !== undefined && value !== false);
+  define("columns", typeof value === "number" ? value : undefined);
+  return () => {
+    for (const key of ["isTTY", "columns"] as const) {
+      const descriptor = saved[key];
+      if (descriptor === undefined) {
+        delete (stream as unknown as Record<string, unknown>)[key];
+      } else {
+        Object.defineProperty(stream, key, descriptor);
+      }
+    }
+  };
+}
+
+/**
+ * Run `fn` while stdout and stderr report themselves as `spec` says: a
+ * terminal or not, each on its own, and how wide stdout is. The in-process
+ * runner captures what is written; what a stream says of itself is all a
+ * command can ask it.
+ */
+export async function asTerminal<T>(
+  spec: TerminalSpec,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const restore = [
+    setTerminal(process.stdout, spec.stdout),
+    setTerminal(process.stderr, spec.stderr),
+  ];
+  try {
+    return await fn();
+  } finally {
+    for (const undo of restore) undo();
+  }
+}
+
 /** A sandbox whose project already holds the tree `spec` describes. */
 export async function treeSandbox(spec: TreeSpec = {}): Promise<Sandbox> {
   const sandbox = await makeSandbox();

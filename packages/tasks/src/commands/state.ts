@@ -14,7 +14,7 @@ import { resolveTaskArg } from "../core/tree.js";
 import { STATE_FILENAME } from "../core/types.js";
 import { readState, writeState } from "../core/workspace.js";
 import { TaskError, isTaskError } from "../errors.js";
-import { emitJson, ui, writeErr, writeOut } from "../output.js";
+import { emitJson, ui, uiErr, writeErr, writeOut } from "../output.js";
 
 /** What `--edit` opens when the task has no resume point yet. */
 export const STATE_SKELETON = "## Done\n\n## Verified\n\n## Open\n\n## Next\n";
@@ -233,7 +233,7 @@ export function stateCommand(): Command {
         // A hint on stderr would break the one JSON document an error is.
         if (process.stdin.isTTY && !context.json) {
           writeErr(
-            ui.dim(
+            uiErr.dim(
               "Reading the new state.md from standard input; end it with Ctrl-D (or use --edit).",
             ),
           );

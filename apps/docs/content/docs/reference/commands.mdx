@@ -47,6 +47,15 @@ The names are the task object's keys and the extras a command adds (`body`, `sta
 document happens not to carry is left out; `--fields` without `--json` is exit `2`. The
 document without `--fields` is the contract; `--fields` only trims it.
 
+### Colour
+
+Output for people is coloured for a terminal, each stream on its own: with stdout on a
+terminal and stderr redirected to a file, the file gets no colour codes, and a piped stdout
+gets none while a warning on the terminal keeps its colour. `NO_COLOR` and `TERM=dumb` turn
+colour off; `FORCE_COLOR` turns it on for a pipe or a file too, and so does `CI`, whose logs
+render it. `--json` output is never coloured. Nothing is said by colour alone: whatever is
+coloured is also a word or a symbol.
+
 ### Exit codes
 
 | Code | Meaning                                                                                                                         |

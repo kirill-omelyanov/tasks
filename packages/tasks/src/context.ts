@@ -36,7 +36,7 @@ import {
   SESSION_ENV,
 } from "./core/types.js";
 import { TaskError } from "./errors.js";
-import { ui, writeErr } from "./output.js";
+import { uiErr, writeErr } from "./output.js";
 
 /** The options every command accepts, declared once on the program. */
 export interface GlobalOptions {
@@ -117,7 +117,7 @@ export async function resolveCommandIdentity(
     diagnose:
       options.json === true
         ? undefined
-        : (message) => writeErr(ui.warn(message)),
+        : (message) => writeErr(uiErr.warn(message)),
   });
 }
 
@@ -177,7 +177,7 @@ export async function openContext(command: Command): Promise<CommandContext> {
     // A warning the command survives; under --json stderr is the error
     // envelope's alone, so it is dropped there.
     diagnose: (message) => {
-      if (options.json !== true) writeErr(ui.warn(message));
+      if (options.json !== true) writeErr(uiErr.warn(message));
     },
     async reload() {
       await projects.reload(projects.local);
@@ -218,7 +218,7 @@ function checkRoster(
     operator,
     overridden ? "operator" : "actor",
   );
-  if (warning !== null) writeErr(ui.warn(warning));
+  if (warning !== null) writeErr(uiErr.warn(warning));
 }
 
 /**

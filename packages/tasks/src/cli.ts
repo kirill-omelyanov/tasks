@@ -30,7 +30,7 @@ import { transitionCommands } from "./commands/transitions.js";
 import { treeCommand } from "./commands/tree.js";
 import { validateCommand } from "./commands/validate.js";
 import { ExitCode, TaskError, isTaskError } from "./errors.js";
-import { ui, writeErr } from "./output.js";
+import { configureColors, uiErr, writeErr } from "./output.js";
 
 // Replaced at build time (tsup/vitest `define`) with the package.json version,
 // so `tasks -v` and the published version can never disagree.
@@ -128,7 +128,7 @@ export function reportError(error: unknown, argv: string[]): number {
     // Structured errors go to stderr so stdout stays clean for parseable output.
     writeErr(JSON.stringify(taskError.toJSON(), null, 2));
   } else {
-    writeErr(ui.error(taskError.message));
+    writeErr(uiErr.error(taskError.message));
   }
 
   if (
@@ -136,7 +136,7 @@ export function reportError(error: unknown, argv: string[]): number {
     error instanceof Error &&
     process.env.TASKS_DEBUG
   ) {
-    writeErr(ui.dim(error.stack ?? ""));
+    writeErr(uiErr.dim(error.stack ?? ""));
   }
 
   return taskError.exitCode;
@@ -148,6 +148,7 @@ function commandTree(command: Command): Command[] {
 }
 
 export async function run(argv: string[]): Promise<number> {
+  configureColors();
   const program = buildCli();
   const json = wantsJson(argv);
   // `addCommand` copies no settings to the command it adds, so a parse error

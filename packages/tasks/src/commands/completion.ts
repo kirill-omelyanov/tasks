@@ -90,11 +90,29 @@ _tasks() {
   (( count > 1 )) && prev="\${parts[count-2]}"
   COMPREPLY=()
 
+  # Readline replaces only the end of a word that holds one of its word-break
+  # characters (':' in alias:path, '@' in an actor's name): what follows the
+  # last of them, or, for '@', what starts at it. That much of the word is
+  # cut from the front of every candidate.
+  local keep=0 at=\${#cur}
+  while (( at > 0 )); do
+    case "\${COMP_WORDBREAKS-}" in
+      *"\${cur:at-1:1}"*)
+        keep=$at
+        if [[ \${cur:at-1:1} == "@" ]]; then keep=$(( at - 1 )); fi
+        break
+        ;;
+    esac
+    at=$(( at - 1 ))
+  done
+  local head="\${cur:0:keep}"
+
   # A directory for -C is the shell's own business.
   if [[ $prev == "-C" || $prev == "--dir" ]]; then
     local dir
     while IFS= read -r dir; do
-      COMPREPLY+=("$dir/")
+      dir="$dir/"
+      COMPREPLY+=("\${dir#"$head"}")
     done < <(compgen -d -- "$cur")
     return
   fi
@@ -103,10 +121,7 @@ _tasks() {
   while IFS= read -r line; do
     [[ -z $line ]] && continue
     value="\${line%%$'\\t'*}"
-    # Readline replaces only what follows the last ':' of the word.
-    if [[ $cur == *:* ]]; then
-      value="\${value#"\${cur%:*}:"}"
-    fi
+    value="\${value#"$head"}"
     # A group or an alias is typed on from: no space after it.
     case "$value" in
       */ | *:) COMPREPLY+=("$value") ;;

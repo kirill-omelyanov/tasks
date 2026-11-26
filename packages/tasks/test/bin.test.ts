@@ -195,7 +195,7 @@ async function inShell(
   );
   const tree = path.join(root, "shell-repo");
   await writeTree(path.join(tree, TASKS_DIRNAME), {
-    actors: { alice: null, agent: null },
+    actors: { alice: null, agent: null, "dana@example.com": null },
     tasks: {
       "ops/payments/refund-round": {},
       "ops/payments/chargeback": {},
@@ -269,6 +269,8 @@ describe("the completion scripts", () => {
           "t 'tasks assign chargeback a'",
           "t 'tasks priority chargeback '",
           "t 'tasks list --wa'",
+          "t 'tasks assign chargeback da'",
+          "t 'tasks assign chargeback dana@ex'",
         ].join("\n"),
       );
       expect(result.stderr).toBe("");
@@ -284,6 +286,9 @@ describe("the completion scripts", () => {
         "[alice ][agent ]",
         "[urgent ][high ][normal ][low ]",
         "[--waiting ]",
+        "[dana@example.com ]",
+        // '@' breaks a word for readline, which replaces the word from it on.
+        "[@example.com ]",
       ]);
     },
   );

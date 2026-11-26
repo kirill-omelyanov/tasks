@@ -156,8 +156,8 @@ export interface AuthorizeOptions {
   force?: boolean;
   /** The id as output names it: qualified for a listed project. */
   label?: string;
-  /** The command, for messages: `edit` by default, `delete`, `move`. */
-  command?: string;
+  /** The command, for messages: `state`, `dep`, `delete`, `move`. */
+  command: string;
 }
 
 export interface Authorization {
@@ -176,7 +176,7 @@ export async function authorize(
   tree: Tree,
   task: Task,
   identity: Identity,
-  options: AuthorizeOptions = {},
+  options: AuthorizeOptions,
 ): Promise<Authorization> {
   const fm = task.frontmatter;
   // Either claim signal counts, so a manifest whose claim fields disagree
@@ -192,7 +192,7 @@ export async function authorize(
     identity,
     claimed,
     shown: options.label ?? task.id,
-    command: options.command ?? "edit",
+    command: options.command,
   });
   if (verdict.admitted)
     return { forced: false, superseded: verdict.superseded };

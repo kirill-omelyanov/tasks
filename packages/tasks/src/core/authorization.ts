@@ -26,6 +26,25 @@ import type {
  * owners, so naming one changes who may write, never what is ready.
  */
 
+/**
+ * What each command does to a task, as the words after "may": a command's
+ * name is a word of the command line and not always a verb (`may priority
+ * it`, `may done it`). A command not listed here reads as its own verb.
+ */
+const ACTS: Readonly<Record<string, string>> = {
+  done: "close it",
+  handoff: "hand it off",
+  priority: "change its priority",
+  state: "write its state.md",
+  dep: "change what it depends on",
+  after: "change what it finishes after",
+};
+
+/** `close it`, `change its priority`, `defer it`: what `command` does. */
+export function actOf(command: string): string {
+  return Object.hasOwn(ACTS, command) ? ACTS[command]! : `${command} it`;
+}
+
 /** A claim a write went past: an orphaned one, or one `--force` overrode. */
 export interface SupersededClaim {
   /** The task that carried it, as output names it. */
@@ -49,7 +68,10 @@ export interface AuthorizationFacts {
   claimed: ClaimLiveness | null;
   /** The id as output and error details name it. */
   shown: string;
-  /** The command, for messages: `claim`, `pause`, `edit`, `delete`, `move`. */
+  /**
+   * The command, for messages: `claim`, `pause`, `state`, `dep`, `delete`,
+   * `move`; its refusal says what the command does (`actOf`).
+   */
   command: string;
 }
 
@@ -181,7 +203,7 @@ function claimantRefusal(
       ? claimed.liveness === "live"
         ? "a claim on live work is refused"
         : "a claim whose liveness cannot be judged is refused"
-      : `only its claimant may ${command} it`;
+      : `only its claimant may ${actOf(command)}`;
   return TaskError.conflict(
     `${shown} is claimed by ${claimText(task.frontmatter, claimed)}; ${rule}. Pass --force to override.`,
     {
@@ -205,7 +227,7 @@ function assigneeRefusal(facts: AuthorizationFacts): TaskError {
   const { task, shown, command, claimed, owners } = facts;
   const assignee = task.frontmatter.assignee;
   return TaskError.conflict(
-    `${shown} is assigned to ${assignee}: while no live session claims it, only ${admittedText(assignee, owners)} may ${command} it. Pass --force to override.`,
+    `${shown} is assigned to ${assignee}: while no live session claims it, only ${admittedText(assignee, owners)} may ${actOf(command)}. Pass --force to override.`,
     {
       ...authorizationDetailsOf(shown, task.frontmatter, claimed),
       kind: "authorization",

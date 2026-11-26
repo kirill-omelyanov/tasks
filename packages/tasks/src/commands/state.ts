@@ -160,6 +160,7 @@ async function writeResumePoint(
     await authorize(fresh.tree, task, context.identity, {
       force: options.force,
       label: shown,
+      command: "state",
     });
     if (basis !== undefined && (await readState(task.dir)) !== basis) {
       throw TaskError.conflict(
@@ -204,6 +205,7 @@ export function stateCommand(): Command {
       await authorize(addressed.load.tree, task, context.identity, {
         force: options.force,
         label: context.projects.qualify(addressed.load, task.id),
+        command: "state",
       });
 
       let result: StateResult;

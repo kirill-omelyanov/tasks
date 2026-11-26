@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { Verdict } from "../src/core/authorization.js";
-import { judgeAuthorization } from "../src/core/authorization.js";
+import { actOf, judgeAuthorization } from "../src/core/authorization.js";
 import type { Task } from "../src/core/task.js";
 import { makeTask } from "../src/core/task.js";
 import type { ClaimLiveness, Identity } from "../src/core/types.js";
+import { TRANSITION_COMMANDS } from "../src/core/types.js";
 import type { TaskSpec } from "./fixtures.js";
 import { specFrontmatter } from "./fixtures.js";
 
@@ -57,6 +58,62 @@ function refused(verdict: Verdict) {
   if (verdict.admitted) throw new Error("unreachable");
   return verdict;
 }
+
+describe("the words of a refusal", () => {
+  it("says what each command does, never the command's name as a verb", () => {
+    expect(
+      Object.fromEntries(
+        [...TRANSITION_COMMANDS, "state", "dep", "after", "edit"].map(
+          (command) => [command, actOf(command)],
+        ),
+      ),
+    ).toEqual({
+      schedule: "schedule it",
+      defer: "defer it",
+      claim: "claim it",
+      pause: "pause it",
+      release: "release it",
+      done: "close it",
+      cancel: "cancel it",
+      reopen: "reopen it",
+      handoff: "hand it off",
+      assign: "assign it",
+      unassign: "unassign it",
+      priority: "change its priority",
+      state: "write its state.md",
+      dep: "change what it depends on",
+      after: "change what it finishes after",
+      edit: "edit it",
+    });
+    expect(actOf("delete")).toBe("delete it");
+    expect(actOf("move")).toBe("move it");
+    // A name of the prototype is no command.
+    expect(actOf("constructor")).toBe("constructor it");
+  });
+
+  it("puts those words into both refusals", () => {
+    const given = task("x", { assignee: "bob" });
+    expect(refused(judge(given, { command: "priority" })).refusal.message).toBe(
+      "x is assigned to bob: while no live session claims it, only bob or the assignee of an ancestor may change its priority. Pass --force to override.",
+    );
+    expect(
+      refused(judge(given, { command: "done" })).refusal.message,
+    ).toContain("may close it.");
+    const claimed = task("x", {
+      status: "IN_PROGRESS",
+      claimed_by: "bob",
+      claimed_session: "s2",
+    });
+    expect(
+      refused(judge(claimed, { claimed: LIVE, command: "handoff" })).refusal
+        .message,
+    ).toContain("only its claimant may hand it off.");
+    expect(
+      refused(judge(claimed, { claimed: LIVE, command: "state" })).refusal
+        .message,
+    ).toContain("only its claimant may write its state.md.");
+  });
+});
 
 describe("judgeAuthorization", () => {
   it("admits anyone to a task nobody claims or holds", () => {

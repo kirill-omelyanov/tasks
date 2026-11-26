@@ -269,7 +269,7 @@ async function editGate(
         fresh.tree,
         task,
         context.identity,
-        { force: options.force, label: shown },
+        { force: options.force, label: shown, command: spec.name },
       );
       const frontmatter = { ...task.frontmatter, updated: fresh.now };
       frontmatter[spec.field] = refs;

@@ -8,6 +8,7 @@ import {
 } from "./commands/archive.js";
 import { actorsCommand } from "./commands/actors.js";
 import { afterCommand, depCommand } from "./commands/dep.js";
+import { editCommand } from "./commands/edit.js";
 import { heartbeatCommand } from "./commands/heartbeat.js";
 import { hooksCommand } from "./commands/hooks.js";
 import { initCommand } from "./commands/init.js";
@@ -95,6 +96,7 @@ export function buildCli(): Command {
 
   // structure
   program.addCommand(newCommand());
+  program.addCommand(editCommand());
   program.addCommand(depCommand());
   program.addCommand(afterCommand());
   program.addCommand(logCommand());

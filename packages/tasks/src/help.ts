@@ -7,8 +7,11 @@ import type { Command, Help } from "commander";
  */
 export interface HelpGroup {
   title: string;
-  /** Command name, then its one line. */
-  commands: ReadonlyArray<readonly [name: string, line: string]>;
+  /**
+   * Command name, then its one line; then what is typed, where the
+   * declaration says less than the truth (`new` checks its title itself).
+   */
+  commands: ReadonlyArray<readonly [name: string, line: string, term?: string]>;
 }
 
 export const HELP_GROUPS: readonly HelpGroup[] = [
@@ -28,7 +31,8 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
   {
     title: "Plan",
     commands: [
-      ["new", "create a task"],
+      ["new", "create a task", "new <path> <title…>"],
+      ["edit", "edit a task's definition in your editor"],
       ["schedule", "put a backlog task on the plan, with its subtree"],
       ["defer", "take a task off the plan, with its subtree"],
       ["priority", "urgent, high, normal or low"],
@@ -143,11 +147,11 @@ export function rootHelp(program: Command, helper: Help): string {
   const placed = new Set<string>();
   for (const group of HELP_GROUPS) {
     const rows: Array<[string, string]> = [];
-    for (const [name, line] of group.commands) {
+    for (const [name, line, term] of group.commands) {
       const command = visible.get(name);
       if (command === undefined || placed.has(name)) continue;
       placed.add(name);
-      rows.push([termOf(command), line]);
+      rows.push([term ?? termOf(command), line]);
     }
     if (rows.length > 0) sections.push({ title: group.title, rows });
   }

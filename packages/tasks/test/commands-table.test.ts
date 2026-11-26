@@ -88,15 +88,25 @@ function transition(
 const TABLE: Entry[] = [
   { row: "init", path: ["init"], args: [], options: [] },
   {
-    row: "new <path> <title…> [--backlog] [--assign <actor>] [--priority <level>]",
+    row: "new <path> <title…> [--backlog] [--assign <actor>] [--priority <level>] [--description <text>] [--edit]",
     path: ["new"],
-    args: ["<path>", "<title...>"],
+    // The title is required, and `new` says so itself: declared optional, so
+    // that one argument that is no path is answered as a missing path.
+    args: ["<path>", "[title...]"],
     options: [
       "--backlog",
       "--assign <actor>",
       "--priority <level>",
+      "--description <text>",
+      "--edit",
       "--fields <list>",
     ],
+  },
+  {
+    row: "edit <task> [--force]",
+    path: ["edit"],
+    args: ["<task>"],
+    options: ["--force", "--fields <list>"],
   },
   {
     row: "show <task> [--archived]",
@@ -468,6 +478,8 @@ interface Run {
   setup?: (s: Sandbox) => Promise<void>;
   /** Standard input of the run that succeeds. */
   stdin?: string;
+  /** What the caller's editor saves, for a command that opens one. */
+  editor?: string;
   /** The log the command appends to: its newest entry names the identity. */
   log?: (json: unknown) => string;
   /** What else shows that `--as agent` was honoured. */
@@ -503,6 +515,18 @@ const RUNS: Run[] = [
   {
     argv: ["new", "fresh-task", "A", "fresh", "task"],
     log: taskLog("fresh-task"),
+  },
+  {
+    argv: ["edit", "assigned"],
+    editor: "# Reworded by its assignee",
+    check: async (json, s) => {
+      expect((json as TaskWithDerivedJson).title).toBe(
+        "Reworded by its assignee",
+      );
+      expect(await s.read(".tasks/assigned/task.md")).toContain(
+        "\n# Reworded by its assignee\n",
+      );
+    },
   },
   {
     argv: ["show", "assigned"],
@@ -715,9 +739,19 @@ describe("every command", () => {
       }
       expect(await filesUnder(s.root)).toEqual(before);
       if (entry.stdin !== undefined) feedStdin(entry.stdin);
+      // A stand-in editor that saves `entry.editor`, kept beside the tree.
+      const env: Record<string, string> = {};
+      if (entry.editor !== undefined) {
+        const script = path.join(s.root, "editor.sh");
+        await fs.writeFile(
+          script,
+          `#!/bin/sh\nprintf '%s' '${entry.editor}' > "$1"\n`,
+        );
+        env.VISUAL = `sh ${script}`;
+      }
 
       const result = await s.runWith(
-        outside,
+        { ...outside, env },
         ...entry.argv,
         "-C",
         dir,

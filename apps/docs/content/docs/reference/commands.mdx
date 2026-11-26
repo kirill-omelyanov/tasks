@@ -32,8 +32,8 @@ exceptions on failure: their result is the document on stdout, exit `4`, no enve
 for every shape.
 
 **`--fields <list>`** goes with `--json` on every command that answers with a task object or
-a collection of them: `ready`, `list`, `tree`, `mine`, `show`, `resume`, `new`, `note`,
-`restore`, the transitions, and `dep`/`after add` and `rm`. Each task object then carries only
+a collection of them: `ready`, `list`, `tree`, `mine`, `show`, `resume`, `new`, `edit`,
+`note`, `restore`, the transitions, and `dep`/`after add` and `rm`. Each task object then carries only
 the named keys, in that order, the task objects under `resume`'s `child_tasks` too; a collection keeps `scope`, `projects`, `count`, `malformed` and
 `unavailable` around the trimmed rows:
 
@@ -710,7 +710,7 @@ their own level and their ancestors' as their effective priority.
 ### `tasks new`
 
 ```sh
-tasks new <path> <title…> [--backlog] [--assign <actor>] [--priority <level>] [--json]
+tasks new <path> <title…> [--backlog] [--assign <actor>] [--priority <level>] [--description <text>] [--edit] [--json]
 ```
 
 | Argument / option    | Meaning                                                                          |
@@ -720,6 +720,8 @@ tasks new <path> <title…> [--backlog] [--assign <actor>] [--priority <level>] 
 | `--backlog`          | Create it in `BACKLOG`, not yet scheduled.                                       |
 | `--assign <actor>`   | Set the assignee, who must act on it next; a listed actor when the tree that holds the task lists [actors](/docs/reference/configuration#actors). |
 | `--priority <level>` | `urgent`, `high`, `normal` (default) or `low`.                                    |
+| `--description <text>` | Write the text under `## Description` of the new `task.md`.                    |
+| `--edit`             | Once the task is created, open its body in `$VISUAL`, else `$EDITOR`, and write back what the editor saved, as [`tasks edit`](#tasks-edit) does. |
 
 Creates the task in `TODO` — in `BACKLOG` with `--backlog`, and always under a `BACKLOG`
 parent. Groups on the way are created on demand, and an existing group at the path
@@ -729,16 +731,55 @@ the way back, [`tasks delete ops/payments --keep-children`](#tasks-delete), for 
 typed by mistake.
 
 **Writes** `<path>/task.md` with a scaffolded body (`## Description`,
-`## Acceptance criteria`, `## Notes`) and a `log.md` entry `new: TODO`. Fill in the body
-with an ordinary edit at the `path` in the result.
+`## Acceptance criteria`, `## Notes`) and a `log.md` entry `new: TODO`. The confirmation
+prints the path of `task.md`. Fill in the body with `--description`, with `--edit` or
+[`tasks edit`](#tasks-edit), or with an ordinary edit of the file at the `path` in the
+result. With `--edit` the task exists whatever the editor does: when the editor fails or
+saves nothing, the error says so and names `tasks edit <task>` to open the body again
+(`details.created`); wording a task you have just created needs no authorization, so
+`--assign agent --edit` works.
+
+The path is the task's id from then on, so nothing is named for you, and the errors say
+what to type. One argument that is no path was meant as the title: the answer says that
+the path is what is missing, with an example made from the title. A path that ends with
+`/` names where the task goes and stops short of the task: it stays an error, and proposes
+the full path whose last name comes from the title
+(`tasks new ops/payments/typed-the-group "Typed the group"`), for you to accept or
+change; `details.suggestion` carries it, or `null` when the title holds nothing a path may
+(another script). An invalid path is answered with the rule in words beside the pattern.
 
 **Fails** with exit `4` when a task already exists there (`exists`), the path is
 reserved by an archived task (`reserved`; purge or restore it), an ancestor is resolved
 (`resolved-ancestor`) or has a malformed `task.md` (`malformed-ancestor`), a file or a
 symbolic link sits on the path (`path-blocked`), or `--backlog` would put open, scheduled
-tasks under an unscheduled one (`backlog-invariant`); with exit `2` for an empty or
-multi-line title, a `--priority` outside the four levels, a `--assign` that fails the actor
-pattern, or one that names an actor the tree's roster lacks.
+tasks under an unscheduled one (`backlog-invariant`); with exit `2` for a missing, empty or
+multi-line title, a path that ends with `/`, an empty `--description`, a `--priority`
+outside the four levels, a `--assign` that fails the actor pattern, or one that names an
+actor the tree's roster lacks.
+
+### `tasks edit`
+
+```sh
+tasks edit <task> [--force] [--json]
+```
+
+Open the body of the task's `task.md` — its definition — in `$VISUAL`, else `$EDITOR`, and
+write back what the editor saved. The frontmatter is not part of what you edit: its fields
+change through their commands. The write is one of `task.md` like any other: `updated` is
+set and the frontmatter comes back in canonical form; there is no transition.
+
+The editor works on a copy, with no lock held, since an editing session can last minutes.
+The write-back takes the lock and is **refused with `body-changed`** (exit `4`) when the
+body changed meanwhile — a `note`, another edit, a hand edit — so nobody's text is
+overwritten; your edit is kept in a file the error names (`details.kept`). An unchanged
+save writes nothing and says so; an empty one is refused (exit `2`), and so is a missing
+editor; an editor that exits non-zero abandons the edit (`editor`, exit `4`).
+
+The edit is authorized as every other write to a task, checked before the editor opens:
+an owner, the assignee or the assignee of an ancestor on an assigned task, the claimant
+on one under a live claim. `--force` overrides that, and a forced edit, or one that went
+past an orphaned claim, adds a `log.md` entry saying so (`edit (forced)`); an ordinary
+edit adds none. `--json` prints the task object with derived conditions.
 
 ### `tasks dep` and `tasks after`
 

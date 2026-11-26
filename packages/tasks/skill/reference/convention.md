@@ -196,7 +196,9 @@ the closing message or a `tasks log` entry, so `tasks log --since` and a grep
 find it. The log is history, never a channel: an input for whoever works on the
 task next goes under `## Notes` of `task.md` through `tasks note <task> "<text>"`,
 which appends `- <date>, <actor>: <text>` there and logs `note`; it is the one
-edit of a body the CLI makes, needs no authorization and is no transition.
+text the CLI itself adds to a body, needs no authorization and is no
+transition. `tasks edit <task>` writes back the body a person edited in their
+editor, refused (`body-changed`) when it changed meanwhile.
 
 ## `config.yml`
 

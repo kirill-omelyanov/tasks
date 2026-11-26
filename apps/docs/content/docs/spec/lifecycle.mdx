@@ -192,8 +192,8 @@ logging rules. No other transitions exist.
   assignee of one of its ancestors — authority flows down the tree — or by an owner of the
   tree, when its configuration names any ([Owners](/docs/spec/configuration#owners)).
 - Any other task MAY be transitioned by anyone.
-- The same rules authorize every other write to a task — `state`, a dependency edit, `move`,
-  `delete` — not only its transitions.
+- The same rules authorize every other write to a task — `state`, `edit`, a dependency edit,
+  `move`, `delete` — not only its transitions.
 - `claim` by an actor the rules above do not authorize MUST be refused like a claim on a claimed
   task.
 - A cascade ([Containment](/docs/spec/containment)) is authorized on the task the command names; the

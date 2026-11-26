@@ -21,6 +21,7 @@ import {
   qualifyId,
   resolveSuffix,
   safeParseReference,
+  slugOf,
   splitTaskArgument,
 } from "../src/core/ids.js";
 import type { TaskError } from "../src/errors.js";
@@ -80,6 +81,36 @@ describe("segments and paths", () => {
     const err = caught(() => assertTaskPath("Bad/Path", "destination"));
     expect(err.exitCode).toBe(2);
     expect(err.details).toEqual({ destination: "Bad/Path" });
+  });
+
+  it("states the rule for a path in words beside the pattern", () => {
+    expect(() => assertTaskPath("Ops/Payments", "path")).toThrow(
+      'Invalid path "Ops/Payments": a path is one or more names joined by "/", each of lower-case letters, digits and hyphens and starting with a letter or a digit (^[a-z0-9][a-z0-9-]*$).',
+    );
+  });
+
+  it("proposes a name from free text, and nothing where none can be made", () => {
+    expect(slugOf("Typed the group by mistake")).toBe(
+      "typed-the-group-by-mistake",
+    );
+    expect(slugOf("  Refund: the rounding (again)!  ")).toBe(
+      "refund-the-rounding-again",
+    );
+    expect(slugOf("3-D Secure fallback")).toBe("3-d-secure-fallback");
+    // Cut at a word once it is long enough to read, never mid-word.
+    expect(slugOf("Refund the rounding difference to the customer")).toBe(
+      "refund-the-rounding-difference",
+    );
+    expect(slugOf("antidisestablishmentarianism-and-more-of-it", 20)).toBe(
+      "antidisestablishment",
+    );
+    // A title in another script, or of punctuation alone, has no such name.
+    expect(slugOf("Возврат разницы")).toBeNull();
+    expect(slugOf("— … —")).toBeNull();
+    expect(slugOf("Возврат 3DS разницы")).toBe("3ds");
+    for (const text of ["Typed the group", "A b C", "x"]) {
+      expect(isSegment(slugOf(text)!)).toBe(true);
+    }
   });
 
   it("derives parent paths, names and depth", () => {

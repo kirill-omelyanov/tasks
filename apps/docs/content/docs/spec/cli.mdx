@@ -67,7 +67,7 @@ parsed. `error.details` is OPTIONAL and SHOULD carry the structured facts:
 message. A conflict SHOULD carry one of `illegal-transition`, `authorization`, `already-claimed`,
 `start-gate`, `finish-gate`, `held`, `backlog-ancestor`, `backlog-invariant`, `resolved-ancestor`,
 `open-under-resolved`, `malformed`, `malformed-ancestor`, `malformed-descendants`, `cascade-claim`,
-`missing-state`, `present-state`, `state-changed`, `not-assigned`, `not-resolved`,
+`missing-state`, `present-state`, `state-changed`, `body-changed`, `not-assigned`, `not-resolved`,
 `open-descendants`, `dependents`, `descendants`, `history`, `cycle`, `ancestor`, `exists`,
 `reserved`, `path-blocked`, `duplicate`, `collision`, `same-path`, `inside-subtree`,
 `interrupted-move`, `locked`, `editor`; a usage error the option parser raises carries `parser`. A
@@ -195,7 +195,8 @@ directory for [discovery](/docs/spec/layout#discovery).
 | Command | Behaviour |
 | --- | --- |
 | `init` | Scaffold a tree: `config.yml` with `version: 2`, `README.md`, `.gitignore`. The caller asks before creating; the command never prompts. Print the resolved actor; MAY write the roster on request (`--actors`). |
-| `new <path> <title…> [--backlog] [--assign <actor>] [--priority <level>]` | Create a task; groups on demand; an existing group at the path becomes the task; refuse an existing task, a resolved parent, a reserved path; `--assign` names a listed actor when the tree lists actors. |
+| `new <path> <title…> [--backlog] [--assign <actor>] [--priority <level>] [--description <text>] [--edit]` | Create a task; groups on demand; an existing group at the path becomes the task; refuse an existing task, a resolved parent, a reserved path; `--assign` names a listed actor when the tree lists actors; `--description` writes the text under `## Description`, and `--edit` opens the new task's body in the caller's editor as `edit` does. |
+| `edit <task> [--force]` | OPTIONAL: open the body of `task.md` in the caller's editor and write back what it saved ([Body](/docs/spec/task-file#body)); refuse, as a conflict of its own kind, when the body changed meanwhile; no transition; authorized as every other write, and a forced edit is recorded in the log. |
 | `show <task> [--archived]` | The task object with derived conditions and the body; `--archived` reads a task under `.archive/` by its former path in full, the object carrying `archived: true`. |
 | `resume <task>` | The task object; its body, the definition; one line per ancestor (id, title, status, workspace files); children with statuses and conditions; the workspace file list; the documentation locations `config.yml` lists, each with whether it exists here; `state.md` in full; the last log entry. |
 | `ready [--scope <path>] [--all] [--local] [--priority <level>]` | The ready set for the calling actor in ready order: effective priority, `PAUSED` first, oldest first; `--priority <level>` keeps the tasks whose effective priority is at least that level. |

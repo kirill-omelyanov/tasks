@@ -20,15 +20,41 @@ export function isTaskPath(value: string): boolean {
   return value.length > 0 && value.split("/").every(isSegment);
 }
 
+/**
+ * The rule for a path, in words and as the pattern: what an error says
+ * beside the value it refuses.
+ */
+export const PATH_RULE = `a path is one or more names joined by "/", each of lower-case letters, digits and hyphens and starting with a letter or a digit (${SEGMENT_PATTERN.source})`;
+
 /** Throws a usage error naming `label` when `value` is not a task path. */
 export function assertTaskPath(value: string, label = "path"): string {
   if (!isTaskPath(value)) {
-    throw TaskError.usage(
-      `Invalid ${label} "${value}": expected segments matching ${SEGMENT_PATTERN.source} joined by "/".`,
-      { [label]: value },
-    );
+    throw TaskError.usage(`Invalid ${label} "${value}": ${PATH_RULE}.`, {
+      [label]: value,
+    });
   }
   return value;
+}
+
+/**
+ * A name for a path made from free text, a title mostly: lower-case words
+ * joined by hyphens, cut at a word once it is long enough to read. `null`
+ * when the text leaves nothing a path may hold (a title in another script).
+ * A proposal for a person to accept or change, never a name given for them.
+ */
+export function slugOf(text: string, limit = 30): string | null {
+  const words = text
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word !== "");
+  let slug = "";
+  for (const word of words) {
+    const next = slug === "" ? word : `${slug}-${word}`;
+    if (slug !== "" && next.length > limit) break;
+    slug = next;
+  }
+  slug = slug.slice(0, limit).replace(/-+$/, "");
+  return isSegment(slug) ? slug : null;
 }
 
 export function segmentsOf(id: string): string[] {

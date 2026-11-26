@@ -30,8 +30,9 @@ their order and logging; refuse creation under a resolved parent; refuse an acto
 someone else that the roster lacks ([Actors](/docs/spec/sessions#actors)); refuse the
 dependency edits listed under [Cycles](/docs/spec/dependencies#cycles); relocate with reference rewriting in this tree and in the trees it lists; append a log
 entry for every transition in the defined heading shape; write only under the tree lock; write
-into another tree only when it is listed in `projects:`. A Writer MUST NOT rewrite the body,
-`design.md` or `plan.md`; write `state.md` other than through the explicit `state` command;
+into another tree only when it is listed in `projects:`. A Writer MUST NOT rewrite the body
+other than as [Body](/docs/spec/task-file#body) allows, or rewrite `design.md` or `plan.md`;
+write `state.md` other than through the explicit `state` command;
 persist derived conditions; or repair drift as a side effect.
 
 ## Manager

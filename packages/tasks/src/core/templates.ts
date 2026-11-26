@@ -179,12 +179,17 @@ yours. \`tasks validate\` reports anything inconsistent.
  * Body scaffold for a new task: the definition (Description, Acceptance
  * criteria) apart from inputs received after the start (Notes).
  */
-export function taskBodyTemplate(title: string): string {
+export function taskBodyTemplate(
+  title: string,
+  description: string | null = null,
+): string {
+  // The description, when one is given at creation, under its heading.
+  const text = description === null ? "" : `${description}\n\n`;
   return `# ${title}
 
 ## Description
 
-## Acceptance criteria
+${text}## Acceptance criteria
 
 - [ ]
 

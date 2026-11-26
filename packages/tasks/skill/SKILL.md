@@ -225,14 +225,15 @@ tasks done <task> -m "Merged: commit abc123 on main; docs: engineering/auth.md u
 ## Creating tasks
 
 ```sh
-tasks new <path> <title…> [--backlog] [--assign <actor>] [--priority <level>]
+tasks new <path> <title…> [--backlog] [--assign <actor>] [--priority <level>] [--description <text>]
 tasks dep add <task> <ref>…        # start gate: must be DONE before claim or done
 tasks after add <task> <ref>…      # finish gate joins beyond the task's children
 ```
 
 Groups on the path are created on demand. Then write the body in `task.md`
 under the `path` `--json` returns (the task's directory): `## Description`,
-`## Acceptance criteria`, `## Notes`. A task
+`## Acceptance criteria`, `## Notes`; `--description <text>` fills the first at
+creation. A task
 whose body is empty is a reminder, not a task — write enough that a different
 agent arriving cold can do the work without asking. Prefer several small
 dependent tasks over one task with a long checklist.
@@ -260,7 +261,9 @@ with its syntax: `tasks <command> --help`.
   `log <task> "<text>"`; `note <task> "<text>"`; `pause <task> -m <text>`;
   `handoff <task> <actor> -m <text>`; `done <task> -m <text>`; `release <task>`.
 - **Shape the tree:**
-  `new <path> <title…> [--backlog] [--assign <actor>] [--priority <level>]`;
+  `new <path> <title…> [--backlog] [--assign <actor>] [--priority <level>] [--description <text>]`;
+  `edit <task>` (opens a person's editor on the body: not yours, you edit the
+  body of `task.md` in the file);
   `move <source> <destination>` (rewrites the references in the trees it can
   reach and write; `unrewritten` names the ones it saw and left; a listed
   tree absent at the time was not seen, so check it when it returns);
@@ -313,7 +316,7 @@ Use `--json` whenever you parse; the human output is not stable.
   `child_tasks`, `state`, `docs`.
 - Ask for the keys you need: `--fields id,situation,yours,title,last_entry`
   on any command that returns task objects (`mine`, `ready`, `list`, `tree`,
-  `show`, `resume`, `new`, `note`, `restore`, `claim` and the other
+  `show`, `resume`, `new`, `edit`, `note`, `restore`, `claim` and the other
   transitions, `dep`/`after add` and `rm`). The names are the task object's
   keys; a name no document has is exit `2`.
 - `session-check` exits `4` with `{"ok": false, "violations": [...]}` on stdout

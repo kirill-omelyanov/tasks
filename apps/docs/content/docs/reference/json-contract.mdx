@@ -148,7 +148,8 @@ branch without reading the message. An option the parser refuses is a usage erro
 | `dependents`            | `archive` without `--force`, `delete`          | `dependents`; `delete` adds `alternative: "archive"` |
 | `history`, `descendants` | `delete` of a task that was worked, or has tasks beneath (`descendants` only without `--keep-children`) | `entries` or `descendants`, and `alternative: "archive"` |
 | `state-changed`         | `state --edit` when the file changed meanwhile | `kept`                                  |
-| `editor`                | `state --edit` when the editor exits non-zero  | `editor`, `code`, `signal`              |
+| `body-changed`          | `edit`, `new --edit` when the body of `task.md` changed meanwhile | `kept`; `created` for `new --edit` |
+| `editor`                | `state --edit`, `edit`, `new --edit` when the editor exits non-zero | `editor`, `code`, `signal`; `created` for `new --edit` |
 | `locked`                | any write while another command holds the tree lock | `lock`, `holder`                   |
 
 ### The `migrate` refusal
@@ -447,8 +448,8 @@ envelope with the reach added to `details`:
 }
 ```
 
-`new`, `restore`, `dep add`/`rm` and `after add`/`rm` print the task object with derived
-conditions too.
+`new`, `edit`, `restore`, `dep add`/`rm` and `after add`/`rm` print the task object with
+derived conditions too.
 
 ## Other commands
 

@@ -82,8 +82,12 @@ Constraints:
 
 Everything after the closing `---` is the body: freeform markdown owned by the author. An
 implementation MUST NOT rewrite, reformat or reorder it, except to normalize leading and trailing
-whitespace when writing the file, and to append a note under `## Notes` when asked to
-([`note`](/docs/spec/cli)).
+whitespace when writing the file, to append a note under `## Notes` when asked to
+([`note`](/docs/spec/cli)), and to replace it with the text a person edited through an explicit
+command ([`edit`](/docs/spec/cli)): the body opened in that person's editor, and what they saved
+written back. Such a command MUST refuse the write when the body changed while it was being
+edited, MUST NOT offer the frontmatter for editing — its fields change through their commands —
+and writes the file as any write does: `updated` is set and the frontmatter is in canonical form.
 
 An implementation that scaffolds a body SHOULD provide `## Description`, `## Acceptance criteria`
 and `## Notes`. The intended split, RECOMMENDED for authors and for agent skills:
@@ -93,9 +97,9 @@ and `## Notes`. The intended split, RECOMMENDED for authors and for agent skills
 - **Notes** — inputs received after the start: findings, links, external facts, the provenance of
   decisions ("2026-09-21, alice: keep the legacy route"). Progress never goes into Notes; it goes
   into `state.md` and the log. An implementation SHOULD offer a command that appends a note,
-  dated and attributed (`- 2026-09-21, alice: keep the legacy route`), as the one edit of the
-  body the tooling makes: an input for whoever works next is then one command away, like a log
-  message, and lands where the next reader looks rather than in the log.
+  dated and attributed (`- 2026-09-21, alice: keep the legacy route`), as the one text the
+  tooling itself adds to a body: an input for whoever works next is then one command away, like
+  a log message, and lands where the next reader looks rather than in the log.
 
 ## Serialization
 

@@ -383,5 +383,5 @@ For `tasks init`, `-C` names the directory to scaffold in.
 | ----------------------- | ------------------------------- | ---------------------------------------------------------- |
 | `TASKS_ACTOR`           | every command                   | The actor; with `--as`, the operator recorded behind it. Validated either way. |
 | `TASKS_SESSION`         | every command                   | The session token, when `--session` is not given.          |
-| `VISUAL`, then `EDITOR` | `tasks state --edit`            | The editor to open `state.md` in; a shell command line.    |
+| `VISUAL`, then `EDITOR` | `tasks state --edit`, `tasks edit`, `tasks new --edit` | The editor to open `state.md` or a task's body in; a shell command line. |
 | `TASKS_DEBUG`           | every command                   | When set, an unexpected error (exit `1` without a tasks error code) also prints its stack trace. |

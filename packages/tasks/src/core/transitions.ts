@@ -1383,7 +1383,7 @@ function stateRefusal(
   if (kind === "missing-state") {
     const verb = run.command === "handoff" ? "handing it off" : "pausing";
     return TaskError.conflict(
-      `${shown} is IN_PROGRESS and has no state.md; write it before ${verb} (\`tasks state ${shown}\` reads it from stdin).`,
+      `${shown} is IN_PROGRESS and has no state.md; write it before ${verb}: \`tasks state ${shown} --edit\` opens it in your editor, \`tasks state ${shown}\` reads it from stdin.`,
       { ...details },
     );
   }

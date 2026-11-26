@@ -225,7 +225,7 @@ Before you stop, write `state.md`: where the work stands, for whoever continues 
 pause without one is refused:
 
 ```txt
-✗ auth-rework/token-schema is IN_PROGRESS and has no state.md; write it before pausing (`tasks state auth-rework/token-schema` reads it from stdin).
+✗ auth-rework/token-schema is IN_PROGRESS and has no state.md; write it before pausing: `tasks state auth-rework/token-schema --edit` opens it in your editor, `tasks state auth-rework/token-schema` reads it from stdin.
 ```
 
 `tasks state` replaces the file with standard input (or opens your editor with `--edit`):

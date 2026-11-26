@@ -449,6 +449,10 @@ describe("force", () => {
       "--json",
     );
     expect(refusal(pause).kind).toBe("missing-state");
+    // A person is pointed to the editor first; standard input is the agent's.
+    expect(errorOf(pause).message).toBe(
+      "bare is IN_PROGRESS and has no state.md; write it before pausing: `tasks state bare --edit` opens it in your editor, `tasks state bare` reads it from stdin.",
+    );
     const handoff = await sandbox.run(
       "handoff",
       "bare",
@@ -459,6 +463,9 @@ describe("force", () => {
       "--json",
     );
     expect(refusal(handoff).kind).toBe("missing-state");
+    expect(errorOf(handoff).message).toContain(
+      "write it before handing it off: `tasks state bare --edit` opens it in your editor",
+    );
     const release = await sandbox.run("release", "worked", "--force", "--json");
     expect(refusal(release).kind).toBe("present-state");
   });

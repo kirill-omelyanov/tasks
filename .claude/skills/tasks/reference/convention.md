@@ -314,7 +314,7 @@ Under `--json`, errors go to stderr, and nothing else does:
 {
   "error": {
     "code": "CONFLICT",
-    "message": "auth-rework/token-schema is IN_PROGRESS and has no state.md; write it before pausing (`tasks state auth-rework/token-schema` reads it from stdin).",
+    "message": "auth-rework/token-schema is IN_PROGRESS and has no state.md; write it before pausing: `tasks state auth-rework/token-schema --edit` opens it in your editor, `tasks state auth-rework/token-schema` reads it from stdin.",
     "details": { "id": "auth-rework/token-schema", "kind": "missing-state" }
   }
 }

@@ -415,6 +415,7 @@ takes the task as its first argument and these options:
 | ---------------------- | -------------------------------------------------------------------------------------------- |
 | `-m`, `--message <text>` | The text of the log entry: history. **Required** by `pause`, `handoff`, `done`, `cancel` and `reopen`. An input for whoever works next goes under `## Notes` with [`tasks note`](#tasks-note), not only here. |
 | `--force`              | Override what the command's row below lists, and nothing else. Recorded in the log entry.   |
+| `--dry-run`            | On `schedule`, `defer` and `cancel`, the three that reach the subtree: [preview the cascade](#previewing-a-cascade) and write nothing. |
 | `--json`               | Print the task object with its derived conditions; see [transition results](/docs/reference/json-contract#transition-results). |
 
 **Writes** the task's frontmatter (status, claim fields, assignee or priority, and
@@ -458,10 +459,35 @@ an ancestor. Anything else may be transitioned by anyone. A refusal is exit `4` 
 Nothing overrides the finish gate, the `state.md` rules, a resolved parent, a `BACKLOG`
 ancestor, or a missing message.
 
+#### Previewing a cascade
+
+`schedule`, `defer` and `cancel` reach every task beneath the one they name and report it
+afterwards; the CLI never prompts. `--dry-run` shows the reach first. Every check runs —
+the message `cancel` requires, authorization, the claims beneath — nothing is written, not
+even `index.md`, and the exit code is the one the real run would have, so a script
+branches on it the same way with or without the flag:
+
+```sh
+tasks cancel ops/payments -m "moved to the provider" --dry-run
+```
+
+```txt
+• cancel ops/payments would go TODO → CANCELLED; dry run, nothing was written
+  would cascade to ops/payments/refunds, ops/payments/chargebacks
+  ! would strand dependents: billing/reminders
+```
+
+When the real run would be refused, the dry run is refused the same way, exit code and
+`details.kind` included, and names the reach beside the refusal: a cascade stopped by a
+live claim is exit `4`, `cascade-claim`, with `details.claims` as always and
+`details.cascaded` listing what the cascade would have reached. With `--force` the preview
+is of the forced run. Under `--json` a successful dry run is the task object as it stands
+plus `dry_run: true` and `cascaded`.
+
 ### `tasks schedule`
 
 ```sh
-tasks schedule <task> [-m <text>] [--force] [--json]
+tasks schedule <task> [-m <text>] [--dry-run] [--force] [--json]
 ```
 
 Put a `BACKLOG` task on the plan: `PAUSED` when it has a `state.md` (work had started),
@@ -472,7 +498,7 @@ ancestor to schedule instead.
 ### `tasks defer`
 
 ```sh
-tasks defer <task> [-m <text>] [--force] [--json]
+tasks defer <task> [-m <text>] [--dry-run] [--force] [--json]
 ```
 
 Take a `TODO` or `PAUSED` task off the plan. **Cascades**: every open descendant goes to
@@ -547,7 +573,7 @@ must be `DONE` or `CANCELLED`. Clears the claim. Never cascades.
 ### `tasks cancel`
 
 ```sh
-tasks cancel <task> -m <text> [--force] [--json]
+tasks cancel <task> -m <text> [--dry-run] [--force] [--json]
 ```
 
 Decide not to do a task. **Cascades**: every open descendant is cancelled and its claim
@@ -555,6 +581,8 @@ cleared; `finishes_after` is ignored. A live or unknown claim beneath that is no
 refuses the command (`cascade-claim`). The result lists as `dependents` every open task whose `depends_on`
 names a task it cancelled — here and in listed projects — because those are now
 [stranded](/docs/reference/gates#cancelled-dependencies-are-stranded).
+`--dry-run` [shows all of it first](#previewing-a-cascade): the tasks it would cancel and
+the dependents it would strand.
 
 ### `tasks reopen`
 

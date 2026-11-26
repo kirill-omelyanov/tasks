@@ -29,6 +29,8 @@ import { FIELDS_FLAG, FIELDS_HELP } from "./options.js";
 interface TransitionFlags {
   message?: string;
   force?: boolean;
+  /** `defer`, `schedule` and `cancel` only. */
+  dryRun?: boolean;
   json?: boolean;
 }
 
@@ -46,6 +48,8 @@ interface Spec {
   value?: { name: string; description: string };
   /** What `--force` lifts on this command, and what it never does. */
   force: string;
+  /** The command reaches its subtree, so it takes `--dry-run`. */
+  cascades?: true;
 }
 
 const TASK_HELP =
@@ -68,6 +72,7 @@ const SPECS: readonly Spec[] = [
     description:
       "schedule a BACKLOG task: PAUSED when it has a state.md, else TODO; its BACKLOG descendants come with it",
     force: `${AUTHORIZATION_FORCE}; never a BACKLOG ancestor`,
+    cascades: true,
   },
   {
     name: "defer",
@@ -75,6 +80,7 @@ const SPECS: readonly Spec[] = [
       "defer a TODO or PAUSED task to BACKLOG with every open descendant; state.md and assignees are kept",
     force:
       "override the authorization rules and the refusal to reach a live or unknown claim (logged as forced)",
+    cascades: true,
   },
   {
     name: "pause",
@@ -101,6 +107,7 @@ const SPECS: readonly Spec[] = [
       "cancel a task and every open descendant, and list the dependents it strands",
     force:
       "override the authorization rules and the refusal to reach a live or unknown claim (logged as forced)",
+    cascades: true,
   },
   {
     name: "reopen",
@@ -169,10 +176,14 @@ function withCommonOptions(command: Command, force: string): Command {
     .exitOverride();
 }
 
+const DRY_RUN_HELP =
+  "run every check and name the tasks the cascade would reach, writing nothing; exits with the code the real run would have";
+
 function standardCommand(spec: Spec): Command {
   const command = new Command(spec.name)
     .description(spec.description)
     .argument("<task>", TASK_HELP);
+  if (spec.cascades === true) command.option("--dry-run", DRY_RUN_HELP);
   if (spec.value === undefined) {
     withCommonOptions(command, spec.force).action(
       async (task: string, flags: TransitionFlags, self: Command) => {
@@ -209,6 +220,7 @@ async function runTransition(
     value,
     message: flags.message,
     force: flags.force,
+    dryRun: flags.dryRun,
   });
   report(context, result);
 }
@@ -297,9 +309,38 @@ function supersededText(claim: SupersededClaim): string {
   return `superseded ${claim.claimant} on ${claim.id} (${seen})`;
 }
 
+/** A dry run for a person: what the command would do, and that it did not. */
+function reportDryRun(result: TransitionResult): string {
+  const cascaded = result.cascaded ?? [];
+  const lines = [
+    ui.info(
+      `${result.command} ${result.task.id} would go ${result.from} → ${result.to}; dry run, nothing was written`,
+    ),
+    cascaded.length === 0
+      ? `  ${ui.dim("it would reach no other task")}`
+      : `  would cascade to ${cascaded.join(", ")}`,
+  ];
+  if (result.dependents !== null && result.dependents.length > 0) {
+    lines.push(
+      `  ${ui.warn(`would strand dependents: ${result.dependents.join(", ")}`)}`,
+    );
+  }
+  for (const claim of result.superseded) {
+    lines.push(`  ${ui.dim(`would have ${supersededText(claim)}`)}`);
+  }
+  if (result.forced) {
+    lines.push(`  ${ui.warn("forced: without --force this is refused")}`);
+  }
+  return lines.join("\n");
+}
+
 function report(context: CommandContext, result: TransitionResult): void {
   if (context.json) {
     emitTaskJson(context, transitionJson(result));
+    return;
+  }
+  if (result.dryRun) {
+    writeOut(reportDryRun(result));
     return;
   }
   const field = FIELD_COMMANDS.has(result.command);

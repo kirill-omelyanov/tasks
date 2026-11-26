@@ -71,6 +71,27 @@ export async function withMutation<T>(
 }
 
 /**
+ * Decide a write without making it: the acting identity is checked as a
+ * write checks it and the tree is re-read as a mutation reads it, so `fn`
+ * decides from what the real run would find. No lock is taken and nothing is
+ * refreshed afterwards, since nothing changes.
+ */
+export async function withPreview<T>(
+  context: CommandContext,
+  load: LoadedTree,
+  fn: (fresh: Fresh) => Promise<T>,
+): Promise<T> {
+  assertActingActorListed(
+    context.tree.config,
+    context.project,
+    context.identity.actor,
+  );
+  const before = await context.projects.reload(load);
+  context.gates.invalidate();
+  return fn({ load: before, tree: before.tree, now: nowIso() });
+}
+
+/**
  * The write is done by now, so a local lock that stays busy fails nothing:
  * it only leaves `index.md` behind, which `validate` reports and the next
  * local write or `reindex` regenerates. Anything else is still an error.

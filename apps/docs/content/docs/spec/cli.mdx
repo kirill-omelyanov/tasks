@@ -56,7 +56,7 @@ parsed. `error.details` is OPTIONAL and SHOULD carry the structured facts:
 | Authorization | `claimed_by`, `claimed_session`, `assignee`, `liveness` |
 | Unsatisfied start gate | `blocked_by` with reasons |
 | Unsatisfied finish gate | `open_children`, `finishes_after` with reasons |
-| Cascade over a live or unknown claim | `claims` (id, claimant, session, liveness) |
+| Cascade over a live or unknown claim | `claims` (id, claimant, session, liveness); under `--dry-run`, `cascaded` too |
 | Ancestor in `BACKLOG`, or claimed or assigned | `ancestor` |
 | Missing or present `state.md` | `kind` |
 | Ambiguous suffix | `candidates` |
@@ -136,7 +136,11 @@ and an empty list when none is listed. `show` and `resume` MUST add `body` (the 
 (`{ "id", "title", "status", "workspace" }`, outermost first), `child_tasks` (the children as task
 objects) and `state` (`state.md` in full, or `null`), leaving a malformed ancestor or child out of
 these lists. A transition adds `cascaded` (the ids a cascade reached) and `holds` (the open
-descendants the task now holds) where they apply.
+descendants the task now holds) where they apply. A dry run of `defer`, `schedule` or `cancel`
+(`--dry-run`) answers as the real run would: when that would succeed, the task object as it
+stands with `dry_run: true` and `cascaded`, the tasks the cascade would reach (`cancel` adds
+`dependents` as above); when it would be refused, the same refusal, with `cascaded` added to
+its `details`.
 
 ## Collection object
 
@@ -194,7 +198,7 @@ directory for [discovery](/docs/spec/layout#discovery).
 | `mine [--as <actor>] [--local]` | Open tasks whose assignee or claimant is the actor (the tasks whose `yours` is not `null`), each with its situation, liveness and last log entry. |
 | `actors [--local]` | OPTIONAL, RECOMMENDED: the actors `config.yml` lists, each with its description and its open tasks, then every other actor an open task names, and the caller: the [actors object](/docs/spec/cli#actors-object). |
 | `list [--<situation>] [--active] [--priority <level>] [--updated-before <when>] [--created-since <when>] [--sort created\|updated] [--reverse] [--depth <n> \| --top]`, `tree [--sort created\|updated] [--reverse] [--depth <n> \| --top]` | Overviews by [situation](/docs/spec/lifecycle#situation); `list` filters by situation (`--parked`, `--blocked`, `--waiting`, …), by the `active` label (`--active`: an `IN_PROGRESS` task beneath), by effective priority (`--priority <level>`: that level or above, narrowing what the other filters select) and by time (`--updated-before`, `--created-since`: bounds in the grammar of `--since`, narrowing likewise); `--sort created\|updated` orders by that timestamp, newest first, `--reverse` oldest first, among siblings in `tree`; `tree` nests by containment in its human output, gathers two or more siblings that share a group directory or a project alias under one line naming it (`ops/`, `api:`), and renders `finishes_after` entries under their task, tagged with their project; its JSON is the flat [collection object](/docs/spec/cli#collection-object). `--depth <n>` keeps the tasks whose containment depth is at most *n*, a task's depth being one more than the number of task ancestors it has within the scope (a listed tree counts from its root); `--top` is `--depth 1`: the tasks with no task ancestor there. |
-| `schedule`, `defer`, `claim [--next [--scope <path>]]`, `pause -m`, `release`, `done -m`, `cancel -m`, `reopen -m`, `handoff <actor> -m`, `assign <actor>`, `unassign`, `priority <level>` | The [transitions](/docs/spec/lifecycle#transitions); `--force` as defined under [Force](/docs/spec/lifecycle#force). |
+| `schedule [--dry-run]`, `defer [--dry-run]`, `claim [--next [--scope <path>]]`, `pause -m`, `release`, `done -m`, `cancel -m [--dry-run]`, `reopen -m`, `handoff <actor> -m`, `assign <actor>`, `unassign`, `priority <level>` | The [transitions](/docs/spec/lifecycle#transitions); `--force` as defined under [Force](/docs/spec/lifecycle#force); `--dry-run`, on the three that cascade, performs every check, writes nothing and exits with the code the real run would have. |
 | `dep add\|rm\|list <task> [<ref>…]` and `after add\|rm\|list <task> [<ref>…]` | Edit and inspect `depends_on` and `finishes_after` with the [mutation constraints](/docs/spec/dependencies#cycles); `<ref>` resolves like `<task>` ([addressing](/docs/spec/identity#command-line-addressing)) and is stored in full. |
 | `move <task\|group> <destination>` | Relocate with reference rewriting in this tree and in listed trees; list the trees it could not write and the references it could not rewrite. |
 | `archive <task> [--force]`, `archive --resolved-before [<when>] \| --all-resolved`, `restore <path>`, `purge <path>` | Archive a resolved subtree, or every resolved subtree of this tree whose root was resolved before a time (a timestamp, a date or a duration back from now), skipping and naming the roots open tasks reference; restore one to a free path, never under a resolved parent; purge an archive entry (see [`.archive/`](/docs/spec/layout#archive)). |

@@ -126,7 +126,7 @@ branch without reading the message. An option the parser refuses is a usage erro
 | `held`                  | `claim` under a claimed or assigned ancestor   | `ancestor`                              |
 | `backlog-ancestor`      | `claim`, `schedule` under a `BACKLOG` ancestor | `ancestor`                              |
 | `resolved-ancestor`     | `claim`, `reopen`, `new`, `restore`, `move` under a resolved ancestor | `ancestor`, `status`; `task` too for `restore` |
-| `cascade-claim`         | `defer`, `cancel`, `move` over work in progress | `claims`                               |
+| `cascade-claim`         | `defer`, `cancel`, `move` over work in progress | `claims`; `cascaded` under `--dry-run`  |
 | `missing-state`         | `pause`, `handoff`                             |                                         |
 | `present-state`         | `release`, `delete`                            |                                         |
 | `not-assigned`          | `unassign`                                     | `assignee`                              |
@@ -397,6 +397,7 @@ reads after the write, plus:
 | `cascaded`   | `defer`, `schedule`, `cancel`, always                 | The tasks the cascade reached, in tree order; may be `[]`. |
 | `dependents` | `cancel`, always                                     | Open tasks whose `depends_on` names a task it cancelled — now stranded. |
 | `holds`      | `claim`, `assign`, `handoff`, when the count is above 0 | How many open descendants the task now holds.        |
+| `dry_run`    | `defer`, `schedule`, `cancel` under `--dry-run`      | `true`: nothing was written. The task object is the task as it stands, `cascaded` what the cascade would reach, `dependents` what `cancel` would strand. |
 
 ```json
 {
@@ -425,6 +426,24 @@ reads after the write, plus:
   "waiting_for": "alice",
   "…": "…",
   "holds": 3
+}
+```
+
+A dry run exits with the code the real run would have. Refused, it prints the real run's
+envelope with the reach added to `details`:
+
+```json
+{
+  "error": {
+    "code": "CONFLICT",
+    "message": "cancel ops/payments would reach work in progress: ops/payments/refunds (claimed by agent s:7f3a, live). Wait for the claimant to pause, or pass --force. Dry run: the cascade would reach ops/payments/refunds, ops/payments/chargebacks; nothing was written.",
+    "details": {
+      "id": "ops/payments",
+      "claims": [{ "id": "ops/payments/refunds", "claimant": "agent", "session": "7f3a", "liveness": "live" }],
+      "kind": "cascade-claim",
+      "cascaded": ["ops/payments/refunds", "ops/payments/chargebacks"]
+    }
+  }
 }
 ```
 

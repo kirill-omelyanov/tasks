@@ -269,7 +269,9 @@ with its syntax: `tasks <command> --help`.
   `assign <task> <actor>` / `unassign <task>` (an assigned task holds its
   subtree); `schedule <task>` / `defer <task>` (onto / off the plan, with the
   subtree); `cancel <task> -m <text>` (with the subtree) /
-  `reopen <task> -m <text>`.
+  `reopen <task> -m <text>`. `--dry-run` on `schedule`, `defer` and `cancel`
+  runs every check, writes nothing and lists as `cascaded` the tasks the
+  cascade would reach, with the exit code of the real run.
 - **Housekeeping:** `archive <task>`, or for a batch
   `archive --resolved-before [<when>]` / `archive --all-resolved`;
   `restore <path>`, `purge <path>`, `delete <task> [--keep-children]` (a

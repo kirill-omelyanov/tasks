@@ -18,6 +18,7 @@ const EXTRA_FIELD_NAMES: readonly string[] = [
   "cascaded",
   "dependents",
   "holds",
+  "dry_run",
 ];
 
 const FIELD_NAMES: ReadonlySet<string> = new Set([

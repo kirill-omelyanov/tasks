@@ -1,6 +1,6 @@
 import type { CommandContext } from "../context.js";
 import { resolveScope } from "../context.js";
-import { TaskError } from "../errors.js";
+import { TaskError, isTaskError } from "../errors.js";
 import { actorTypeOf, assertListedActor } from "./actors.js";
 import type { SupersededClaim } from "./authorization.js";
 import {
@@ -14,7 +14,7 @@ import { holdsSubtree, readySet } from "./derive.js";
 import { requireAvailable, toBlockedBy } from "./gates.js";
 import { compareIds } from "./ids.js";
 import type { Fresh } from "./mutate.js";
-import { withMutation } from "./mutate.js";
+import { withMutation, withPreview } from "./mutate.js";
 import type { LoadedTree } from "./projects.js";
 import { assertActor, claimLiveness } from "./sessions.js";
 import { snapshotAll, snapshotFromContext, snapshotTree } from "./snapshot.js";
@@ -82,6 +82,10 @@ import {
  * it found it. A cascade writes the descendants first, deepest first, and
  * the named task last: interrupted, it is completed by repeating the
  * command, which skips what is already in place.
+ *
+ * A dry run of a cascading command decides the same way and stops before
+ * the write: it reports what the cascade would reach, on the refusal the
+ * real run would give as on the success.
  */
 
 /* ------------------------------------------------------------------------ */
@@ -93,6 +97,12 @@ export interface TransitionOptions {
   message?: string | null;
   /** `--force`: overrides exactly what the spec's Force section lists. */
   force?: boolean;
+  /**
+   * `--dry-run` of `defer`, `schedule` and `cancel`: every check runs,
+   * nothing is written, and the result (or the refusal) names the tasks
+   * the cascade would reach.
+   */
+  dryRun?: boolean;
 }
 
 export interface TransitionRequest extends TransitionOptions {
@@ -134,14 +144,22 @@ export interface TransitionResult {
   superseded: SupersededClaim[];
   /** `assign` or `priority` to the value already set: only logged. */
   unchanged: boolean;
+  /**
+   * A dry run: nothing was written, `task` is the task as it stands, `to` is
+   * the status the command would write, and `cascaded` and `dependents` are
+   * what it would reach and strand.
+   */
+  dryRun: boolean;
 }
 
 /**
  * The JSON a transition prints: the task object with its derived
  * conditions, plus `cascaded` for the cascading commands, `dependents` for
- * `cancel`, and `holds` when the task now holds open descendants.
+ * `cancel`, and `holds` when the task now holds open descendants. A dry run
+ * marks itself with `dry_run`; its task object is the task as it stands.
  */
 export type TransitionJson = TaskWithDerivedJson & {
+  dry_run?: true;
   cascaded?: string[];
   dependents?: string[];
   holds?: number;
@@ -150,6 +168,7 @@ export type TransitionJson = TaskWithDerivedJson & {
 export function transitionJson(result: TransitionResult): TransitionJson {
   return {
     ...result.task,
+    ...(result.dryRun ? { dry_run: true as const } : {}),
     ...(result.cascaded === null ? {} : { cascaded: result.cascaded }),
     ...(result.dependents === null ? {} : { dependents: result.dependents }),
     ...(result.holds === null ? {} : { holds: result.holds }),
@@ -237,7 +256,8 @@ export async function applyTransition(
 ): Promise<TransitionResult> {
   const prepared = prepare(request.command, request, request.value);
   const { load, id } = await locate(context, request.task);
-  const outcome = await withMutation(context, load, (fresh) =>
+  const within = prepared.dryRun ? withPreview : withMutation;
+  const outcome = await within(context, load, (fresh) =>
     decide(new Run(context, fresh, prepared), id),
   );
   return finish(context, load, outcome);
@@ -450,6 +470,8 @@ interface Prepared {
   force: boolean;
   /** The checked actor of `handoff` and `assign`, level of `priority`. */
   value: string | null;
+  /** Decide and report, write nothing. */
+  dryRun: boolean;
 }
 
 /** Everything that can be refused without reading the tree. */
@@ -476,11 +498,19 @@ function prepare(
   // Refused here, before the lock: a message that would corrupt the log
   // must not leave half a cascade behind.
   if (message !== null) assertLogText(message);
+  const dryRun = options.dryRun === true;
+  if (dryRun && !(CASCADING_COMMANDS as readonly string[]).includes(command)) {
+    throw TaskError.usage(
+      `--dry-run previews a cascade: it goes with ${CASCADING_COMMANDS.join(", ")}, not with ${command}.`,
+      { command, option: "--dry-run" },
+    );
+  }
   return {
     command,
     message,
     force: options.force === true,
     value: checkValue(command, value),
+    dryRun,
   };
 }
 
@@ -600,12 +630,15 @@ interface Outcome {
   reached: string[];
   superseded: SupersededClaim[];
   unchanged: boolean;
+  /** Nothing was written: the run was a dry one. */
+  dryRun: boolean;
 }
 
 /**
  * Decide everything from the fresh tree, then write. The order of the checks
  * follows the precondition column of the spec's table, so the first refusal
- * a caller sees is the one the table names first.
+ * a caller sees is the one the table names first. A dry run stops before
+ * the write; refused, it carries what the cascade would have reached.
  */
 async function decide(run: Run, id: string): Promise<Outcome> {
   checkListedValue(run);
@@ -623,15 +656,23 @@ async function decide(run: Run, id: string): Promise<Outcome> {
     throw alreadyClaimed(run, task, claimed);
   }
 
-  const superseded = authorize(run, task, claimed);
-  await preconditions(run, task, takeover);
-  const reached = (CASCADING_COMMANDS as readonly string[]).includes(
-    run.command,
-  )
-    ? await planCascade(run, task)
-    : [];
+  let superseded: SupersededClaim | null;
+  let reached: Reach[];
+  try {
+    superseded = authorize(run, task, claimed);
+    await preconditions(run, task, takeover);
+    reached = (CASCADING_COMMANDS as readonly string[]).includes(run.command)
+      ? await planCascade(run, task)
+      : [];
+  } catch (err) {
+    if (!run.prepared.dryRun || !isTaskError(err)) throw err;
+    throw withReach(err, reachOf(run, task));
+  }
 
-  const unchanged = await write(run, task, from, to, superseded, reached);
+  const { dryRun } = run.prepared;
+  const unchanged = dryRun
+    ? false
+    : await write(run, task, from, to, superseded, reached);
   const ids = reached.map((reach) => reach.task.id).sort(compareIds);
   return {
     id: task.id,
@@ -647,7 +688,35 @@ async function decide(run: Run, id: string): Promise<Outcome> {
       ),
     ],
     unchanged,
+    dryRun,
   };
+}
+
+/**
+ * The tasks a cascade of this command would reach from `task`, as output
+ * names them, in tree order: what a dry run reports beside a refusal. A
+ * manifest that does not parse is not among them; its refusal names it.
+ */
+function reachOf(run: Run, task: Task): string[] {
+  return descendantsOf(run.tree, task.id)
+    .filter((descendant) => cascadeTarget(run.command, descendant) !== null)
+    .map((descendant) => run.shown(descendant.id));
+}
+
+/**
+ * The refusal a dry run met, with the reach beside the facts it carries:
+ * the real run's refusal, exit code and kind, plus `cascaded`.
+ */
+function withReach(refusal: TaskError, cascaded: string[]): TaskError {
+  const reach =
+    cascaded.length === 0
+      ? "the cascade would reach no other task"
+      : `the cascade would reach ${cascaded.join(", ")}`;
+  return new TaskError(
+    refusal.code,
+    `${refusal.message} Dry run: ${reach}; nothing was written.`,
+    { ...refusal.details, cascaded },
+  );
 }
 
 /**
@@ -1157,6 +1226,8 @@ async function finish(
 
   const { command } = outcome;
   const cascading = (CASCADING_COMMANDS as readonly string[]).includes(command);
+  // Read before the write as after it: the tasks the command cancels are
+  // left out of their own dependents either way.
   const dependents =
     command === "cancel"
       ? await context.gates.dependentsOf(
@@ -1182,6 +1253,7 @@ async function finish(
     holds: held > 0 ? held : null,
     superseded: outcome.superseded,
     unchanged: outcome.unchanged,
+    dryRun: outcome.dryRun,
   };
 }
 

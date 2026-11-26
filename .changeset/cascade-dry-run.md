@@ -1,0 +1,5 @@
+---
+"@speekl/tasks": minor
+---
+
+`cancel`, `defer` and `schedule` take `--dry-run`: every check runs, nothing is written (not even `index.md`), and the tasks the cascade would reach are named before anything happens. A dry run exits with the code the real run would have. When that would succeed it prints what would change (`--json`: the task object as it stands plus `dry_run: true`, `cascaded`, and `dependents` for `cancel`); when it would be refused it is the same refusal, with `cascaded` added to `details` — a cascade stopped by a live claim is exit `4`, `cascade-claim`, with `claims` as before.

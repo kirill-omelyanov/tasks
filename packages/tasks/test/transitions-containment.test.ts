@@ -14,6 +14,7 @@ import {
   logTexts,
   plain,
   refusal,
+  treeFiles,
 } from "./transitions-support.js";
 
 let sandbox: Sandbox;
@@ -694,4 +695,255 @@ describe("malformed descendants", () => {
       expect((await frontmatterOf(sandbox, "epic/ok")).status).toBe(status);
     },
   );
+});
+
+/* ------------------------------------------------------------------------ */
+/* --dry-run                                                                */
+/* ------------------------------------------------------------------------ */
+
+describe("--dry-run", () => {
+  /** A parent with three open descendants, one of them claimed in `s1`. */
+  const CLAIMED = {
+    tasks: {
+      epic: {},
+      "epic/a": {
+        status: "IN_PROGRESS" as const,
+        claimed_by: "alice",
+        claimed_session: "s1",
+        state: true,
+      },
+      "epic/b": {},
+      "epic/b/c": { status: "PAUSED" as const, state: true },
+      "epic/done": { status: "DONE" as const },
+      user: { depends_on: ["epic/b"] },
+    },
+  };
+  const REACH = ["epic/a", "epic/b", "epic/b/c"];
+
+  it.each([
+    ["cancel", ["-m", "dropped"]],
+    ["defer", []],
+  ] as const)(
+    "%s over a live claim is the real refusal with the reach beside it, and writes nothing",
+    async (command, extra) => {
+      sandbox = await treeSandbox(CLAIMED);
+      await heartbeat(sandbox, "s1");
+      const before = await treeFiles(sandbox);
+
+      const dry = await sandbox.run(
+        command,
+        "epic",
+        ...extra,
+        "--dry-run",
+        "--json",
+      );
+      expect(dry.code).toBe(4);
+      expect(errorOf(dry).details).toEqual({
+        id: "epic",
+        kind: "cascade-claim",
+        claims: [
+          { id: "epic/a", claimant: "alice", session: "s1", liveness: "live" },
+        ],
+        cascaded: REACH,
+      });
+      expect(await treeFiles(sandbox)).toEqual(before);
+
+      // The real run refuses with the same code and kind, without the reach.
+      const real = await sandbox.run(command, "epic", ...extra, "--json");
+      expect(refusal(real)).toEqual(refusal(dry));
+      expect(errorOf(real).details).not.toHaveProperty("cascaded");
+
+      const human = await sandbox.run(command, "epic", ...extra, "--dry-run");
+      expect(human.code).toBe(4);
+      expect(plain(human.stderr)).toContain(
+        "Dry run: the cascade would reach epic/a, epic/b, epic/b/c; nothing was written.",
+      );
+      expect(await treeFiles(sandbox)).toEqual(before);
+    },
+  );
+
+  it.each([
+    ["cancel", ["-m", "dropped"], "CANCELLED"],
+    ["defer", [], "BACKLOG"],
+  ] as const)(
+    "%s without a live claim in the way succeeds, names the reach and writes nothing",
+    async (command, extra, to) => {
+      sandbox = await treeSandbox(CLAIMED);
+      // The session is long gone: the claim is orphaned and protects nothing.
+      await heartbeat(sandbox, "s1", STALE);
+      await sandbox.write(".tasks/index.md", "stale by hand\n");
+      const before = await treeFiles(sandbox);
+
+      const dry = await sandbox.run(
+        command,
+        "epic",
+        ...extra,
+        "--dry-run",
+        "--json",
+      );
+      expect(dry.code).toBe(0);
+      expect(dry.stderr).toBe("");
+      const json = dry.json<TransitionJson>();
+      // The task as it stands, marked as a dry run.
+      expect(json).toMatchObject({
+        id: "epic",
+        status: "TODO",
+        dry_run: true,
+        cascaded: REACH,
+      });
+      if (command === "cancel") expect(json.dependents).toEqual(["user"]);
+      else expect(json).not.toHaveProperty("dependents");
+      // Not even the index, which a real write regenerates.
+      expect(await treeFiles(sandbox)).toEqual(before);
+
+      const human = await sandbox.run(command, "epic", ...extra, "--dry-run");
+      expect(human.code).toBe(0);
+      const text = plain(human.stdout);
+      expect(text).toContain(
+        `• ${command} epic would go TODO → ${to}; dry run, nothing was written`,
+      );
+      expect(text).toContain("would cascade to epic/a, epic/b, epic/b/c");
+      expect(text).toContain("would have superseded alice on epic/a (orphaned");
+      if (command === "cancel") {
+        expect(text).toContain("! would strand dependents: user");
+      }
+      expect(await treeFiles(sandbox)).toEqual(before);
+
+      // The real run then does exactly that.
+      const real = await sandbox.run(command, "epic", ...extra, "--json");
+      expect(real.json<TransitionJson>()).toMatchObject({
+        status: to,
+        cascaded: REACH,
+      });
+      expect(real.json<object>()).not.toHaveProperty("dry_run");
+    },
+  );
+
+  it("schedule previews the BACKLOG descendants it would bring back", async () => {
+    sandbox = await treeSandbox({
+      tasks: {
+        epic: { status: "BACKLOG" },
+        "epic/a": { status: "BACKLOG", state: true },
+        "epic/b": { status: "BACKLOG" },
+        "epic/gone": { status: "CANCELLED" },
+        "under/held": { status: "BACKLOG" },
+        under: { status: "BACKLOG" },
+      },
+    });
+    const before = await treeFiles(sandbox);
+    const dry = await sandbox.run("schedule", "epic", "--dry-run", "--json");
+    expect(dry.code).toBe(0);
+    expect(dry.json<TransitionJson>()).toMatchObject({
+      id: "epic",
+      status: "BACKLOG",
+      dry_run: true,
+      cascaded: ["epic/a", "epic/b"],
+    });
+
+    // Refused as the real run is, with the reach beside the facts.
+    const refused = await sandbox.run(
+      "schedule",
+      "under/held",
+      "--dry-run",
+      "--json",
+    );
+    expect(refused.code).toBe(4);
+    expect(errorOf(refused).details).toEqual({
+      id: "under/held",
+      ancestor: "under",
+      kind: "backlog-ancestor",
+      cascaded: [],
+    });
+    expect(await treeFiles(sandbox)).toEqual(before);
+  });
+
+  it("carries the reach on an authorization refusal, and --force previews past it", async () => {
+    sandbox = await treeSandbox({
+      tasks: { epic: { assignee: "alice" }, "epic/a": {}, "epic/b": {} },
+    });
+    const before = await treeFiles(sandbox);
+    const refused = await sandbox.run(
+      "cancel",
+      "epic",
+      "-m",
+      "x",
+      "--dry-run",
+      "--json",
+    );
+    expect(refused.code).toBe(4);
+    expect(errorOf(refused).details).toMatchObject({
+      kind: "authorization",
+      assignee: "alice",
+      cascaded: ["epic/a", "epic/b"],
+    });
+
+    const forced = await sandbox.run(
+      "cancel",
+      "epic",
+      "-m",
+      "x",
+      "--dry-run",
+      "--force",
+    );
+    expect(forced.code).toBe(0);
+    expect(plain(forced.stdout)).toContain(
+      "! forced: without --force this is refused",
+    );
+    expect(await treeFiles(sandbox)).toEqual(before);
+  });
+
+  it("fails as the real run does before any tree is read", async () => {
+    sandbox = await treeSandbox({
+      actors: { alice: null },
+      tasks: { epic: {}, done: { status: "DONE" } },
+    });
+    const before = await treeFiles(sandbox);
+    // A missing message, a task that is not there, a status the command
+    // does not apply to, a name the roster lacks: each as without the flag.
+    const cases: Array<[string[], number]> = [
+      [["cancel", "epic", "--as", "alice"], 2],
+      [["cancel", "nope", "-m", "x", "--as", "alice"], 3],
+      [["defer", "done", "--as", "alice"], 4],
+      [["defer", "epic"], 2],
+    ];
+    const kinds: unknown[] = [];
+    for (const [argv, code] of cases) {
+      const dry = await sandbox.run(...argv, "--dry-run", "--json");
+      expect(dry.code, argv.join(" ")).toBe(code);
+      kinds.push(errorOf(dry).details?.kind);
+    }
+    // Not even the lock directory a refused write leaves behind.
+    expect(await treeFiles(sandbox)).toEqual(before);
+    for (const [index, [argv, code]] of cases.entries()) {
+      const real = await sandbox.run(...argv, "--json");
+      expect(real.code, argv.join(" ")).toBe(code);
+      expect(errorOf(real).details?.kind, argv.join(" ")).toEqual(kinds[index]);
+    }
+  });
+
+  it("is an option of the three cascading commands only", async () => {
+    sandbox = await treeSandbox({ tasks: { a: {} } });
+    for (const command of ["done", "claim", "pause", "assign", "priority"]) {
+      const result = await sandbox.run(command, "a", "--dry-run", "--json");
+      expect(result.code, command).toBe(2);
+      expect(errorOf(result).details, command).toEqual({ kind: "parser" });
+    }
+  });
+
+  it("keeps dry_run and cascaded under --fields", async () => {
+    sandbox = await treeSandbox({ tasks: { epic: {}, "epic/a": {} } });
+    const dry = await sandbox.run(
+      "defer",
+      "epic",
+      "--dry-run",
+      "--json",
+      "--fields",
+      "id,dry_run,cascaded",
+    );
+    expect(dry.json()).toEqual({
+      id: "epic",
+      dry_run: true,
+      cascaded: ["epic/a"],
+    });
+  });
 });

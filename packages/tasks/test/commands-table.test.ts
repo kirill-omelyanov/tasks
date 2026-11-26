@@ -52,7 +52,7 @@ interface Entry {
 }
 
 const TRANSITION_ROW =
-  "schedule, defer, claim [--next [--scope <path>]], pause -m, release, done -m, cancel -m, reopen -m, handoff <actor> -m, assign <actor>, unassign, priority <level>";
+  "schedule [--dry-run], defer [--dry-run], claim [--next [--scope <path>]], pause -m, release, done -m, cancel -m [--dry-run], reopen -m, handoff <actor> -m, assign <actor>, unassign, priority <level>";
 const DEP_ROW =
   "dep add|rm|list <task> [<ref>…] and after add|rm|list <task> [<ref>…]";
 const ARCHIVE_ROW =
@@ -62,14 +62,23 @@ const LOG_ROW =
 const OVERVIEW_ROW =
   "list [--<situation>] [--active] [--priority <level>] [--updated-before <when>] [--created-since <when>] [--sort created|updated] [--reverse] [--depth <n> | --top], tree [--sort created|updated] [--reverse] [--depth <n> | --top]";
 
-/** A transition that requires a message, `--force` on all twelve. */
-function transition(name: string, args: string[], message: boolean): Entry {
+/**
+ * A transition that requires a message, `--force` on all twelve, and
+ * `--dry-run` on the three that cascade.
+ */
+function transition(
+  name: string,
+  args: string[],
+  message: boolean,
+  cascades = false,
+): Entry {
   return {
     row: TRANSITION_ROW,
     path: [name],
     args,
     options: [
       ...(message ? ["-m, --message <text>"] : []),
+      ...(cascades ? ["--dry-run"] : []),
       "--force",
       "--fields <list>",
     ],
@@ -154,8 +163,8 @@ const TABLE: Entry[] = [
       "--fields <list>",
     ],
   },
-  transition("schedule", ["<task>"], false),
-  transition("defer", ["<task>"], false),
+  transition("schedule", ["<task>"], false, true),
+  transition("defer", ["<task>"], false, true),
   {
     row: TRANSITION_ROW,
     path: ["claim"],
@@ -165,7 +174,7 @@ const TABLE: Entry[] = [
   transition("pause", ["<task>"], true),
   transition("release", ["<task>"], false),
   transition("done", ["<task>"], true),
-  transition("cancel", ["<task>"], true),
+  transition("cancel", ["<task>"], true, true),
   transition("reopen", ["<task>"], true),
   transition("handoff", ["<task>", "<actor>"], true),
   transition("assign", ["<task>", "<actor>"], false),

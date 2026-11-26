@@ -241,15 +241,31 @@ export function resolveDepth(options: DepthOptions): number | null {
  */
 export async function openSpan(
   command: Command,
-  options: SpanOptions &
-    DepthOptions &
-    PriorityOptions &
-    SortOptions &
-    TimeFilterOptions,
+  options: SpanOptionSet,
   scoped: boolean,
 ): Promise<Span> {
   const now = new Date();
-  const context = await openContext(command);
+  return spanOf(await openContext(command), options, scoped, now);
+}
+
+/** Every option a span reads; a command declares the ones it takes. */
+export type SpanOptionSet = SpanOptions &
+  DepthOptions &
+  PriorityOptions &
+  SortOptions &
+  TimeFilterOptions;
+
+/**
+ * The span of an open context: what `openSpan` derives, for a caller that
+ * reads several spans of one invocation (the screen `tasks` alone prints
+ * counts what `mine`, which no scope restricts, and `ready` would show).
+ */
+export async function spanOf(
+  context: CommandContext,
+  options: SpanOptionSet,
+  scoped: boolean,
+  now: Date = new Date(),
+): Promise<Span> {
   const scope = scoped ? resolveScope(context, options) : null;
   const depth = resolveDepth(options);
   const priority = resolvePriority(options);

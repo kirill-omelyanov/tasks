@@ -47,6 +47,10 @@ its deliverable: the parent is done only when its children are resolved. Overvie
 show one computed **situation** per task — `ready`, `blocked by X`,
 `waiting for alice`, `open 1/2`, `working by agent` — instead of the stored status.
 
+`tasks` with no command says where you stand in a tree — what is on you, what
+is in work, what is free to take, what waits in the backlog — and names the
+four commands to go on with; `tasks --help` lists every command by purpose.
+
 ## Commands
 
 Every command takes the global options `-C, --dir <dir>` (where to look for

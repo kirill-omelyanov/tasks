@@ -91,6 +91,36 @@ writes nothing. Manifests are rewritten atomically in canonical form, and every
 transition appends an entry to the task's `log.md`. When `.tasks/index.md` exists, it is
 regenerated after the write.
 
+## `tasks` with no command
+
+Inside a tree, the bare command says where you stand, on stdout:
+
+```txt
+.tasks · billing · you are alice
+on you 6 · in work 1 · ready to take 9 · backlog 20
+
+tasks mine   what is on you          tasks tree    the whole tree
+tasks ready  what is free to take    tasks --help  every command
+```
+
+Each number is the count its command gives you: `tasks mine`, `tasks list --working`,
+`tasks ready`, `tasks list --backlog`. They overlap — your inbox is ready too — and need
+not add up to the open tasks. A configured [`scope`](/docs/reference/configuration#scope)
+is named on the first line and applies as it does to those commands: to all but `mine`.
+`-C`, `--as` and `--session` work as on any command, so `tasks --as agent` is the agent's
+screen. It reads as every read does: with a session known it heartbeats, and without one
+it writes nothing.
+
+Where there is no tree to read — none found, a v1 tree or one of a newer version, an
+invalid `config.yml`, an actor that cannot be resolved — it prints the help instead, on
+stderr, with a line saying why, and exits `0`. The bare command is never an error; a
+command that reads such a tree is refused as always. The screen is for people and has no
+JSON form: `tasks --json` is a usage error, and `mine` and `ready` are what an agent reads.
+
+`tasks --help` lists the commands by purpose, one short line each — look, plan, work,
+keep, set up, harness — and `tasks <command> --help` has a command's full description and
+every option.
+
 ## Setup
 
 ### `tasks init`

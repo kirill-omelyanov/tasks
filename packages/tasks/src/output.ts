@@ -707,6 +707,61 @@ function entryLines(
   ];
 }
 
+/** What the screen of a bare `tasks` says. */
+export interface StatusView {
+  /** The name of the directory that holds `.tasks/`. */
+  project: string;
+  actor: string;
+  /** The operator behind an `--as`, or `null`. */
+  via: string | null;
+  /** The scope `ready` and `list` keep to, or `null`. */
+  scope: string | null;
+  /** The rows each command would show the caller. */
+  counts: { mine: number; working: number; ready: number; backlog: number };
+}
+
+/**
+ * `tasks` alone, inside a tree: where the caller stands in four numbers,
+ * then the four commands to go on with.
+ */
+export function renderStatus(view: StatusView): string {
+  const who = view.via === null ? view.actor : `${view.actor} via ${view.via}`;
+  const head = [
+    ".tasks",
+    view.project,
+    `you are ${who}`,
+    ...(view.scope === null ? [] : [`scope ${view.scope}`]),
+  ];
+  const counts: Array<[string, number]> = [
+    ["on you", view.counts.mine],
+    ["in work", view.counts.working],
+    ["ready to take", view.counts.ready],
+    ["backlog", view.counts.backlog],
+  ];
+  const hint = (command: string, what: string, last = false) => [
+    out.bold(command),
+    // Room between the two pairs of a line.
+    last ? out.dim(what) : `${out.dim(what)}  `,
+  ];
+  return [
+    head.join(" · "),
+    counts
+      .map(([label, count]) => `${label} ${out.bold(String(count))}`)
+      .join(" · "),
+    "",
+    aligned([
+      [
+        ...hint("tasks mine", "what is on you"),
+        ...hint("tasks tree", "the whole tree", true),
+      ],
+      [
+        ...hint("tasks ready", "what is free to take"),
+        ...hint("tasks --help", "every command", true),
+      ],
+    ]),
+  ].join("\n");
+}
+
 /**
  * The roster with its counts: listed actors first, in their order, then
  * the names open tasks carry that the roster lacks, which read as something

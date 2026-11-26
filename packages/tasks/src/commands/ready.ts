@@ -1,9 +1,10 @@
 import { Command } from "commander";
 
+import type { DerivedTask } from "../core/derive.js";
 import { readySet } from "../core/derive.js";
 import { renderOverview } from "../output.js";
 import { FIELDS_FLAG, FIELDS_HELP } from "./options.js";
-import type { PriorityOptions, SpanOptions } from "./overview.js";
+import type { PriorityOptions, Span, SpanOptions } from "./overview.js";
 import {
   allTasks,
   atPriority,
@@ -18,6 +19,17 @@ interface ReadyOptions extends SpanOptions, PriorityOptions {
   json?: boolean;
 }
 
+/** The rows of `ready`: the caller's ready set within the span, in order. */
+export function readyRows(span: Span): DerivedTask[] {
+  return atPriority(
+    span,
+    readySet(allTasks(span), {
+      scope: span.scope,
+      aliasOrder: span.context.projects.aliases(),
+    }),
+  );
+}
+
 export function readyCommand(): Command {
   return priorityOption(
     scopeOptions(
@@ -30,13 +42,7 @@ export function readyCommand(): Command {
     .option(FIELDS_FLAG, FIELDS_HELP)
     .action(async (options: ReadyOptions, command: Command) => {
       const span = await openSpan(command, options, true);
-      const rows = atPriority(
-        span,
-        readySet(allTasks(span), {
-          scope: span.scope,
-          aliasOrder: span.context.projects.aliases(),
-        }),
-      );
+      const rows = readyRows(span);
       emitOverview(span, rows, (shown) =>
         renderOverview(shown, {
           ...viewOptions(span),

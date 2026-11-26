@@ -5,6 +5,7 @@ import { stripVTControlCharacters } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { VERSION, buildCli } from "../src/cli.js";
+import { HELP_GROUPS } from "../src/help.js";
 import type { HeartbeatJson } from "../src/commands/heartbeat.js";
 import type { InitJson } from "../src/commands/init.js";
 import { LIST_FILTERS } from "../src/commands/list.js";
@@ -322,6 +323,215 @@ describe("the program", () => {
     const conflict = await sandbox.run("init", "--no-skill", "--json");
     expect(conflict.code).toBe(ExitCode.Conflict);
     expect(envelope(conflict).error.code).toBe("CONFLICT");
+  });
+});
+
+describe("the top-level help", () => {
+  it("places every registered command in exactly one group", () => {
+    const registered = buildCli()
+      .commands.map((command) => command.name())
+      .sort();
+    const grouped = HELP_GROUPS.flatMap((group) =>
+      group.commands.map(([name]) => name),
+    );
+    expect([...grouped].sort()).toEqual(registered);
+    expect(new Set(grouped).size).toBe(grouped.length);
+  });
+
+  it("lists every command exactly once, under its group, one line each", async () => {
+    sandbox = await makeSandbox();
+    const result = await sandbox.run("--help");
+    expect(result.code).toBe(ExitCode.Success);
+    expect(result.stderr).toBe("");
+    const lines = result.stdout.split("\n");
+    for (const command of buildCli().commands) {
+      const name = command.name();
+      const rows = lines.filter((line) =>
+        new RegExp(`^ {2}${name}(?: |$)`).test(line),
+      );
+      expect(rows, name).toHaveLength(1);
+    }
+    // No command fell outside the groups, and nothing wraps at 80 columns.
+    expect(result.stdout).not.toContain("Other:");
+    expect(lines.map((line) => line.replace(/:$/, ""))).toEqual(
+      expect.arrayContaining(HELP_GROUPS.map((group) => group.title)),
+    );
+    for (const line of lines) expect(line.length).toBeLessThanOrEqual(80);
+    // The order is the groups', not the order of registration.
+    const at = (name: string) =>
+      lines.findIndex((line) => line.startsWith(`  ${name}`));
+    expect(at("tree")).toBeLessThan(at("new"));
+    expect(at("new")).toBeLessThan(at("claim"));
+    expect(at("claim")).toBeLessThan(at("archive"));
+    expect(at("archive")).toBeLessThan(at("init"));
+    expect(at("init")).toBeLessThan(at("heartbeat"));
+  });
+
+  it("keeps a command's own help as it was: the full description and its options", async () => {
+    sandbox = await makeSandbox();
+    const result = await sandbox.run("defer", "--help");
+    expect(result.stdout).toContain("Usage: tasks defer [options] <task>");
+    expect(result.stdout).toContain(
+      "defer a TODO or PAUSED task to BACKLOG with every open descendant",
+    );
+    expect(result.stdout).toContain("--dry-run");
+  });
+});
+
+describe("tasks alone", () => {
+  /** What a command counts for the caller, from its JSON. */
+  async function count(
+    options: Parameters<Sandbox["runWith"]>[0],
+    ...argv: string[]
+  ): Promise<number> {
+    return collection(await sandbox.runWith(options, ...argv, "--json")).count;
+  }
+
+  it("prints a short screen on stdout, each number the count of its command", async () => {
+    sandbox = await treeSandbox({
+      tasks: {
+        "ops/mine": { assignee: "tester" },
+        "ops/paused": { status: "PAUSED", state: true, assignee: "tester" },
+        "ops/free": {},
+        "ops/also-free": {},
+        "ops/agents": { assignee: "agent" },
+        "ops/working": { status: "IN_PROGRESS", claimed_by: "agent" },
+        "ops/later": { status: "BACKLOG" },
+        "ops/parked": { status: "BACKLOG", state: true },
+        "ops/done": { status: "DONE" },
+      },
+    });
+    await sandbox.project("api", "../api", {
+      tasks: {
+        "x/hers": { assignee: "tester" },
+        "x/later": { status: "BACKLOG" },
+      },
+    });
+    const result = await sandbox.run();
+    expect(result.code).toBe(ExitCode.Success);
+    expect(result.stderr).toBe("");
+    const numbers = {
+      mine: await count({}, "mine"),
+      working: await count({}, "list", "--working"),
+      ready: await count({}, "ready"),
+      backlog: await count({}, "list", "--backlog"),
+    };
+    // The inbox is ready too: the numbers overlap and need not add up.
+    expect(numbers).toEqual({ mine: 3, working: 1, ready: 5, backlog: 2 });
+    expect(plain(result.stdout)).toBe(
+      [
+        ".tasks · repo · you are tester",
+        `on you ${numbers.mine} · in work ${numbers.working} · ready to take ${numbers.ready} · backlog ${numbers.backlog}`,
+        "",
+        "tasks mine   what is on you          tasks tree    the whole tree",
+        "tasks ready  what is free to take    tasks --help  every command",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("counts within the configured scope what ready and list count there, and mine everywhere", async () => {
+    sandbox = await treeSandbox({
+      scope: "ops",
+      tasks: {
+        "ops/a": {},
+        "ops/b": { status: "BACKLOG" },
+        "web/c": { assignee: "tester" },
+        "web/d": { status: "BACKLOG" },
+        "web/e": { status: "IN_PROGRESS" },
+      },
+    });
+    const result = await sandbox.run();
+    expect(plain(result.stdout).split("\n").slice(0, 2)).toEqual([
+      ".tasks · repo · you are tester · scope ops",
+      "on you 2 · in work 0 · ready to take 1 · backlog 1",
+    ]);
+    expect({
+      mine: await count({}, "mine"),
+      working: await count({}, "list", "--working"),
+      ready: await count({}, "ready"),
+      backlog: await count({}, "list", "--backlog"),
+    }).toEqual({ mine: 2, working: 0, ready: 1, backlog: 1 });
+  });
+
+  it("takes -C, --as and --session like a command, and is the caller's own screen", async () => {
+    sandbox = await treeSandbox({
+      tasks: { a: { assignee: "alice" }, b: { assignee: "alice" }, c: {} },
+    });
+    const outside = { cwd: sandbox.root };
+    const elsewhere = await sandbox.runWith(outside, "-C", "repo");
+    expect(plain(elsewhere.stdout)).toContain("on you 0 · in work 0");
+
+    const asAlice = await sandbox.run("--as", "alice");
+    expect(plain(asAlice.stdout).split("\n").slice(0, 2)).toEqual([
+      ".tasks · repo · you are alice via tester",
+      "on you 2 · in work 0 · ready to take 3 · backlog 0",
+    ]);
+    expect(await count({}, "mine", "--as", "alice")).toBe(2);
+
+    // Like any read: nothing written without a session, a heartbeat with one.
+    expect(await sandbox.exists(".tasks/.locks")).toBe(false);
+    expect((await sandbox.run("--session", "s1")).code).toBe(0);
+    expect((await readSession(sandbox.tasksDir, "s1")).exists).toBe(true);
+  });
+
+  it.each([
+    ["outside a tree", async () => {}, "No .tasks/ directory found"],
+    [
+      "in a v1 tree",
+      async (s: Sandbox) => s.write(".tasks/config.yml", "statuses: [OPEN]\n"),
+      "is a .tasks v1 tree",
+    ],
+    [
+      "in a tree of a newer version",
+      async (s: Sandbox) => s.write(".tasks/config.yml", "version: 3\n"),
+      "version 3 is not supported",
+    ],
+    [
+      "with an invalid config.yml",
+      async (s: Sandbox) =>
+        s.write(".tasks/config.yml", "version: 2\nbogus: true\n"),
+      'unknown key "bogus"',
+    ],
+  ])("prints the grouped help, exit 0, %s", async (_where, prepare, reason) => {
+    sandbox = await makeSandbox();
+    await prepare(sandbox);
+    const result = await sandbox.run();
+    expect(result.code).toBe(ExitCode.Success);
+    expect(result.stdout).toBe("");
+    const text = plain(result.stderr);
+    expect(text).toContain("Usage: tasks [options] [command]");
+    expect(text).toContain("\nLook:\n  tree ");
+    // The help, and under it why there is no screen; never an error mark.
+    expect(text).toContain(`No status to show here:`);
+    expect(text).toContain(reason);
+    expect(text).not.toContain("✗");
+    // A command that reads such a tree is refused as before.
+    const listed = await sandbox.run("list");
+    expect(listed.code).not.toBe(ExitCode.Success);
+  });
+
+  it("prints the help when no actor can be told, and with an actor that fails the pattern", async () => {
+    sandbox = await treeSandbox({ tasks: { a: {} } });
+    const bad = await sandbox.runWith({ env: { TASKS_ACTOR: "two words" } });
+    expect(bad.code).toBe(ExitCode.Success);
+    expect(bad.stdout).toBe("");
+    expect(plain(bad.stderr)).toContain("No status to show here: Invalid");
+  });
+
+  it("leaves everything else to the parser: --json, an unknown command, a missing value", async () => {
+    sandbox = await treeSandbox({ tasks: { a: {} } });
+    const json = await sandbox.run("--json");
+    expect(json.code).toBe(ExitCode.Usage);
+    expect(envelope(json).error).toMatchObject({
+      code: "USAGE",
+      details: { kind: "parser" },
+    });
+    const typo = await sandbox.run("lst");
+    expect(typo.code).toBe(ExitCode.Usage);
+    expect(typo.stderr).toContain("(Did you mean list?)");
+    expect((await sandbox.run("--as")).code).toBe(ExitCode.Usage);
+    expect((await sandbox.run("-C")).code).toBe(ExitCode.Usage);
   });
 });
 

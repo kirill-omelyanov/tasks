@@ -4,6 +4,7 @@ import type { DerivedTask } from "../core/derive.js";
 import { readyComparator } from "../core/derive.js";
 import { renderOverview } from "../output.js";
 import { FIELDS_FLAG, FIELDS_HELP } from "./options.js";
+import type { Span } from "./overview.js";
 import { emitOverview, openSpan, spanTasks, viewOptions } from "./overview.js";
 
 interface MineOptions {
@@ -28,6 +29,17 @@ function claimRank(d: DerivedTask): number {
   }
 }
 
+/** The rows of `mine`: every task that is the caller's, in entry order. */
+export function mineRows(span: Span): DerivedTask[] {
+  const aliasOrder = span.context.projects.aliases();
+  return spanTasks(span)
+    .filter((d) => d.derived.yours !== null)
+    .sort(
+      (a, b) =>
+        claimRank(a) - claimRank(b) || readyComparator(a, b, aliasOrder),
+    );
+}
+
 export function mineCommand(): Command {
   return new Command("mine")
     .description(
@@ -39,13 +51,7 @@ export function mineCommand(): Command {
     .action(async (options: MineOptions, command: Command) => {
       // The configured scope narrows what to take next, not what is yours.
       const span = await openSpan(command, options, false);
-      const aliasOrder = span.context.projects.aliases();
-      const rows = spanTasks(span)
-        .filter((d) => d.derived.yours !== null)
-        .sort(
-          (a, b) =>
-            claimRank(a) - claimRank(b) || readyComparator(a, b, aliasOrder),
-        );
+      const rows = mineRows(span);
       // A plain table for a person, like `list`: the last entry of each
       // task is the JSON's, where an agent's entry step reads it.
       emitOverview(span, rows, (shown) =>

@@ -28,8 +28,10 @@ import { skillCommand } from "./commands/skill.js";
 import { stateCommand } from "./commands/state.js";
 import { transitionCommands } from "./commands/transitions.js";
 import { treeCommand } from "./commands/tree.js";
+import { showStatus } from "./commands/status.js";
 import { validateCommand } from "./commands/validate.js";
 import { ExitCode, TaskError, isTaskError } from "./errors.js";
+import { rootHelp } from "./help.js";
 import {
   configureColors,
   emitErrorJson,
@@ -49,13 +51,10 @@ export function buildCli(): Command {
 
   program
     .name("tasks")
-    .description(
-      "Local, git-versioned task manager for AI coding agents.\n\n" +
-        "Task state lives in .tasks/ as one directory per task with a markdown\n" +
-        "manifest. Every command that produces output supports --json; errors\n" +
-        "are JSON on stderr under --json, and exit codes are meaningful\n" +
-        "(0 ok, 2 usage, 3 not found, 4 conflict).",
-    )
+    .description("Local, git-versioned task manager for AI coding agents.")
+    // The commands by purpose, one short line each (`help.ts`); a command's
+    // own help is commander's, with its full description.
+    .configureHelp({ formatHelp: rootHelp })
     .version(VERSION, "-v, --version")
     .showHelpAfterError("(run `tasks --help` for usage)")
     // Accepted before or after the command name, so a harness can append
@@ -187,6 +186,57 @@ function unusedWarning(command: Command, unused: readonly string[]): string {
   return `ignored ${unused.join(", ")}: ${name} takes ${what}${remedy}.`;
 }
 
+/** The options the program itself takes, each with a value. */
+const GLOBAL_VALUE_OPTIONS: ReadonlySet<string> = new Set([
+  "-C",
+  "--dir",
+  "--as",
+  "--session",
+]);
+
+/**
+ * True when no command is named: nothing at all, or nothing but `-C`, `--as`
+ * and `--session` with their values. Anything else — a command, `--help`,
+ * `-v`, an option the program does not know — is the parser's to answer.
+ */
+function isBare(argv: readonly string[]): boolean {
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index]!;
+    if (GLOBAL_VALUE_OPTIONS.has(arg)) {
+      // The value follows; a missing one is the parser's error to report.
+      if (index + 1 >= argv.length) return false;
+      index += 1;
+    } else if (!/^(?:--(?:dir|as|session)=|-C.)/.test(arg)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * `tasks` alone. Inside a tree it can read, the short screen on stdout;
+ * anywhere else the help on stderr, as before, with the reason the screen is
+ * absent beneath it. Never an error: a person who types the bare name is
+ * asking what there is, and the answer for a v1 tree or an invalid
+ * `config.yml` is the help and a line saying so. A command that reads such a
+ * tree stays a usage error.
+ */
+async function bare(program: Command, argv: string[]): Promise<number> {
+  try {
+    program.parseOptions(argv);
+    await showStatus(program);
+  } catch (error) {
+    program.outputHelp({ error: true });
+    if (isTaskError(error)) {
+      writeErr("");
+      writeErr(uiErr.dim(`No status to show here: ${error.message}`));
+    } else if (error instanceof Error && process.env.TASKS_DEBUG) {
+      writeErr(uiErr.dim(error.stack ?? ""));
+    }
+  }
+  return ExitCode.Success;
+}
+
 /** A command and every command beneath it. */
 function commandTree(command: Command): Command[] {
   return [command, ...command.commands.flatMap(commandTree)];
@@ -235,6 +285,7 @@ export async function run(argv: string[]): Promise<number> {
   }
 
   try {
+    if (isBare(argv)) return await bare(program, argv);
     await program.parseAsync(argv, { from: "user" });
     warnUnused();
     return process.exitCode ? Number(process.exitCode) : ExitCode.Success;

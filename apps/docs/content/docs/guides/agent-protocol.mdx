@@ -87,7 +87,8 @@ TASKS_ACTOR=agent tasks mine --json --fields id,title,yours,situation,liveness,e
 ```
 
 It lists your claims first — this session's, then older ones — and then the tasks merely
-assigned to you — your inbox — each with its last log entry, its last activity. What was
+assigned to you — your inbox — each with its last log entry, its last activity, as
+`last_entry`: read the JSON, since for a person `mine` prints a plain table without it. What was
 left for you is in the task's files: `## Notes` of `task.md`, `design.md`, `state.md`;
 `resume` shows them.
 

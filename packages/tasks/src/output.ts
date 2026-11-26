@@ -688,8 +688,8 @@ export function renderTree(
 }
 
 /**
- * A task's last log entry beneath its row: what happened, then who and how
- * long ago, dimmed; the entry's further lines follow as written. The
+ * A task's last log entry as `resume` prints it: what happened, then who and
+ * how long ago, dimmed; the entry's further lines follow as written. The
  * heading's timestamp and session token stay in the JSON and in `log`.
  */
 function entryLines(
@@ -705,28 +705,6 @@ function entryLines(
     `${indent}${first === "" ? stamp : `${first}  ${stamp}`}`,
     ...(rest.length === 0 ? [] : indentLines(rest.join("\n"), indent)),
   ];
-}
-
-/**
- * `mine`: the overview with each task's last log entry beneath it, in full,
- * because a handoff's closing note is written there for the next reader.
- */
-export function renderMine(
-  rows: DerivedTask[],
-  options: OverviewOptions = {},
-): string {
-  if (rows.length === 0) {
-    return ui.dim(options.empty ?? "Nothing claimed by or assigned to you.");
-  }
-  const now = options.now ?? new Date();
-  const columns = overviewColumns(rows, options, "ID");
-  const lines: Array<string[] | string> = [headingRow(columns.head)];
-  for (const d of rows) {
-    lines.push([shownId(d, options.project), ...columns.cells(d)]);
-    const entry = d.derived.last_entry;
-    if (entry !== null) lines.push(...entryLines(entry, now));
-  }
-  return aligned(lines, fitFor(columns.head, options));
 }
 
 /**

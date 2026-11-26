@@ -1549,18 +1549,66 @@ describe("mine", () => {
     expect(claimed.json<ShowJson>().yours).toBe("this-session");
   });
 
-  it("renders each task's last log entry as its text, then its author and age", async () => {
+  it("is a plain table for a person: one line per task, no log text", async () => {
     sandbox = await treeSandbox(MINE_TREE);
     const out = plain((await sandbox.session("s1")("mine")).stdout);
-    expect(out).toMatch(/this-session\s+working by tester\s+\S+\s+live/);
-    expect(out).toMatch(/^ {4}claim: TODO → IN_PROGRESS {2}\(tester, \S+\)$/m);
-    expect(out).toMatch(/^ {4}Started on the schema\.$/m);
-    expect(out).toMatch(/^ {4}assign tester {2}\(alice, \S+\)$/m);
-    expect(out).toMatch(/^ {4}Please deploy after the review\.$/m);
-    // The heading's timestamp and token are for the JSON and `log`.
-    expect(out).not.toContain("2026-01-0");
-    expect(out).not.toContain("s:s1");
-    expect(out).toContain("4 tasks");
+    const lines = out.trimEnd().split("\n");
+    // The heading, the four rows, a blank line and the footer.
+    expect(lines).toHaveLength(7);
+    expect(lines[0]).toMatch(/^ID\s+SITUATION\s+UPDATED\s+LABELS\s+TITLE$/);
+    expect(lines[1]).toMatch(/^this-session\s+working by tester\s+\S+\s+live/);
+    expect(lines[6]).toBe("4 tasks");
+    // What the entries say is for `show`, `log` and the JSON.
+    for (const text of [
+      "claim: TODO",
+      "Started on the schema.",
+      "assign tester",
+      "Please deploy after the review.",
+    ]) {
+      expect(out).not.toContain(text);
+    }
+  });
+
+  it("stays one line per task whatever the entries hold, at any width", async () => {
+    const long = "Сверил три варианта округления и свёл их в таблицу. "
+      .repeat(8)
+      .trimEnd();
+    expect(long.length).toBeGreaterThan(400);
+    const log = (text: string) =>
+      `## 2026-01-02T00:00:00Z agent s:s9\n${text}\n`;
+    sandbox = await treeSandbox({
+      tasks: {
+        "ops/payments/refund-round-rounding": {
+          status: "PAUSED",
+          state: true,
+          assignee: "tester",
+          log: log(`handoff tester: IN_PROGRESS → PAUSED\n${long}`),
+        },
+        "ops/payments/chargeback-evidence-upload": {
+          assignee: "tester",
+          log: log(`assign: tester\n${long}\n\n${long}`),
+        },
+      },
+    });
+    for (const width of [80, 100, 120, 160]) {
+      const mine = await asTerminal({ stdout: width }, () =>
+        sandbox.run("mine"),
+      );
+      const lines = plain(mine.stdout).trimEnd().split("\n");
+      expect(lines, String(width)).toHaveLength(5);
+      expect(mine.stdout, String(width)).not.toContain("Сверил");
+    }
+    // The JSON carries each entry whole, as it always did.
+    const json = collection(await sandbox.run("mine", "--json"));
+    expect(json.tasks.map((task) => task.last_entry?.text)).toEqual([
+      `handoff tester: IN_PROGRESS → PAUSED\n${long}`,
+      `assign: tester\n${long}\n\n${long}`,
+    ]);
+    expect(json.tasks[0]?.last_entry).toMatchObject({
+      time: "2026-01-02T00:00:00Z",
+      actor: "agent",
+      session: "s9",
+    });
   });
 
   it("follows --as, ignores the configured scope and spans the listed projects", async () => {

@@ -2,7 +2,7 @@ import { Command } from "commander";
 
 import type { DerivedTask } from "../core/derive.js";
 import { readyComparator } from "../core/derive.js";
-import { renderMine } from "../output.js";
+import { renderOverview } from "../output.js";
 import { FIELDS_FLAG, FIELDS_HELP } from "./options.js";
 import { emitOverview, openSpan, spanTasks, viewOptions } from "./overview.js";
 
@@ -31,7 +31,7 @@ function claimRank(d: DerivedTask): number {
 export function mineCommand(): Command {
   return new Command("mine")
     .description(
-      "open tasks you have claimed or are assigned, each with its situation and last log entry; spans the listed projects",
+      "open tasks you have claimed or are assigned, each with its situation; the JSON carries each task's last log entry; spans the listed projects",
     )
     .option("--local", "the local tree only, not the projects it lists")
     .option("--json", "emit machine-readable JSON")
@@ -46,6 +46,13 @@ export function mineCommand(): Command {
           (a, b) =>
             claimRank(a) - claimRank(b) || readyComparator(a, b, aliasOrder),
         );
-      emitOverview(span, rows, (shown) => renderMine(shown, viewOptions(span)));
+      // A plain table for a person, like `list`: the last entry of each
+      // task is the JSON's, where an agent's entry step reads it.
+      emitOverview(span, rows, (shown) =>
+        renderOverview(shown, {
+          ...viewOptions(span),
+          empty: "Nothing claimed by or assigned to you.",
+        }),
+      );
     });
 }

@@ -49,7 +49,13 @@ import type {
   Status,
   TaskWithDerivedJson,
 } from "./types.js";
-import { LOG_FILENAME, TASK_FILENAME, isResolved } from "./types.js";
+import {
+  DESIGN_FILENAME,
+  LOG_FILENAME,
+  PLAN_FILENAME,
+  TASK_FILENAME,
+  isResolved,
+} from "./types.js";
 import {
   appendLogEntry,
   forcedSuffix,
@@ -1054,9 +1060,10 @@ function isCreationOnly(source: string): boolean {
  * task references it. Authorized like a transition. The first condition that
  * fails is the conflict, naming `archive` as the way to remove the task.
  *
- * With `keepChildren`, what lies beneath is no obstacle: the task's manifest
- * and log are removed and the directory stays, a group again, with every
- * task in it untouched — the way back from a task created over a group by
+ * With `keepChildren`, what lies beneath is no obstacle: the task's own
+ * reserved files are removed (the manifest, the log, `design.md`, `plan.md`)
+ * and the directory stays, a group again, with every task in it and every
+ * other file untouched — the way back from a task created over a group by
  * mistake. The other conditions stand.
  */
 export async function deleteTask(
@@ -1149,9 +1156,14 @@ export async function deleteTask(
 
     if (beneath.length > 0) {
       // The manifest first: without it the directory is a group, whatever
-      // happens next; then the log, which was the task's alone.
+      // happens next. Then the other reserved files, which were the task's
+      // alone (a `state.md` was refused above): left behind, a `design.md`
+      // would be taken for the next task created at this path. A file the
+      // convention does not name may have been the group's before, and stays.
       await fs.rm(task.file, { force: true });
-      await fs.rm(path.join(task.dir, LOG_FILENAME), { force: true });
+      for (const name of [LOG_FILENAME, DESIGN_FILENAME, PLAN_FILENAME]) {
+        await fs.rm(path.join(task.dir, name), { force: true });
+      }
       return { id: shown, deleted: true, kept: beneath };
     }
 

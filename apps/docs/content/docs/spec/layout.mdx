@@ -109,10 +109,11 @@ An implementation:
   segment-named directory that could hold one), no live task references it, and the caller is
   authorized as for a transition of it. Everything else is archived. On explicit request
   (`--keep-children`) such a delete MAY remove a task that has something beneath it, under the
-  other conditions unchanged: it removes the task's manifest and its log and leaves the
-  directory, which is a group again, with every task in it untouched. That is the way back from
-  a task created at the path of a group by mistake; the tasks that were its children are the
-  children of its own parent again.
+  other conditions unchanged: it removes the task's own [reserved files](/docs/spec/workspace) —
+  the manifest, the log, `design.md` and `plan.md` — and leaves the directory, which is a group
+  again, with every task in it and every other file untouched. That is the way back from a task
+  created at the path of a group by mistake; the tasks that were its children are the children
+  of its own parent again.
 
 ## `.locks/`
 

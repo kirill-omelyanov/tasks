@@ -304,7 +304,7 @@ export function deleteCommand(): Command {
     .argument("<task>", "the task to delete")
     .option(
       "--keep-children",
-      "remove the task alone: its task.md and log.md go, the directory stays as a group with the tasks in it untouched",
+      "remove the task alone: its task.md, log.md, design.md and plan.md go, the directory stays as a group with the tasks in it untouched",
     )
     .option(
       "--force",

@@ -1077,11 +1077,11 @@ references it. Everything else is archived instead; the refusal (`history`,
 only, never the conditions.
 
 **`--keep-children`** lifts one condition, that nothing lies beneath: it removes the task
-alone — its `task.md` and its `log.md` — and leaves the directory, which is a group again,
-with every task and group in it untouched; anything else in the directory stays where it
-is. The tasks that were its children are the children of its own parent again. This is the
-way back from `tasks new` typed with a group's path. With nothing beneath, it deletes as
-without the flag.
+alone — its `task.md` and `log.md`, and a `design.md` or `plan.md` if it had one — and
+leaves the directory, which is a group again, with every task and group in it untouched;
+any other file in the directory stays where it is. The tasks that were its children are
+the children of its own parent again. This is the way back from `tasks new` typed with a
+group's path. With nothing beneath, it deletes as without the flag.
 
 A refusal never sends you to `cancel` blind. Where tasks lie beneath, it names
 `--keep-children` first, and wherever it names `tasks cancel` it lists the tasks that

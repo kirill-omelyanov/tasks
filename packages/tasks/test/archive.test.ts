@@ -556,6 +556,10 @@ describe("delete", () => {
     };
     expect((await s.run("new", "g", "Typed the group")).code).toBe(0);
     expect((await s.loadTree()).byId.get("g/a")?.parent).toBe("g");
+    // The task's own design and plan, and a file the convention does not name.
+    await s.write(".tasks/g/design.md", "# Design\n");
+    await s.write(".tasks/g/plan.md", "# Plan\n");
+    await s.write(".tasks/g/notes.txt", "kept\n");
 
     const result = await s.run("delete", "g", "--keep-children", "--json");
     expect(result.code).toBe(0);
@@ -566,6 +570,11 @@ describe("delete", () => {
     });
     expect(await s.exists(".tasks/g/task.md")).toBe(false);
     expect(await s.exists(".tasks/g/log.md")).toBe(false);
+    // The reserved files went with the task: a task created here later
+    // would otherwise take them for its own.
+    expect(await s.exists(".tasks/g/design.md")).toBe(false);
+    expect(await s.exists(".tasks/g/plan.md")).toBe(false);
+    expect(await s.read(".tasks/g/notes.txt")).toBe("kept\n");
     expect(await s.exists(".tasks/g/screens")).toBe(true);
     expect({
       a: await s.read(".tasks/g/a/task.md"),

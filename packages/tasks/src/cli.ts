@@ -7,6 +7,7 @@ import {
   restoreCommand,
 } from "./commands/archive.js";
 import { actorsCommand } from "./commands/actors.js";
+import { completionCommand } from "./commands/completion.js";
 import { afterCommand, depCommand } from "./commands/dep.js";
 import { editCommand } from "./commands/edit.js";
 import { heartbeatCommand } from "./commands/heartbeat.js";
@@ -115,6 +116,7 @@ export function buildCli(): Command {
 
   program.addCommand(skillCommand());
   program.addCommand(hooksCommand());
+  program.addCommand(completionCommand());
 
   return program;
 }

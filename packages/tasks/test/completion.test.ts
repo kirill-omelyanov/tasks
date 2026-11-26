@@ -1,0 +1,390 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { buildCli } from "../src/cli.js";
+import type { Candidate } from "../src/core/completion.js";
+import { COMMAND_ARGUMENTS, SHELLS } from "../src/core/completion.js";
+import { readSession } from "../src/core/sessions.js";
+import { HELP_GROUPS } from "../src/help.js";
+import type { TreeSpec } from "./fixtures.js";
+import type { CliResult, Sandbox } from "./helpers.js";
+import { makeSandbox, treeSandbox } from "./helpers.js";
+import { treeFiles } from "./transitions-support.js";
+
+/**
+ * What a shell is offered when Tab is pressed: `tasks completion candidates
+ * -- <words…>`, the call every completion script makes.
+ */
+
+let sandbox: Sandbox;
+
+afterEach(async () => {
+  await sandbox?.cleanup();
+});
+
+const TREE: TreeSpec = {
+  actors: { alice: "maintainer", tester: null, agent: "the coding agent" },
+  projects: {},
+  groups: ["empty"],
+  tasks: {
+    "ops/payments/refund-round": { title: "Round refunds" },
+    "ops/payments/chargeback": { status: "BACKLOG", title: "Chargebacks" },
+    "ops/ledger/refund-round": { title: "Reconcile rounding" },
+    "ops/ledger/close-export": { assignee: "zed", title: "Export the close" },
+    "billing/proration": { status: "DONE", title: "Prorate upgrades" },
+    "billing/tax-ids": { status: "CANCELLED", title: "Validate tax ids" },
+    refund: { title: "A task named like a suffix" },
+  },
+  archived: {
+    "old/shipped": { status: "DONE", title: "Shipped long ago" },
+  },
+};
+
+/** The values offered for the words typed after `tasks`. */
+async function offered(...words: string[]): Promise<string[]> {
+  const result = await sandbox.run("completion", "candidates", "--", ...words);
+  expect(result.code).toBe(0);
+  expect(result.stderr).toBe("");
+  return result.stdout
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => line.split("\t")[0]!);
+}
+
+async function candidates(result: Promise<CliResult>): Promise<Candidate[]> {
+  return (await result).json<{ candidates: Candidate[] }>().candidates;
+}
+
+describe("completion candidates: commands and options", () => {
+  it("offers the commands in the order of the help, each with its line", async () => {
+    sandbox = await treeSandbox(TREE);
+    const result = await sandbox.run("completion", "candidates", "--", "");
+    const lines = result.stdout.trimEnd().split("\n");
+    const grouped = HELP_GROUPS.flatMap((group) =>
+      group.commands.map(([name, line]) => `${name}\t${line}`),
+    );
+    expect(lines).toEqual(grouped);
+    expect(await offered("sh")).toEqual(["show"]);
+    expect(await offered("re")).toEqual([
+      "ready",
+      "resume",
+      "reopen",
+      "release",
+      "restore",
+      "reindex",
+    ]);
+  });
+
+  it("offers the subcommands of a group, and the shells of completion", async () => {
+    sandbox = await treeSandbox(TREE);
+    expect(await offered("dep", "")).toEqual(["add", "rm", "list"]);
+    expect(await offered("skill", "")).toEqual(["install"]);
+    // The scripts' own call is not something a person completes.
+    expect(await offered("completion", "")).toEqual([...SHELLS]);
+  });
+
+  it("offers a command's options and the program's, once each", async () => {
+    sandbox = await treeSandbox(TREE);
+    expect(await offered("list", "--b")).toEqual(["--blocked", "--backlog"]);
+    const all = await offered("defer", "x", "--");
+    expect(all).toEqual(
+      expect.arrayContaining([
+        "--dry-run",
+        "--message",
+        "--force",
+        "--json",
+        "--dir",
+        "--as",
+        "--session",
+        "--help",
+      ]),
+    );
+    expect(new Set(all).size).toBe(all.length);
+    expect(await offered("--s")).toEqual(["--session"]);
+  });
+
+  it("answers in JSON with a value and what to say of it", async () => {
+    sandbox = await treeSandbox(TREE);
+    expect(
+      await candidates(
+        sandbox.run("completion", "candidates", "--json", "--", "sho"),
+      ),
+    ).toEqual([
+      { value: "show", description: "one task: its fields and its definition" },
+    ]);
+    expect(
+      await candidates(
+        sandbox.run(
+          "completion",
+          "candidates",
+          "--json",
+          "--",
+          "show",
+          "ops/payments/r",
+        ),
+      ),
+    ).toEqual([
+      { value: "ops/payments/refund-round", description: "Round refunds" },
+    ]);
+  });
+});
+
+describe("completion candidates: task ids as the command line takes them", () => {
+  it("offers full ids for what is typed from the start, open tasks for most commands", async () => {
+    sandbox = await treeSandbox(TREE);
+    const open = [
+      "ops/ledger/close-export",
+      "ops/ledger/refund-round",
+      "ops/payments/chargeback",
+      "ops/payments/refund-round",
+      "refund",
+    ];
+    for (const command of ["show", "done", "claim", "edit", "note", "log"]) {
+      expect(await offered(command, ""), command).toEqual(open);
+    }
+    expect(await offered("defer", "ops/l")).toEqual([
+      "ops/ledger/close-export",
+      "ops/ledger/refund-round",
+    ]);
+  });
+
+  it("offers the shortest last names that resolve to one task, and never an ambiguous one", async () => {
+    sandbox = await treeSandbox(TREE);
+    // `chargeback` and `close-export` are unique as last names.
+    expect(await offered("show", "ch")).toEqual(["chargeback"]);
+    expect(await offered("show", "cl")).toEqual(["close-export"]);
+    // Two tasks end with `refund-round`: only a longer name tells them apart.
+    expect(await offered("show", "refund-")).toEqual([]);
+    expect(await offered("show", "ledger/r")).toEqual(["ledger/refund-round"]);
+    expect(await offered("show", "payments/")).toEqual([
+      "payments/chargeback",
+      "payments/refund-round",
+    ]);
+    // `refund` is a task of its own: the full id wins, as it does when typed.
+    expect(await offered("show", "refun")).toEqual(["refund"]);
+    // Every name offered is one the command line takes.
+    for (const name of ["chargeback", "ledger/refund-round", "refund"]) {
+      expect((await sandbox.run("show", name, "--json")).code, name).toBe(0);
+    }
+  });
+
+  it("offers resolved tasks to reopen and archive, and archive entries to restore, purge and --archived", async () => {
+    sandbox = await treeSandbox(TREE);
+    for (const command of ["reopen", "archive"]) {
+      expect(await offered(command, ""), command).toEqual([
+        "billing/proration",
+        "billing/tax-ids",
+      ]);
+    }
+    for (const words of [
+      ["restore", ""],
+      ["purge", ""],
+      ["show", "--archived", ""],
+      ["log", "--archived", ""],
+    ]) {
+      expect(await offered(...words), words.join(" ")).toEqual(["old/shipped"]);
+    }
+    // An archive entry is named in full, never by its last name.
+    expect(await offered("restore", "ship")).toEqual([]);
+  });
+
+  it("offers the aliases of listed projects, and that project's tasks after the colon", async () => {
+    sandbox = await treeSandbox(TREE);
+    await sandbox.project("api", "../api", {
+      tasks: {
+        "search/index": { title: "Index documents" },
+        "search/rank": { status: "DONE" },
+      },
+    });
+    expect(await offered("show", "a")).toEqual(["api:"]);
+    expect(await offered("show", "api:")).toEqual(["api:search/index"]);
+    expect(await offered("show", "api:ind")).toEqual(["api:index"]);
+    expect(await offered("reopen", "api:")).toEqual(["api:search/rank"]);
+    expect(await offered("show", "nope:")).toEqual([]);
+    expect(await offered("migrate", "")).toEqual(["api"]);
+  });
+
+  it("offers every live task as a reference, after the task that holds it", async () => {
+    sandbox = await treeSandbox(TREE);
+    expect(await offered("dep", "add", "refund", "billing/")).toEqual([
+      "billing/proration",
+      "billing/tax-ids",
+    ]);
+    expect(await offered("after", "rm", "refund", "x", "tax")).toEqual([
+      "tax-ids",
+    ]);
+  });
+});
+
+describe("completion candidates: groups, actors, levels", () => {
+  it("offers where a new task may go, each ending in a slash", async () => {
+    sandbox = await treeSandbox(TREE);
+    expect(await offered("new", "")).toEqual(
+      expect.arrayContaining([
+        "empty/",
+        "ops/",
+        "ops/ledger/",
+        "ops/payments/",
+        "ops/payments/refund-round/",
+        "billing/",
+        "refund/",
+      ]),
+    );
+    expect(await offered("new", "ops/l")).toEqual([
+      "ops/ledger/",
+      "ops/ledger/close-export/",
+      "ops/ledger/refund-round/",
+    ]);
+    // The title is free text: nothing completes it.
+    expect(await offered("new", "ops/x", "")).toEqual([]);
+  });
+
+  it("offers groups and tasks for --scope and for what move takes", async () => {
+    sandbox = await treeSandbox(TREE);
+    expect(await offered("list", "--scope", "ops/p")).toEqual([
+      "ops/payments",
+      "ops/payments/chargeback",
+      "ops/payments/refund-round",
+    ]);
+    expect(await offered("move", "em")).toEqual(["empty"]);
+    expect(await offered("move", "refund", "em")).toEqual(["empty/"]);
+  });
+
+  it("offers the roster and the names in use where an actor is typed", async () => {
+    sandbox = await treeSandbox(TREE);
+    const actors = ["alice", "tester", "agent", "zed"];
+    for (const words of [
+      ["assign", "refund", ""],
+      ["handoff", "refund", ""],
+      ["list", "--as", ""],
+      ["new", "x/y", "A title", "--assign", ""],
+      ["log", "--since", "1d", "--actor", ""],
+    ]) {
+      expect(await offered(...words), words.join(" ")).toEqual(actors);
+    }
+    expect(await offered("assign", "refund", "a")).toEqual(["alice", "agent"]);
+  });
+
+  it("offers the priority levels and the sort keys", async () => {
+    sandbox = await treeSandbox(TREE);
+    const levels = ["urgent", "high", "normal", "low"];
+    expect(await offered("priority", "refund", "")).toEqual(levels);
+    expect(await offered("ready", "--priority", "")).toEqual(levels);
+    expect(await offered("list", "--sort", "")).toEqual(["created", "updated"]);
+    // A value that is free text gets no candidates.
+    expect(await offered("log", "--since", "")).toEqual([]);
+    expect(await offered("done", "refund", "-m", "")).toEqual([]);
+  });
+});
+
+describe("completion candidates: what it reads and writes", () => {
+  it("writes nothing without a session: not even the lock directory", async () => {
+    sandbox = await treeSandbox(TREE);
+    const before = await treeFiles(sandbox);
+    expect(before).not.toHaveProperty([".locks/"]);
+    for (const words of [
+      [""],
+      ["show", ""],
+      ["new", ""],
+      ["assign", "x", ""],
+    ]) {
+      await offered(...words);
+    }
+    expect(await treeFiles(sandbox)).toEqual(before);
+  });
+
+  it("leaves the heartbeat of a known session, as every command does", async () => {
+    sandbox = await treeSandbox(TREE);
+    const result = await sandbox.runWith(
+      { env: { TASKS_SESSION: "s1" } },
+      "completion",
+      "candidates",
+      "--",
+      "show",
+      "",
+    );
+    expect(result.code).toBe(0);
+    expect((await readSession(sandbox.tasksDir, "s1")).exists).toBe(true);
+  });
+
+  it("reads the tree -C names among the words, and is silent where there is none to read", async () => {
+    sandbox = await treeSandbox(TREE);
+    const outside = { cwd: sandbox.root };
+    const result = await sandbox.runWith(
+      outside,
+      "completion",
+      "candidates",
+      "--",
+      "-C",
+      "repo",
+      "show",
+      "ch",
+    );
+    expect(result.stdout).toBe("chargeback\tChargebacks\n");
+
+    // No tree, a v1 tree: commands and options still complete, tasks do not.
+    const none = await sandbox.runWith(
+      outside,
+      "completion",
+      "candidates",
+      "--",
+      "show",
+      "",
+    );
+    expect({ code: none.code, out: none.stdout, err: none.stderr }).toEqual({
+      code: 0,
+      out: "",
+      err: "",
+    });
+    await sandbox.write(".tasks/config.yml", "statuses: [OPEN]\n");
+    expect(await offered("show", "")).toEqual([]);
+    expect(await offered("sho")).toEqual(["show"]);
+  });
+
+  it("works without a tree at all, for the commands and the scripts", async () => {
+    sandbox = await makeSandbox();
+    expect(await offered("li")).toEqual(["list"]);
+    for (const shell of SHELLS) {
+      const script = await sandbox.run("completion", shell);
+      expect(script.code, shell).toBe(0);
+      expect(script.stdout, shell).toContain("tasks completion candidates --");
+      const json = await sandbox.run("completion", shell, "--json");
+      expect(json.json<{ shell: string; script: string }>()).toEqual({
+        shell,
+        script: `${script.stdout}`,
+      });
+    }
+    const bare = await sandbox.run("completion", "--json");
+    expect(bare.code).toBe(2);
+    expect(bare.json<{ error: { message: string } }>().error.message).toContain(
+      "completion needs a shell: tasks completion zsh",
+    );
+  });
+});
+
+describe("the table of what each command takes", () => {
+  it("names every command whose first argument is a task or a path, and no command that is gone", () => {
+    const program = buildCli();
+    const leaves: Array<{ name: string; first: string | undefined }> = [];
+    const walk = (
+      command: (typeof program)["commands"][number],
+      prefix: string,
+    ) => {
+      const name =
+        prefix === "" ? command.name() : `${prefix} ${command.name()}`;
+      if (command.commands.length > 0) {
+        for (const sub of command.commands) walk(sub, name);
+      } else {
+        leaves.push({ name, first: command.registeredArguments[0]?.name() });
+      }
+    };
+    for (const command of program.commands) walk(command, "");
+
+    const taking = leaves
+      .filter(({ first }) =>
+        ["task", "path", "source", "alias"].includes(first ?? ""),
+      )
+      .map(({ name }) => name)
+      .sort();
+    expect(Object.keys(COMMAND_ARGUMENTS).sort()).toEqual(taking);
+  });
+});

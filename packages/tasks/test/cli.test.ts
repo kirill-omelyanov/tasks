@@ -1318,6 +1318,51 @@ describe("show", () => {
     });
   });
 
+  it("names the tasks whose id contains what was typed, and still exits 3", async () => {
+    sandbox = await treeSandbox({
+      tasks: {
+        "ops/payments/refund-round-rounding": {},
+        "ops/ledger/refund-round": {},
+        "docs/glossary": {},
+      },
+    });
+    await sandbox.project("api", "../api", {
+      tasks: { "search/index-docs": {} },
+    });
+    // Part of a last name: one task holds it.
+    const one = await sandbox.run("show", "rounding", "--json");
+    expect(one.code).toBe(ExitCode.NotFound);
+    expect(envelope(one).error.details).toEqual({
+      argument: "rounding",
+      candidates: ["ops/payments/refund-round-rounding"],
+    });
+    const human = await sandbox.run("show", "rounding");
+    expect(human.code).toBe(ExitCode.NotFound);
+    expect(plain(human.stderr)).toContain(
+      'No task matches "rounding". The id that contains it is ops/payments/refund-round-rounding.',
+    );
+    // Every command that takes a task answers so, a write included.
+    const done = await sandbox.run("done", "gloss", "-m", "x", "--json");
+    expect(done.code).toBe(ExitCode.NotFound);
+    expect(envelope(done).error.details).toMatchObject({
+      candidates: ["docs/glossary"],
+    });
+    // In a listed project the candidates carry its alias.
+    const foreign = await sandbox.run("show", "api:index", "--json");
+    expect(envelope(foreign).error.details).toEqual({
+      argument: "api:index",
+      candidates: ["api:search/index-docs"],
+    });
+    // Nothing near: the answer it always gave.
+    expect(envelope(await sandbox.run("show", "nope", "--json")).error).toEqual(
+      {
+        code: "NOT_FOUND",
+        message: 'No task matches "nope".',
+        details: { argument: "nope" },
+      },
+    );
+  });
+
   it("fails as not found for a missing task and for an archived-only path", async () => {
     sandbox = await treeSandbox({
       tasks: { a: {} },

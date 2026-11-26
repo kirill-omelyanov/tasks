@@ -104,6 +104,7 @@ be reworded in a patch release; codes may not. `--help` and `--version` exit `0`
 | Ancestor in `BACKLOG`, claimed or assigned | `id`, `ancestor`                                                         |
 | Missing or present `state.md`             | `id`, `kind`                                                              |
 | Ambiguous suffix                          | `argument`, `candidates`                                                  |
+| No task at the path given                 | `argument`; `candidates` when ids contain the text: those ids, five at most |
 | Archive with dependents                   | `id`, `dependents`                                                        |
 | A task that exists only in the archive, or a `restore`/`purge` path with nothing archived | `id`, `archived: true` |
 | A v1 tree                                 | `tasksDir`, `version: 1`, `upgrade: "tasks migrate"`                      |
@@ -604,11 +605,14 @@ nothing lay there), and without the flag the key is absent.
 { "installed": true, "file": "/Users/you/acme-api/.claude/settings.json", "actor": "agent", "written": ["SessionStart", "PostToolUse", "SessionEnd"], "kept": ["Stop"] }
 { "path": "/Users/you/acme-api/.tasks/index.md", "written": true }
 { "session": "7f3a", "touched": ["/Users/you/acme-api/.tasks", "/Users/you/backend/.tasks"] }
+{ "shell": "zsh", "script": "#compdef tasks\n…" }
+{ "candidates": [ { "value": "ops/payments/refund-round", "description": "Round refunds to the cent" }, { "value": "api:", "description": "project ../api" } ] }
 ```
 
 In order: `init` (`actors` lists the roster `--actors` wrote, else `null`; `skill` is
 `null` under `--no-skill`), `skill install`,
-`hooks install`, `reindex`, `heartbeat`. `hooks install` names in `written` the events
+`hooks install`, `reindex`, `heartbeat`, `completion <shell>` and
+`completion candidates` (`description` is `null` when there is nothing to say). `hooks install` names in `written` the events
 whose tasks hook it added or replaced and in `kept` those whose tasks hook it left as it
 was; when it wrote nothing, `installed` is `false` and `skipped` is `"exists"`, as for
 `skill install`.

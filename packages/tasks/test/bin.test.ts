@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -164,6 +164,201 @@ describe("the bin", () => {
         descriptors: DESCRIPTORS,
       });
       expect(collectionOf(result).count).toBe(WIDE);
+    },
+  );
+});
+
+/* ------------------------------------------------------------------------ */
+/* Completion scripts, in the shells they are written for                   */
+/* ------------------------------------------------------------------------ */
+
+/** True when `shell` can be run here; a shell that is absent is skipped. */
+function hasShell(shell: string): boolean {
+  return spawnSync(shell, ["-c", "exit 0"], { stdio: "ignore" }).status === 0;
+}
+
+/**
+ * Run `script` in `shell` with a `tasks` command on PATH that is this bin,
+ * from inside a small tree, as a person's shell would.
+ */
+async function inShell(
+  shell: string,
+  flags: string[],
+  script: string,
+): Promise<BinResult> {
+  const binDir = path.join(root, "path");
+  await fs.mkdir(binDir, { recursive: true });
+  await fs.writeFile(
+    path.join(binDir, "tasks"),
+    `#!/bin/sh\nexec "${process.execPath}" "${bin}" "$@"\n`,
+    { mode: 0o755 },
+  );
+  const tree = path.join(root, "shell-repo");
+  await writeTree(path.join(tree, TASKS_DIRNAME), {
+    actors: { alice: null, agent: null },
+    tasks: {
+      "ops/payments/refund-round": {},
+      "ops/payments/chargeback": {},
+      "ops/ledger/close": { status: "DONE" },
+    },
+  });
+  const child = spawn(shell, [...flags, "-c", script], {
+    cwd: tree,
+    env: {
+      ...process.env,
+      PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
+      [ACTOR_ENV]: "alice",
+      [SESSION_ENV]: undefined,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const [stdout, stderr, code] = await Promise.all([
+    collect(child.stdout),
+    collect(child.stderr),
+    new Promise<number | null>((resolve, reject) => {
+      child.on("error", reject);
+      child.on("close", (exitCode) => resolve(exitCode));
+    }),
+  ]);
+  return { code, stdout, stderr };
+}
+
+describe("the completion scripts", () => {
+  it("prints each script whole, ending with a newline, and the candidates fast enough to use", async () => {
+    for (const shell of ["zsh", "bash", "fish"]) {
+      const script = await runBin(["completion", shell]);
+      expect(script.code, shell).toBe(ExitCode.Success);
+      expect(script.stderr, shell).toBe("");
+      expect(script.stdout.endsWith("\n"), shell).toBe(true);
+      expect(script.stdout, shell).toContain("tasks completion candidates --");
+    }
+    // The ids of a 600-task tree, in one call a Tab can wait for.
+    const started = Date.now();
+    const ids = await runBin([
+      "-C",
+      project,
+      "completion",
+      "candidates",
+      "--",
+      "show",
+      "item-59",
+    ]);
+    expect(ids.stdout.trimEnd().split("\n")).toEqual([
+      "item-59",
+      ...Array.from({ length: 10 }, (_, i) => `item-59${i}`),
+    ]);
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
+
+  it.skipIf(!hasShell("bash"))(
+    "bash: loads without an error and completes ids, last names, groups and actors",
+    async () => {
+      const result = await inShell(
+        "bash",
+        ["--norc", "--noprofile"],
+        [
+          "set -u",
+          'eval "$(tasks completion bash)"',
+          "complete -p tasks",
+          't() { COMP_LINE="$1"; COMP_POINT=${#COMP_LINE}; _tasks; printf "[%s]" "${COMPREPLY[@]}"; echo; }',
+          "t 'tasks sho'",
+          "t 'tasks show ch'",
+          "t 'tasks show ops/payments/r'",
+          "t 'tasks reopen '",
+          "t 'tasks new ops/p'",
+          "t 'tasks assign chargeback a'",
+          "t 'tasks priority chargeback '",
+          "t 'tasks list --wa'",
+        ].join("\n"),
+      );
+      expect(result.stderr).toBe("");
+      expect(result.code).toBe(0);
+      expect(result.stdout.trimEnd().split("\n")).toEqual([
+        "complete -o nospace -F _tasks tasks",
+        "[show ]",
+        "[chargeback ]",
+        "[ops/payments/refund-round ]",
+        "[ops/ledger/close ]",
+        // A group is typed on from: no space after it.
+        "[ops/payments/][ops/payments/chargeback/][ops/payments/refund-round/]",
+        "[alice ][agent ]",
+        "[urgent ][high ][normal ][low ]",
+        "[--waiting ]",
+      ]);
+    },
+  );
+
+  it.skipIf(!hasShell("bash"))(
+    "bash: completes after an alias without repeating it, and a directory for -C",
+    async () => {
+      const result = await inShell(
+        "bash",
+        ["--norc", "--noprofile"],
+        [
+          'eval "$(tasks completion bash)"',
+          "printf 'projects:\\n  api: ../repo\\n' >> .tasks/config.yml",
+          't() { COMP_LINE="$1"; COMP_POINT=${#COMP_LINE}; _tasks; printf "[%s]" "${COMPREPLY[@]}"; echo; }',
+          "t 'tasks show ap'",
+          "t 'tasks show api:item-59'",
+          "mkdir -p sub/dir && t 'tasks -C su'",
+        ].join("\n"),
+      );
+      expect(result.stderr).toBe("");
+      const lines = result.stdout.trimEnd().split("\n");
+      expect(lines[0]).toBe("[api:]");
+      // Readline replaces what follows the colon: the alias is not repeated.
+      expect(lines[1]).toContain("[item-59 ][item-590 ]");
+      expect(lines[1]).not.toContain("api:");
+      expect(lines[2]).toBe("[sub/]");
+    },
+  );
+
+  it.skipIf(!hasShell("zsh"))(
+    "zsh: loads without an error, registers itself and hands the candidates to compadd",
+    async () => {
+      const result = await inShell(
+        "zsh",
+        ["-f"],
+        [
+          "autoload -Uz compinit && compinit -u -D",
+          "source <(tasks completion zsh)",
+          "print -r -- ${_comps[tasks]}",
+          // Stand-ins for the completion builtins, which only run in a widget.
+          'compadd() { print -r -- "compadd $*" }',
+          '_files() { print -r -- "_files $*" }',
+          't() { words=("$@"); CURRENT=${#words}; _tasks }',
+          "t tasks show ch",
+          "t tasks new ops/p",
+          "t tasks -C ''",
+        ].join("\n"),
+      );
+      expect(result.stderr).toBe("");
+      expect(result.code).toBe(0);
+      expect(result.stdout.trimEnd().split("\n")).toEqual([
+        "_tasks",
+        "compadd -V tasks -l -d disp -- chargeback",
+        "compadd -V tasks -l -S  -d open_disp -- ops/payments/ ops/payments/chargeback/ ops/payments/refund-round/",
+        "_files -/",
+      ]);
+    },
+  );
+
+  it.skipIf(!hasShell("fish"))(
+    "fish: loads without an error and lists the candidates with their descriptions",
+    async () => {
+      const result = await inShell(
+        "fish",
+        ["--no-config"],
+        [
+          "tasks completion fish | source",
+          "complete -C 'tasks show ch'",
+          "complete -C 'tasks sho'",
+        ].join("\n"),
+      );
+      expect(result.stderr).toBe("");
+      expect(result.code).toBe(0);
+      expect(result.stdout).toContain("chargeback");
+      expect(result.stdout).toContain("show\tone task");
     },
   );
 });

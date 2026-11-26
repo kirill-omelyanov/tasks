@@ -280,7 +280,8 @@ with its syntax: `tasks <command> --help`.
   `restore <path>`, `purge <path>`, `delete <task> [--keep-children]` (a
   never-worked task only; the flag removes it alone and keeps what is beneath);
   `reindex`; `migrate [--dry-run]`; `init [--actors [<names>]]` and
-  `hooks install [--actor <name>]` (ask first); `skill install --force`.
+  `hooks install [--actor <name>]` (ask first); `skill install --force`;
+  `completion zsh|bash|fish` (a script for a person's shell).
 - **Run by the harness:** `heartbeat`, `session-check`, `session-end`.
 
 `--force` overrides authorization and, per command, the start gate, a live
@@ -299,6 +300,9 @@ Use `--json` whenever you parse; the human output is not stable.
   conflict. **Branch on the code and `details`, never on message text.**
 - **An empty result is success:** `tasks ready` with nothing to do exits `0`
   with `"count": 0`. Only `claim --next` turns it into exit `3`.
+- **A task is named exactly:** its id in full, or its last names whole. An
+  argument that matches nothing is exit `3`, with `details.candidates` when
+  ids contain what you typed: use one of those ids.
 - **One task per command.** `tasks done a b -m …` closes `a` alone and exits
   `0`; the document then carries `"ignored": ["b"]`. Run a command once for
   each task, and treat an `ignored` key as work not done.

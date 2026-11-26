@@ -74,6 +74,11 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
       ["init", "create a .tasks/ tree here"],
       ["skill", "install the agent skill"],
       ["hooks", "install the Claude Code hooks"],
+      [
+        "completion",
+        "print a completion script for your shell",
+        "completion zsh|bash|fish",
+      ],
       ["migrate", "upgrade a v1 tree, once"],
     ],
   },

@@ -243,10 +243,15 @@ export interface ResolveSuffixOptions {
   qualify?: (id: string) => string;
 }
 
+/** How many ids a not-found answer names: enough to pick from, not a listing. */
+const NEAR_LIMIT = 5;
+
 /**
  * Resolve a command-line path against the given ids: an exact id wins;
  * otherwise the single id ending with `/<arg>`. Several candidates are a usage
- * error naming them; none is not-found.
+ * error naming them; none is not-found, and then the answer names the ids
+ * that contain the text, a few at most: addressing stays exact, and a person
+ * who typed part of a name sees the whole of it.
  */
 export function resolveSuffix(
   arg: string,
@@ -257,8 +262,9 @@ export function resolveSuffix(
   const show = options.qualify ?? ((id: string) => id);
   assertTaskPath(arg, "task");
 
+  const all = [...ids];
   const candidates: string[] = [];
-  for (const id of ids) {
+  for (const id of all) {
     if (id === arg) return id;
     if (id.endsWith(`/${arg}`)) candidates.push(id);
   }
@@ -274,5 +280,17 @@ export function resolveSuffix(
     );
   }
 
-  throw TaskError.notFound(`No task matches "${argument}".`, { argument });
+  const near = all.filter((id) => id.includes(arg)).sort(compareIds);
+  if (near.length === 0) {
+    throw TaskError.notFound(`No task matches "${argument}".`, { argument });
+  }
+  const shown = near.slice(0, NEAR_LIMIT).map(show);
+  const more =
+    near.length > shown.length
+      ? `, and ${near.length - shown.length} more`
+      : "";
+  throw TaskError.notFound(
+    `No task matches "${argument}". ${near.length === 1 ? "The id that contains it is" : "Ids that contain it:"} ${shown.join(", ")}${more}. A task is named by its id in full, or by the last names of it, whole (b/c for a/b/c).`,
+    { argument, candidates: shown },
+  );
 }

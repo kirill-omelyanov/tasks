@@ -60,6 +60,7 @@ parsed. `error.details` is OPTIONAL and SHOULD carry the structured facts:
 | Ancestor in `BACKLOG`, or claimed or assigned | `ancestor` |
 | Missing or present `state.md` | `kind` |
 | Ambiguous suffix | `candidates` |
+| No task at the given path, while ids contain the text given | `candidates` |
 | Archive with dependents | `dependents` |
 | An actor the roster does not list | `field`, `value`, `actors`, `file` |
 
@@ -217,6 +218,7 @@ directory for [discovery](/docs/spec/layout#discovery).
 | `validate [--fix]` | The [validation](/docs/spec/task-file#validation) findings; `--fix` regenerates `index.md` only. |
 | `reindex` | Regenerate `index.md`. |
 | `migrate [<alias>] [--dry-run] [--map OLD=NEW …] [--map-phase OLD=NEW …]` | The one-time [upgrade from v1](/docs/spec/migration) of this tree, or of a listed project; `--dry-run` performs every check and reports the plan without writing into the tree. |
+| `completion <zsh\|bash\|fish>` | OPTIONAL: print a completion script for that shell: commands, options, task ids as the command line takes them, group paths, actors and priority levels. The script asks the implementation for candidates (`completion candidates -- <words…>`), a call that writes nothing beyond the heartbeat of a known session. |
 
 ## Validation, session-check and session-end output
 

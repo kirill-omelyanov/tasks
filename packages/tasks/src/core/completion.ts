@@ -1,0 +1,489 @@
+import path from "node:path";
+
+import type { Command, Option } from "commander";
+
+import { detectTreeVersion } from "./config.js";
+import { findProject } from "./discovery.js";
+import { compareIds } from "./ids.js";
+import type { ProjectLoad } from "./projects.js";
+import { Projects } from "./projects.js";
+import type { Task } from "./task.js";
+import { isOpenTask, isResolvedTask } from "./task.js";
+import type { Tree } from "./tree.js";
+import { loadTree } from "./tree.js";
+import { PRIORITIES } from "./types.js";
+
+/**
+ * What a shell offers when Tab is pressed: commands, options, task ids as
+ * the command line takes them, group paths, actors and levels. One function
+ * serves every shell; the scripts only pass it the words typed so far and
+ * print what it returns.
+ *
+ * It reads the tree and nothing more: no identity is resolved (no `git` is
+ * run), no lock is taken and nothing is written. The command that calls it
+ * leaves the heartbeat of a known session, as every command does.
+ */
+
+export interface Candidate {
+  /** The word to insert, whole: what replaces the word being typed. */
+  value: string;
+  /** A few words on it for the shells that show them, or `null`. */
+  description: string | null;
+}
+
+/** The shells a script is written for. */
+export const SHELLS = ["zsh", "bash", "fish"] as const;
+export type Shell = (typeof SHELLS)[number];
+
+/* ------------------------------------------------------------------------ */
+/* What a position takes                                                    */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * What a positional argument names. `open`, `resolved`, `live` and
+ * `archived` are tasks by status and place; `container` is where a new task
+ * may go, a group or a task, ending in "/"; `movable` is a task or a group.
+ */
+type Slot =
+  | "open"
+  | "resolved"
+  | "live"
+  | "archived"
+  | "container"
+  | "movable"
+  | "actor"
+  | "level"
+  | "alias";
+
+/** One task, then the same for every word after it: `dep add <task> <ref…>`. */
+interface Arguments {
+  slots: readonly Slot[];
+  /** What every argument past the listed ones names, when any does. */
+  rest?: Slot;
+}
+
+const ONE_OPEN: Arguments = { slots: ["open"] };
+const GATE_EDIT: Arguments = { slots: ["open"], rest: "live" };
+
+/**
+ * The arguments of each command that names something of the tree, by the
+ * command as typed. A command absent here takes free text or nothing.
+ */
+export const COMMAND_ARGUMENTS: Readonly<Record<string, Arguments>> = {
+  show: ONE_OPEN,
+  resume: ONE_OPEN,
+  edit: ONE_OPEN,
+  claim: ONE_OPEN,
+  pause: ONE_OPEN,
+  release: ONE_OPEN,
+  done: ONE_OPEN,
+  cancel: ONE_OPEN,
+  schedule: ONE_OPEN,
+  defer: ONE_OPEN,
+  unassign: ONE_OPEN,
+  state: ONE_OPEN,
+  note: ONE_OPEN,
+  log: ONE_OPEN,
+  delete: ONE_OPEN,
+  reopen: { slots: ["resolved"] },
+  archive: { slots: ["resolved"] },
+  restore: { slots: ["archived"] },
+  purge: { slots: ["archived"] },
+  handoff: { slots: ["open", "actor"] },
+  assign: { slots: ["open", "actor"] },
+  priority: { slots: ["open", "level"] },
+  new: { slots: ["container"] },
+  move: { slots: ["movable", "container"] },
+  "dep add": GATE_EDIT,
+  "dep rm": GATE_EDIT,
+  "dep list": ONE_OPEN,
+  "after add": GATE_EDIT,
+  "after rm": GATE_EDIT,
+  "after list": ONE_OPEN,
+  migrate: { slots: ["alias"] },
+};
+
+/** What the value of an option names, by its long flag. */
+const OPTION_VALUES: Readonly<Record<string, Slot | readonly string[]>> = {
+  "--as": "actor",
+  "--assign": "actor",
+  "--actor": "actor",
+  "--scope": "movable",
+  "--priority": PRIORITIES,
+  "--sort": ["created", "updated"],
+};
+
+/* ------------------------------------------------------------------------ */
+/* Reading the words                                                        */
+/* ------------------------------------------------------------------------ */
+
+interface Typed {
+  /** The command the words reach, or the program itself. */
+  command: Command;
+  /** The command as typed: `dep add`; empty for the program. */
+  name: string;
+  /** The positional words before the current one. */
+  positionals: string[];
+  /** The long flags given before the current word. */
+  flags: Set<string>;
+  /** The option whose value the current word is, or `null`. */
+  valueOf: Option | null;
+  /** `-C <dir>`, or `null`. */
+  dir: string | null;
+  /** The word being typed; empty right after a space. */
+  current: string;
+}
+
+function findOption(command: Command, program: Command, word: string) {
+  const flag = word.includes("=") ? word.slice(0, word.indexOf("=")) : word;
+  for (const owner of [command, program]) {
+    const option = owner.options.find(
+      (candidate) => candidate.long === flag || candidate.short === flag,
+    );
+    if (option !== undefined) return option;
+  }
+  return null;
+}
+
+/** Walk the words typed before the current one, as the parser would. */
+function readWords(program: Command, words: readonly string[]): Typed {
+  const typed: Typed = {
+    command: program,
+    name: "",
+    positionals: [],
+    flags: new Set(),
+    valueOf: null,
+    dir: null,
+    current: words[words.length - 1] ?? "",
+  };
+  const before = words.slice(0, -1);
+  let literal = false;
+  for (let index = 0; index < before.length; index += 1) {
+    const word = before[index]!;
+    if (literal) {
+      typed.positionals.push(word);
+    } else if (word === "--") {
+      literal = true;
+    } else if (word.startsWith("-") && word !== "-") {
+      const option = findOption(typed.command, program, word);
+      if (option === null) continue;
+      if (option.long !== undefined) typed.flags.add(option.long);
+      const inline = word.includes("=")
+        ? word.slice(word.indexOf("=") + 1)
+        : null;
+      // A required value is the next word; an optional one is left alone.
+      const value = inline ?? (option.required ? before[index + 1] : undefined);
+      if (option.required && inline === null) {
+        if (index + 1 >= before.length) typed.valueOf = option;
+        index += 1;
+      }
+      if (option.long === "--dir" && value !== undefined) typed.dir = value;
+    } else {
+      const sub =
+        typed.positionals.length === 0
+          ? typed.command.commands.find(
+              (candidate) =>
+                candidate.name() === word || candidate.aliases().includes(word),
+            )
+          : undefined;
+      if (sub === undefined) {
+        typed.positionals.push(word);
+      } else {
+        typed.command = sub;
+        typed.name = typed.name === "" ? sub.name() : `${typed.name} ${word}`;
+      }
+    }
+  }
+  return typed;
+}
+
+/* ------------------------------------------------------------------------ */
+/* The tree                                                                 */
+/* ------------------------------------------------------------------------ */
+
+/** The tree the words address, read once and only when a position needs it. */
+class Reader {
+  private loaded: Promise<Projects | null> | null = null;
+
+  constructor(
+    private readonly start: string,
+    private readonly worktree: boolean,
+  ) {}
+
+  projects(): Promise<Projects | null> {
+    this.loaded ??= this.load();
+    return this.loaded;
+  }
+
+  private async load(): Promise<Projects | null> {
+    const project = await findProject(this.start, { worktree: this.worktree });
+    if (project === null) return null;
+    const detected = await detectTreeVersion(project.tasksDir);
+    if (detected.kind !== "v2") return null;
+    return new Projects(await loadTree(project, { config: detected.config }));
+  }
+
+  /** The local tree, or the listed project `alias` names; `null` if unread. */
+  async tree(alias: string | null): Promise<Tree | null> {
+    const projects = await this.projects();
+    if (projects === null) return null;
+    if (alias === null) return projects.local.tree;
+    if (!projects.aliases().includes(alias)) return null;
+    const load: ProjectLoad = await projects.byAlias(alias);
+    return load.kind === "ok" ? load.tree : null;
+  }
+}
+
+/* ------------------------------------------------------------------------ */
+/* Candidates                                                               */
+/* ------------------------------------------------------------------------ */
+
+function byValue(a: Candidate, b: Candidate): number {
+  return compareIds(a.value.replace(/\/$/, ""), b.value.replace(/\/$/, ""));
+}
+
+/**
+ * How the command line names `id` for someone who typed `typed`: the id in
+ * full when it starts with that; otherwise the shortest run of its last
+ * names that starts with it and that the command line resolves to this task
+ * alone. `null` when neither does. A suffix is taken only when no other live
+ * task ends with it and none is named exactly so.
+ */
+function nameFor(id: string, typed: string, live: readonly string[]) {
+  if (id.startsWith(typed)) return id;
+  const segments = id.split("/");
+  for (let from = segments.length - 1; from > 0; from -= 1) {
+    const suffix = segments.slice(from).join("/");
+    if (!suffix.startsWith(typed)) continue;
+    const ending = live.filter(
+      (other) => other === suffix || other.endsWith(`/${suffix}`),
+    );
+    if (ending.length === 1 && ending[0] === id) return suffix;
+  }
+  return null;
+}
+
+/** A task's title, unless it is only its name again: that says nothing. */
+function titleOf(task: Task): string | null {
+  return task.title === task.name ? null : task.title;
+}
+
+function tasksOf(tree: Tree, slot: Slot): Task[] {
+  switch (slot) {
+    case "open":
+      return tree.tasks.filter(isOpenTask);
+    case "resolved":
+      return tree.tasks.filter(isResolvedTask);
+    case "archived":
+      return tree.archived;
+    default:
+      return tree.tasks;
+  }
+}
+
+/** The paths a slot offers in one tree, without their alias. */
+function pathsOf(tree: Tree, slot: Slot, typed: string): Candidate[] {
+  const live = [...tree.byId.keys(), ...tree.malformedById.keys()];
+  const out: Candidate[] = [];
+  const groups = [...tree.groups].map(
+    (group): Candidate => ({ value: group, description: "group" }),
+  );
+  if (slot === "container") {
+    // Where a new task may go: under a group or under a task.
+    for (const candidate of [
+      ...groups,
+      ...tree.tasks.map(
+        (task): Candidate => ({ value: task.id, description: titleOf(task) }),
+      ),
+    ]) {
+      const value = `${candidate.value}/`;
+      if (value.startsWith(typed)) out.push({ ...candidate, value });
+    }
+    return out.sort(byValue);
+  }
+  for (const task of tasksOf(tree, slot)) {
+    // An archived task and a scope are named in full, never by a suffix.
+    const value =
+      slot === "archived" || slot === "movable"
+        ? task.id.startsWith(typed)
+          ? task.id
+          : null
+        : nameFor(task.id, typed, live);
+    if (value !== null) out.push({ value, description: titleOf(task) });
+  }
+  if (slot === "movable") {
+    out.push(...groups.filter((group) => group.value.startsWith(typed)));
+  }
+  return out.sort(byValue);
+}
+
+/** Tasks, groups and aliases for a slot: `alias:` first reaches a project. */
+async function pathCandidates(
+  reader: Reader,
+  slot: Slot,
+  current: string,
+): Promise<Candidate[]> {
+  const colon = current.lastIndexOf(":");
+  if (colon !== -1) {
+    const alias = current.slice(0, colon);
+    const tree = await reader.tree(alias);
+    if (tree === null) return [];
+    return pathsOf(tree, slot, current.slice(colon + 1)).map((candidate) => ({
+      ...candidate,
+      value: `${alias}:${candidate.value}`,
+    }));
+  }
+  const projects = await reader.projects();
+  if (projects === null) return [];
+  const aliases = projects
+    .aliases()
+    .filter((alias) => alias.startsWith(current))
+    .map(
+      (alias): Candidate => ({
+        value: `${alias}:`,
+        description: `project ${projectPath(projects, alias)}`,
+      }),
+    );
+  return [...pathsOf(projects.local.tree, slot, current), ...aliases];
+}
+
+function projectPath(projects: Projects, alias: string): string {
+  return projects.local.tree.config.projects[alias] ?? alias;
+}
+
+/** The roster, then every other name an open task carries. */
+async function actorCandidates(reader: Reader): Promise<Candidate[]> {
+  const tree = await reader.tree(null);
+  if (tree === null) return [];
+  const out = new Map<string, string | null>();
+  for (const [actor, entry] of Object.entries(tree.config.actors)) {
+    out.set(actor, entry.description ?? entry.type);
+  }
+  for (const task of tree.tasks.filter(isOpenTask)) {
+    for (const actor of [
+      task.frontmatter.assignee,
+      task.frontmatter.claimed_by,
+    ]) {
+      if (actor !== null && !out.has(actor)) out.set(actor, null);
+    }
+  }
+  return [...out].map(([value, description]) => ({ value, description }));
+}
+
+async function slotCandidates(
+  reader: Reader,
+  slot: Slot,
+  current: string,
+): Promise<Candidate[]> {
+  switch (slot) {
+    case "actor":
+      return actorCandidates(reader);
+    case "level":
+      return PRIORITIES.map((value) => ({ value, description: null }));
+    case "alias": {
+      const projects = await reader.projects();
+      return (projects?.aliases() ?? []).map((value) => ({
+        value,
+        description: projects === null ? null : projectPath(projects, value),
+      }));
+    }
+    default:
+      return pathCandidates(reader, slot, current);
+  }
+}
+
+function optionCandidates(command: Command, program: Command): Candidate[] {
+  const seen = new Set<string>();
+  const out: Candidate[] = [];
+  for (const owner of command === program ? [program] : [command, program]) {
+    for (const option of owner.options) {
+      if (option.hidden || option.long === undefined) continue;
+      if (seen.has(option.long)) continue;
+      seen.add(option.long);
+      out.push({ value: option.long, description: option.description });
+    }
+  }
+  out.push({ value: "--help", description: "display help for command" });
+  return out;
+}
+
+/**
+ * The commands beneath `command` that its help shows. The program's own come
+ * in the order of the grouped help, each with its line there; a group's
+ * subcommands in the order they were registered.
+ */
+function commandCandidates(command: Command, lines: Map<string, string>) {
+  const visible = command
+    .createHelp()
+    .visibleCommands(command)
+    .filter((sub) => command.commands.includes(sub));
+  const top = command.parent === null;
+  const order = [...lines.keys()];
+  const rank = (name: string) =>
+    order.includes(name) ? order.indexOf(name) : order.length;
+  if (top) visible.sort((a, b) => rank(a.name()) - rank(b.name()));
+  return visible.map(
+    (sub): Candidate => ({
+      value: sub.name(),
+      description:
+        (top ? lines.get(sub.name()) : undefined) ??
+        (sub.summary() || sub.description() || null),
+    }),
+  );
+}
+
+export interface CompleteOptions {
+  /** Where discovery starts when the words carry no `-C`. */
+  cwd: string;
+  /**
+   * The short line of each top-level command, in the order the help lists
+   * them: the order they are offered in, and what is said of each.
+   */
+  lines?: Map<string, string>;
+}
+
+/**
+ * The candidates for the last of `words`, the command line after `tasks` up
+ * to the cursor (the last word is the one being typed, empty after a space).
+ * Each starts with what was typed; an empty list leaves the shell silent.
+ */
+export async function complete(
+  program: Command,
+  words: readonly string[],
+  options: CompleteOptions,
+): Promise<Candidate[]> {
+  const typed = readWords(program, words);
+  const { current } = typed;
+  const reader = new Reader(
+    typed.dir === null ? options.cwd : path.resolve(options.cwd, typed.dir),
+    typed.dir === null,
+  );
+  const starting = (candidates: Candidate[]) =>
+    candidates.filter((candidate) => candidate.value.startsWith(current));
+
+  if (typed.valueOf !== null) {
+    const values = OPTION_VALUES[typed.valueOf.long ?? ""];
+    if (values === undefined) return [];
+    if (typeof values !== "string") {
+      return starting(values.map((value) => ({ value, description: null })));
+    }
+    return starting(await slotCandidates(reader, values, current));
+  }
+  if (current.startsWith("-")) {
+    return starting(optionCandidates(typed.command, program));
+  }
+  if (typed.command.commands.length > 0 && typed.positionals.length === 0) {
+    return starting(
+      commandCandidates(typed.command, options.lines ?? new Map()),
+    );
+  }
+
+  const declared = COMMAND_ARGUMENTS[typed.name];
+  if (declared === undefined) return [];
+  const index = typed.positionals.length;
+  let slot = declared.slots[index] ?? declared.rest;
+  if (slot === undefined) return [];
+  // `show --archived` and `log --archived` read the archive by full path.
+  if (slot === "open" && typed.flags.has("--archived")) slot = "archived";
+  return starting(await slotCandidates(reader, slot, current));
+}

@@ -72,7 +72,10 @@ A `<task>` argument is the task's full path, or any **unambiguous suffix** of it
 (`token-schema` for `auth-rework/token-schema`), searched in the local tree. Prefix an
 alias listed under `projects:` to address a task there: `backend:token-schema`. Several
 candidates are a usage error naming them; a path that exists only under `.archive/` is
-not found, and says how to restore it. Arguments that name a **new** path — the path of
+not found, and says how to restore it. Addressing is exact — an id in full, or its last
+names whole — so a name typed in part matches nothing: the answer, still exit `3`, names
+the tasks whose id contains what you typed, five at most (`details.candidates` in the
+JSON), and [`tasks completion`](#tasks-completion) completes ids as you type them. Arguments that name a **new** path — the path of
 `new`, the destination of `move`, the archive path of `restore` and `purge` — are taken
 literally, never as suffixes.
 
@@ -203,6 +206,43 @@ when it lists [actors](/docs/reference/configuration#actors) without the hooks' 
 (pass `--actor` with a listed one, or add `agent` to the roster), when hooks would be
 added or replaced beside tasks hooks whose actor cannot be read as a complete literal and
 `--actor` is not given, and with exit `3` when no tree is found.
+
+### `tasks completion`
+
+```sh
+tasks completion <zsh|bash|fish> [--json]
+```
+
+Print a completion script for your shell. Load it once per shell, from the file your shell
+reads at start:
+
+```sh
+source <(tasks completion zsh)       # ~/.zshrc, after compinit
+eval "$(tasks completion bash)"      # ~/.bashrc
+tasks completion fish | source       # ~/.config/fish/config.fish
+```
+
+With it, Tab completes:
+
+- commands and their options;
+- task ids **as the command line takes them**: the id in full for what you type from its
+  start, and for anything else the shortest last names that resolve to one task —
+  `refund<Tab>` gives `refund-round` when one task ends so, and nothing when two do, since
+  a name offered is always one the command accepts. Open tasks for most commands, resolved
+  ones for `reopen` and `archive`, archive entries (in full) for `restore`, `purge` and
+  `--archived`;
+- `alias:` for each listed project, then that project's tasks;
+- group and task paths ending in `/` for the path of `new` and the destination of `move`,
+  and group and task paths for `--scope`;
+- actors — the roster, then the names in use — for `assign`, `handoff`, `--as`, `--assign`
+  and `--actor`; the four levels for `priority` and `--priority`.
+
+The scripts know nothing of the CLI: they hand the words typed so far to
+`tasks completion candidates -- <words…>` and show what it prints, one candidate per line
+with a tab and a few words on it. That call reads the tree and writes nothing — no lock,
+no `.locks/` — except the heartbeat of a session the environment names, as every command
+leaves it; it runs no `git`, and on a tree of sixty tasks it adds some 15 ms to the start
+of the runtime. Where there is no tree to read it still completes commands and options.
 
 ## Reading
 

@@ -59,6 +59,7 @@ const ARCHIVE_ROW =
   "archive <task> [--force], archive --resolved-before [<when>] | --all-resolved, restore <path>, purge <path>";
 const LOG_ROW =
   'log <task> "<text>", log <task> [--since <when>] [--actor <actor>] [--archived] [--oneline], log --since <duration|timestamp> [--actor <actor>] [--scope <path>] [--local] [--archived] [--oneline]';
+const COMPLETION_ROW = "completion <zsh|bash|fish>";
 const OVERVIEW_ROW =
   "list [--<situation>] [--active] [--priority <level>] [--updated-before <when>] [--created-since <when>] [--sort created|updated] [--reverse] [--depth <n> | --top], tree [--sort created|updated] [--reverse] [--depth <n> | --top]";
 
@@ -254,6 +255,21 @@ const TABLE: Entry[] = [
     path: ["state"],
     args: ["<task>"],
     options: ["--edit"],
+  },
+  ...["zsh", "bash", "fish"].map(
+    (shell): Entry => ({
+      row: COMPLETION_ROW,
+      path: ["completion", shell],
+      args: [],
+      options: [],
+    }),
+  ),
+  // What the scripts call: the candidates for the last of the words.
+  {
+    row: COMPLETION_ROW,
+    path: ["completion", "candidates"],
+    args: ["[words...]"],
+    options: [],
   },
   { row: "heartbeat", path: ["heartbeat"], args: [], options: [] },
   { row: "session-end", path: ["session-end"], args: [], options: [] },
@@ -645,6 +661,27 @@ const RUNS: Run[] = [
         "## Done\n\n## Next\n\nShip it.\n",
       ),
   },
+  ...["zsh", "bash", "fish"].map(
+    (shell): Run => ({
+      argv: ["completion", shell],
+      check: (json) => {
+        expect(json).toMatchObject({ shell });
+        expect((json as { script: string }).script).toContain(
+          "tasks completion candidates --",
+        );
+      },
+    }),
+  ),
+  {
+    // The words typed so far: `tasks show ` and the cursor.
+    argv: ["completion", "candidates", "show", ""],
+    check: (json) =>
+      expect(
+        (json as { candidates: Array<{ value: string }> }).candidates.map(
+          (candidate) => candidate.value,
+        ),
+      ).toEqual(["assigned", "backlog", "bare", "claimed", "linked", "todo"]),
+  },
   {
     argv: ["validate"],
     check: (json) => expect(json).toMatchObject({ ok: true }),
@@ -700,7 +737,7 @@ describe("every command", () => {
   it("of the table has a run below", () => {
     const run = new Set(
       RUNS.map((entry) =>
-        entry.argv[0] === "dep" || entry.argv[0] === "after"
+        ["dep", "after", "completion"].includes(entry.argv[0]!)
           ? entry.argv.slice(0, 2).join(" ")
           : entry.argv[0],
       ),

@@ -205,7 +205,12 @@ const TABLE: Entry[] = [
     options: ["--fields <list>"],
   },
   { row: ARCHIVE_ROW, path: ["purge"], args: ["<path>"], options: [] },
-  { row: "delete <task>", path: ["delete"], args: ["<task>"], options: [] },
+  {
+    row: "delete <task> [--keep-children]",
+    path: ["delete"],
+    args: ["<task>"],
+    options: ["--keep-children"],
+  },
   {
     row: LOG_ROW,
     path: ["log"],

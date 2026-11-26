@@ -27,8 +27,9 @@ import {
 } from "../output.js";
 import { FIELDS_FLAG, FIELDS_HELP } from "./options.js";
 
-interface ForceOptions {
+interface DeleteCommandOptions {
   force?: boolean;
+  keepChildren?: boolean;
   json?: boolean;
 }
 
@@ -296,26 +297,41 @@ export function deleteCommand(): Command {
     .summary("remove a never-worked task without archiving it")
     .description(
       "remove a never-worked task without archiving it: only its creation in\n" +
-        "the log, no state.md, nothing beneath it, no live task referencing it",
+        "the log, no state.md, nothing beneath it, no live task referencing it;\n" +
+        "--keep-children removes such a task alone and leaves the tasks beneath\n" +
+        "it in place, which takes back a task created over a group by mistake",
     )
     .argument("<task>", "the task to delete")
+    .option(
+      "--keep-children",
+      "remove the task alone: its task.md and log.md go, the directory stays as a group with the tasks in it untouched",
+    )
     .option(
       "--force",
       "override authorization only (a claim, an assignee); the conditions stand",
     )
     .option("--json", "emit machine-readable JSON")
     .exitOverride()
-    .action(async (arg: string, options: ForceOptions, command: Command) => {
-      const context = await openContext(command);
-      const { load, path: rest } = await addressTree(context, arg);
-      const result = await deleteTask(context, load, rest, {
-        force: options.force,
-      });
+    .action(
+      async (arg: string, options: DeleteCommandOptions, command: Command) => {
+        const context = await openContext(command);
+        const { load, path: rest } = await addressTree(context, arg);
+        const result = await deleteTask(context, load, rest, {
+          force: options.force,
+          keepChildren: options.keepChildren,
+        });
 
-      if (context.json) {
-        emitJson(result);
-        return;
-      }
-      writeOut(ui.success(`delete ${result.id}`));
-    });
+        if (context.json) {
+          emitJson(result);
+          return;
+        }
+        const lines = [ui.success(`delete ${result.id}`)];
+        if (result.kept !== undefined && result.kept.length > 0) {
+          lines.push(
+            `  ${ui.dim(`${result.id} is a group again; left in place: ${result.kept.join(", ")}`)}`,
+          );
+        }
+        writeOut(lines.join("\n"));
+      },
+    );
 }

@@ -272,7 +272,8 @@ with its syntax: `tasks <command> --help`.
   `reopen <task> -m <text>`.
 - **Housekeeping:** `archive <task>`, or for a batch
   `archive --resolved-before [<when>]` / `archive --all-resolved`;
-  `restore <path>`, `purge <path>`, `delete <task>` (a never-worked task only);
+  `restore <path>`, `purge <path>`, `delete <task> [--keep-children]` (a
+  never-worked task only; the flag removes it alone and keeps what is beneath);
   `reindex`; `migrate [--dry-run]`; `init [--actors [<names>]]` and
   `hooks install [--actor <name>]` (ask first); `skill install --force`.
 - **Run by the harness:** `heartbeat`, `session-check`, `session-end`.

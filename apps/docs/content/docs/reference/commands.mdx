@@ -625,7 +625,10 @@ tasks new <path> <title…> [--backlog] [--assign <actor>] [--priority <level>] 
 
 Creates the task in `TODO` — in `BACKLOG` with `--backlog`, and always under a `BACKLOG`
 parent. Groups on the way are created on demand, and an existing group at the path
-becomes the task, its tasks now the task's children.
+becomes the task, its tasks now the task's children. When that happens the confirmation
+says so — `! ops/payments was a group: the 2 tasks in it are now its children` — and names
+the way back, [`tasks delete ops/payments --keep-children`](#tasks-delete), for a path
+typed by mistake.
 
 **Writes** `<path>/task.md` with a scaffolded body (`## Description`,
 `## Acceptance criteria`, `## Notes`) and a `log.md` entry `new: TODO`. Fill in the body
@@ -877,7 +880,7 @@ output names the archived tasks removed and, when a live task sits at the path
 ### `tasks delete`
 
 ```sh
-tasks delete <task> [--force] [--json]
+tasks delete <task> [--keep-children] [--force] [--json]
 ```
 
 Remove a live task without archiving it, only when it was never worked: its log records
@@ -885,6 +888,17 @@ nothing but its creation, it has no `state.md`, nothing lies beneath it, and no 
 references it. Everything else is archived instead; the refusal (`history`,
 `present-state`, `descendants`, `dependents`) says so. `--force` overrides authorization
 only, never the conditions.
+
+**`--keep-children`** lifts one condition, that nothing lies beneath: it removes the task
+alone — its `task.md` and its `log.md` — and leaves the directory, which is a group again,
+with every task and group in it untouched; anything else in the directory stays where it
+is. The tasks that were its children are the children of its own parent again. This is the
+way back from `tasks new` typed with a group's path. With nothing beneath, it deletes as
+without the flag.
+
+A refusal never sends you to `cancel` blind. Where tasks lie beneath, it names
+`--keep-children` first, and wherever it names `tasks cancel` it lists the tasks that
+cascade would cancel.
 
 ## Sessions
 

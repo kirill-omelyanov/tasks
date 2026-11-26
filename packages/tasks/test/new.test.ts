@@ -306,6 +306,43 @@ describe("new", () => {
     expect(tree.byId.get("epic/b")?.parent).toBe("epic");
   });
 
+  it("says so when the path was a group that holds tasks, and names the way back", async () => {
+    sandbox = await treeSandbox({
+      tasks: {
+        "ops/payments/a": {},
+        "ops/payments/b": { status: "DONE" },
+        "ops/payments/b/deep": { status: "DONE" },
+        "solo/only": {},
+      },
+      groups: ["empty"],
+    });
+    const adopted = await sandbox.run("new", "ops/payments", "Typed the group");
+    expect(adopted.code).toBe(0);
+    const lines = stripVTControlCharacters(adopted.stdout).split("\n");
+    expect(lines[0]).toBe("✓ new ops/payments");
+    // Children, not every task beneath: `b/deep` stays the child of `b`.
+    expect(lines[2]).toBe(
+      "  ! ops/payments was a group: the 2 tasks in it are now its children",
+    );
+    expect(lines[3]).toBe(
+      "    `tasks delete ops/payments --keep-children` takes the task back and leaves them in place",
+    );
+
+    const one = await sandbox.run("new", "solo", "One beneath");
+    expect(stripVTControlCharacters(one.stdout)).toContain(
+      "! solo was a group: the task in it is now its child",
+    );
+
+    // A group that holds no task, and a path that was no group, say nothing.
+    for (const id of ["empty", "fresh/one"]) {
+      const quiet = await sandbox.run("new", id, "Nothing to adopt");
+      expect(quiet.code, id).toBe(0);
+      expect(stripVTControlCharacters(quiet.stdout), id).not.toContain(
+        "was a group",
+      );
+    }
+  });
+
   it("refuses BACKLOG over a group whose tasks are scheduled; TODO adopts them", async () => {
     sandbox = await treeSandbox({
       tasks: {

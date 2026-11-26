@@ -1014,13 +1014,23 @@ export async function purgeArchive(
 /* ------------------------------------------------------------------------ */
 
 export interface DeleteOptions {
-  /** Override authorization; the four conditions are never overridden. */
+  /** Override authorization; the conditions are never overridden. */
   force?: boolean;
+  /**
+   * Remove the task alone and leave what lies beneath it: the directory
+   * stays, a group again. Lifts the condition that nothing lies beneath.
+   */
+  keepChildren?: boolean;
 }
 
 export interface DeleteResult {
   id: string;
   deleted: true;
+  /**
+   * With `keepChildren`: the tasks and groups left in place beneath the
+   * removed task, qualified, in tree order; empty when nothing lay there.
+   */
+  kept?: string[];
 }
 
 /**
@@ -1042,6 +1052,11 @@ function isCreationOnly(source: string): boolean {
  * nothing of the tree lies beneath it (no task and no group), and no live
  * task references it. Authorized like a transition. The first condition that
  * fails is the conflict, naming `archive` as the way to remove the task.
+ *
+ * With `keepChildren`, what lies beneath is no obstacle: the task's manifest
+ * and log are removed and the directory stays, a group again, with every
+ * task in it untouched — the way back from a task created over a group by
+ * mistake. The other conditions stand.
  */
 export async function deleteTask(
   context: CommandContext,
@@ -1061,9 +1076,22 @@ export async function deleteTask(
       command: "delete",
     });
 
+    // What a `cancel` of the task would reach: named wherever the refusal
+    // points at `cancel`, so nobody cancels a subtree by following advice.
+    const reach = descendantsOf(tree, task.id)
+      .filter(isOpenTask)
+      .map((child) => qualify(child.id));
+    const cascade =
+      reach.length === 0 ? "" : `, which cancels ${reach.join(", ")} with it`;
+    const archive = `\`tasks archive ${shown}\``;
+    // The way to remove a task that was worked, and whatever lies beneath it.
+    const route = (aside: string) =>
+      isResolvedTask(task)
+        ? archive
+        : `\`tasks cancel ${shown} -m "…"\`${cascade}${aside}, then ${archive}`;
     const instead = isResolvedTask(task)
-      ? `archive it instead: \`tasks archive ${shown}\``
-      : `cancel it and archive it instead: \`tasks cancel ${shown} -m "…"\`, then \`tasks archive ${shown}\``;
+      ? `archive it instead: ${route("")}`
+      : `cancel it and archive it instead: ${route(reach.length === 0 ? "" : " unless they are moved out first")}`;
     const refuse = (reason: string, details: Record<string, unknown>) =>
       TaskError.conflict(
         `${shown} cannot be deleted: ${reason}. Only a task that was never worked is deleted; ${instead}.`,
@@ -1088,12 +1116,16 @@ export async function deleteTask(
     ]
       .sort(compareIds)
       .map(qualify);
-    if (beneath.length > 0) {
-      throw refuse(
-        `${beneath.join(", ")} ${beneath.length === 1 ? "lies" : "lie"} beneath it`,
+    if (beneath.length > 0 && options.keepChildren !== true) {
+      const lie = beneath.length === 1 ? "lies" : "lie";
+      const them = beneath.length === 1 ? "it" : "them";
+      throw TaskError.conflict(
+        `${shown} cannot be deleted: ${beneath.join(", ")} ${lie} beneath it. \`tasks delete ${shown} --keep-children\` removes ${shown} alone and leaves ${them} in place, in a group again; to remove everything, ${route("")}.`,
         {
+          id: shown,
           kind: "descendants",
           descendants: beneath,
+          alternative: "archive",
         },
       );
     }
@@ -1114,8 +1146,18 @@ export async function deleteTask(
       );
     }
 
+    if (beneath.length > 0) {
+      // The manifest first: without it the directory is a group, whatever
+      // happens next; then the log, which was the task's alone.
+      await fs.rm(task.file, { force: true });
+      await fs.rm(path.join(task.dir, LOG_FILENAME), { force: true });
+      return { id: shown, deleted: true, kept: beneath };
+    }
+
     await fs.rm(task.dir, { recursive: true, force: true });
     await removeEmptyDirs(path.dirname(task.dir), tree.project.tasksDir);
-    return { id: shown, deleted: true };
+    return options.keepChildren === true
+      ? { id: shown, deleted: true, kept: [] }
+      : { id: shown, deleted: true };
   });
 }

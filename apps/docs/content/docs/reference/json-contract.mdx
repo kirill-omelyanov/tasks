@@ -146,7 +146,7 @@ branch without reading the message. An option the parser refuses is a usage erro
 | `not-resolved`          | `archive` of an open task                      | `status`                                |
 | `open-descendants`      | `archive` with open tasks beneath              | `open_descendants`                      |
 | `dependents`            | `archive` without `--force`, `delete`          | `dependents`; `delete` adds `alternative: "archive"` |
-| `history`, `descendants` | `delete` of a task that was worked, or has tasks beneath | `entries` or `descendants`, and `alternative: "archive"` |
+| `history`, `descendants` | `delete` of a task that was worked, or has tasks beneath (`descendants` only without `--keep-children`) | `entries` or `descendants`, and `alternative: "archive"` |
 | `state-changed`         | `state --edit` when the file changed meanwhile | `kept`                                  |
 | `editor`                | `state --edit` when the editor exits non-zero  | `editor`, `code`, `signal`              |
 | `locked`                | any write while another command holds the tree lock | `lock`, `holder`                   |
@@ -514,6 +514,7 @@ and `unavailable` are as in the collection object.
 { "id": "billing/invoices", "path": "/Users/you/acme-api/.tasks/.archive/billing/invoices", "tasks": ["billing/invoices"], "left_blocked": ["billing/reminders"] }
 { "id": "billing/invoices", "path": "/Users/you/acme-api/.tasks/.archive/billing/invoices", "removed": ["billing/invoices"], "referenced_by": ["billing/reminders"] }
 { "id": "scratch/try-it", "deleted": true }
+{ "id": "ops/payments", "deleted": true, "kept": ["ops/payments/refunds", "ops/payments/chargebacks"] }
 { "before": "2026-10-02T10:00:00Z", "archived": [ { "id": "billing/invoices", "path": "/Users/you/acme-api/.tasks/.archive/billing/invoices", "tasks": ["billing/invoices"], "left_blocked": [] } ], "skipped": [ { "id": "auth/old", "reason": "dependents", "dependents": ["auth/new"] } ] }
 ```
 
@@ -523,7 +524,9 @@ is the threshold (`null` for all), `archived` the single form's results root by 
 tree order, and `skipped` the roots a refusal kept — its `kind` as `reason`, its other
 details beside it. `restore` prints the restored task object with derived conditions. `purge`
 lists the archived tasks it removed and the live tasks whose references now reach a task
-recreated at that path. `delete` confirms the removal.
+recreated at that path. `delete` confirms the removal; with `--keep-children` it adds
+`kept`, the tasks and groups it left in place beneath the removed task (an empty list when
+nothing lay there), and without the flag the key is absent.
 
 ### `migrate`
 

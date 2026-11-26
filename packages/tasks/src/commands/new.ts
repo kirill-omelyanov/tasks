@@ -16,6 +16,7 @@ import { taskBodyTemplate } from "../core/templates.js";
 import type { Tree } from "../core/tree.js";
 import {
   descendantsOf,
+  isGroup,
   malformedDescendantsOf,
   taskDir,
   writeTask,
@@ -91,6 +92,23 @@ function assertNothingScheduledBeneath(
   );
 }
 
+/**
+ * How many tasks a task created at `id` takes as its children: the tasks
+ * beneath a group at that path whose nearest task above was `parent`, the
+ * new task's own parent. Zero when the path was no group, or held none.
+ */
+function adoptedChildren(
+  tree: Tree,
+  id: string,
+  parent: string | null,
+): number {
+  if (!isGroup(tree, id)) return 0;
+  return [
+    ...descendantsOf(tree, id),
+    ...malformedDescendantsOf(tree, id),
+  ].filter((task) => task.parent === parent).length;
+}
+
 function parsePriority(value: string | undefined): Priority {
   if (value === undefined) return DEFAULT_PRIORITY;
   if (!isPriority(value)) {
@@ -142,7 +160,7 @@ export function newCommand(): Command {
         // The destination is a new path, never resolved as a suffix.
         const { load, path: id } = await addressTree(context, arg, "path");
 
-        const status = await withMutation(context, load, async (fresh) => {
+        const created = await withMutation(context, load, async (fresh) => {
           // The roster of the tree that will hold the task, as it is now.
           if (assignee !== null) {
             assertListedActor(
@@ -156,17 +174,18 @@ export function newCommand(): Command {
             qualify: (value) => context.projects.qualify(fresh.load, value),
           });
           // A BACKLOG ancestor keeps its whole subtree unscheduled.
-          const created: Status =
+          const status: Status =
             placement.backlog !== null || options.backlog === true
               ? "BACKLOG"
               : "TODO";
-          if (created === "BACKLOG") {
+          const adopted = adoptedChildren(fresh.tree, id, placement.parent);
+          if (status === "BACKLOG") {
             assertNothingScheduledBeneath(fresh.tree, id, (value) =>
               context.projects.qualify(fresh.load, value),
             );
           }
           const frontmatter: Frontmatter = {
-            status: created,
+            status,
             priority,
             depends_on: [],
             finishes_after: [],
@@ -190,9 +209,9 @@ export function newCommand(): Command {
           );
           await appendLogEntry(
             dir,
-            logEntryFor(context.identity, fresh.now, [creationLine(created)]),
+            logEntryFor(context.identity, fresh.now, [creationLine(status)]),
           );
-          return created;
+          return { status, adopted };
         });
 
         const json = await derivedTaskJson(context, load, id);
@@ -200,8 +219,19 @@ export function newCommand(): Command {
           emitTaskJson(context, json);
           return;
         }
+        const { status, adopted } = created;
         writeOut(renderTransitionResult(json, { command: "new", to: status }));
         writeOut(`  ${ui.dim(`${status} · ${displayPath(json.path)}`)}`);
+        if (adopted > 0) {
+          // A mistyped path lands here: say what happened, and the way back.
+          const one = adopted === 1;
+          writeOut(
+            [
+              `  ${ui.warn(`${json.id} was a group: the ${one ? "task" : `${adopted} tasks`} in it ${one ? "is now its child" : "are now its children"}`)}`,
+              `    ${ui.dim(`\`tasks delete ${json.id} --keep-children\` takes the task back and leaves ${one ? "it" : "them"} in place`)}`,
+            ].join("\n"),
+          );
+        }
       },
     );
 }

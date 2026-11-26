@@ -23,8 +23,12 @@ export interface EditTarget {
   noEditor: string;
 }
 
-/** `VISUAL`, then `EDITOR`; an empty variable counts as unset. */
-function editorCommand(target: EditTarget): string {
+/**
+ * The caller's editor: `VISUAL`, then `EDITOR`; an empty variable counts as
+ * unset. Without one it is a usage error, which a command that writes before
+ * it opens the editor asks for first, so that it refuses with nothing written.
+ */
+export function requireEditor(target: EditTarget): string {
   for (const name of ["VISUAL", "EDITOR"]) {
     const value = process.env[name];
     if (value !== undefined && value.trim() !== "") return value;
@@ -69,7 +73,7 @@ export async function editInEditor(
   initial: string,
   target: EditTarget,
 ): Promise<Edited> {
-  const editor = editorCommand(target);
+  const editor = requireEditor(target);
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "tasks-edit-"));
   const file = path.join(dir, target.filename);
   try {

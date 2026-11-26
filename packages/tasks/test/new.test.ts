@@ -11,6 +11,7 @@ import type { TaskWithDerivedJson } from "../src/core/types.js";
 import { readLog } from "../src/core/workspace.js";
 import type { CliResult, Sandbox } from "./helpers.js";
 import { treeSandbox } from "./helpers.js";
+import { treeFiles } from "./transitions-support.js";
 
 let sandbox: Sandbox | undefined;
 
@@ -674,5 +675,25 @@ describe("new --edit", () => {
       "ops/refund was created with the scaffolded body; `tasks edit ops/refund` opens it again.",
     );
     expect(await sandbox.exists(".tasks/ops/refund/task.md")).toBe(true);
+  });
+
+  it("refuses without an editor before it creates anything", async () => {
+    sandbox = await treeSandbox({ tasks: { a: {} } });
+    const before = await treeFiles(sandbox);
+    const result = await sandbox.runWith(
+      { env: { VISUAL: undefined, EDITOR: " " } },
+      "new",
+      "ops/refund",
+      "Refund the round",
+      "--edit",
+      "--json",
+    );
+    expect(result.code).toBe(2);
+    const error = errorOf(result);
+    expect(error.message).toContain("set VISUAL or EDITOR");
+    // Nothing to open again: the message does not speak of a created task.
+    expect(error.message).not.toContain("was created");
+    expect(error.details).toEqual({ variables: ["VISUAL", "EDITOR"] });
+    expect(await treeFiles(sandbox)).toEqual(before);
   });
 });

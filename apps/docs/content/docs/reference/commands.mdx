@@ -778,10 +778,11 @@ typed by mistake.
 `## Acceptance criteria`, `## Notes`) and a `log.md` entry `new: TODO`. The confirmation
 prints the path of `task.md`. Fill in the body with `--description`, with `--edit` or
 [`tasks edit`](#tasks-edit), or with an ordinary edit of the file at the `path` in the
-result. With `--edit` the task exists whatever the editor does: when the editor fails or
-saves nothing, the error says so and names `tasks edit <task>` to open the body again
-(`details.created`); wording a task you have just created needs no authorization, so
-`--assign agent --edit` works.
+result. `--edit` with neither `VISUAL` nor `EDITOR` set is refused before anything is
+created (exit `2`). Once the editor has started, the task exists whatever it does: when
+the editor fails or saves nothing, the error says so and names `tasks edit <task>` to open
+the body again (`details.created`); wording a task you have just created needs no
+authorization, so `--assign agent --edit` works.
 
 The path is the task's id from then on, so nothing is named for you, and the errors say
 what to type. One argument that is no path was meant as the title: the answer says that

@@ -47,7 +47,12 @@ import {
   writeOut,
 } from "../output.js";
 import { BODY_EDIT, editedBody, writeBody } from "./edit.js";
-import { discardEdit, editInEditor, keptEdit } from "./editor.js";
+import {
+  discardEdit,
+  editInEditor,
+  keptEdit,
+  requireEditor,
+} from "./editor.js";
 import { FIELDS_FLAG, FIELDS_HELP } from "./options.js";
 
 interface NewOptions {
@@ -290,6 +295,8 @@ export function newCommand(): Command {
             ? null
             : assertActor(options.assign, "--assign");
         const priority = parsePriority(options.priority);
+        // `--edit` without an editor is refused here, with nothing created.
+        if (options.edit === true) requireEditor(BODY_EDIT);
 
         const context = await openContext(command);
         // The destination is a new path, never resolved as a suffix.

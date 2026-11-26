@@ -113,6 +113,9 @@ they change only in a major version.
   names the refusal (`missing-state`, `start-gate`, `authorization`, `held`, …).
 - **An empty result is success:** `tasks ready` with nothing available exits `0`
   with `"count": 0`.
+- **One task per command:** `tasks done a b` closes `a` alone. An argument a
+  command does not take is named in a warning and, under `--json`, in the
+  document's `ignored` list; the exit code stays the command's own.
 - **Task objects** carry the frontmatter fields, `id`, `name`, `parent`,
   `project`, `title` and `path`, the project's own frontmatter keys as
   `custom_fields` when the file has any, plus the derived conditions —

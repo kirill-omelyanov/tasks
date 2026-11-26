@@ -325,6 +325,124 @@ describe("the program", () => {
   });
 });
 
+describe("arguments a command does not take", () => {
+  const TWO: TreeSpec = {
+    tasks: {
+      a: {},
+      b: {},
+      late: { status: "BACKLOG" },
+      later: { status: "BACKLOG" },
+    },
+  };
+
+  it.each([
+    [["done", "a", "b", "-m", "x"], "a", "DONE"],
+    [["defer", "a", "b"], "a", "BACKLOG"],
+    [["schedule", "late", "later"], "late", "TODO"],
+    [["show", "a", "b"], "a", "TODO"],
+  ] as const)(
+    "%j acts on the first task as it always did and names the other",
+    async (argv, first, status) => {
+      const other = argv[2];
+      sandbox = await treeSandbox(TWO);
+      const before = await sandbox.read(`.tasks/${other}/task.md`);
+
+      const human = await sandbox.run(...argv);
+      expect(human.code).toBe(ExitCode.Success);
+      expect(plain(human.stdout)).toContain(first);
+      expect(plain(human.stderr)).toBe(
+        `! ignored ${other}: ${argv[0]} takes one task; run it once for each task.\n`,
+      );
+      expect(await sandbox.read(`.tasks/${other}/task.md`)).toBe(before);
+      expect(await sandbox.exists(`.tasks/${other}/log.md`)).toBe(false);
+
+      await sandbox.cleanup();
+      sandbox = await treeSandbox(TWO);
+      const json = await sandbox.run(...argv, "--json");
+      expect(json.code).toBe(ExitCode.Success);
+      expect(json.stderr).toBe("");
+      expect(json.json()).toMatchObject({
+        id: first,
+        status,
+        ignored: [other],
+      });
+      expect(await sandbox.read(`.tasks/${other}/task.md`)).toBe(before);
+    },
+  );
+
+  it("names every unused argument, and says what the command takes", async () => {
+    sandbox = await treeSandbox(TWO);
+    const three = await sandbox.run("show", "a", "b", "late");
+    expect(plain(three.stderr)).toContain(
+      "ignored b, late: show takes one task",
+    );
+
+    const none = await sandbox.run("ready", "a");
+    expect(none.code).toBe(ExitCode.Success);
+    expect(plain(none.stderr)).toBe("! ignored a: ready takes no arguments.\n");
+    expect((await sandbox.run("ready", "a", "--json")).json()).toMatchObject({
+      count: 2,
+      ignored: ["a"],
+    });
+
+    const pair = await sandbox.run("assign", "a", "alice", "bob");
+    expect(pair.code).toBe(ExitCode.Success);
+    expect(plain(pair.stderr)).toBe(
+      "! ignored bob: assign takes <task> <actor>.\n",
+    );
+    const nested = await sandbox.run("dep", "list", "a", "b", "--json");
+    expect(nested.json()).toMatchObject({ id: "a", ignored: ["b"] });
+  });
+
+  it("keeps a document that ignored nothing as it was", async () => {
+    sandbox = await treeSandbox(TWO);
+    for (const argv of [["show", "a"], ["list"], ["actors"]]) {
+      const result = await sandbox.run(...argv, "--json");
+      expect(result.json<object>(), argv.join(" ")).not.toHaveProperty(
+        "ignored",
+      );
+      expect(result.stderr).toBe("");
+    }
+    // A variadic argument takes every word: nothing is left over.
+    const note = await sandbox.run("note", "a", "three", "more", "words");
+    expect(note.stderr).toBe("");
+    const dep = await sandbox.run("dep", "add", "a", "b", "late", "--json");
+    expect(dep.json<object>()).not.toHaveProperty("ignored");
+  });
+
+  it("reports a refusal with its own exit code, and the unused argument beside it", async () => {
+    sandbox = await treeSandbox(TWO);
+    const human = await sandbox.run("pause", "a", "b", "-m", "x");
+    expect(human.code).toBe(ExitCode.Conflict);
+    const lines = plain(human.stderr).trimEnd().split("\n");
+    expect(lines[0]).toMatch(/^✗ Cannot pause a/);
+    expect(lines[1]).toBe(
+      "! ignored b: pause takes one task; run it once for each task.",
+    );
+
+    const json = await sandbox.run("pause", "a", "b", "-m", "x", "--json");
+    expect(json.code).toBe(ExitCode.Conflict);
+    const document = JSON.parse(json.stderr) as ErrorJson & {
+      ignored?: string[];
+    };
+    expect(json.stdout).toBe("");
+    expect(document.error.details).toMatchObject({
+      kind: "illegal-transition",
+    });
+    expect(document.ignored).toEqual(["b"]);
+  });
+
+  it("refuses what it refused before, without a word about arguments", async () => {
+    sandbox = await treeSandbox(TWO);
+    const next = await sandbox.run("claim", "a", "--next", "--json");
+    expect(next.code).toBe(ExitCode.Usage);
+    expect(JSON.parse(next.stderr)).not.toHaveProperty("ignored");
+    const unknown = await sandbox.run("show", "a", "b", "--bogus", "--json");
+    expect(unknown.code).toBe(ExitCode.Usage);
+    expect(JSON.parse(unknown.stderr)).not.toHaveProperty("ignored");
+  });
+});
+
 describe("read commands", () => {
   it("write nothing without a session", async () => {
     sandbox = await treeSandbox({

@@ -30,7 +30,13 @@ import { transitionCommands } from "./commands/transitions.js";
 import { treeCommand } from "./commands/tree.js";
 import { validateCommand } from "./commands/validate.js";
 import { ExitCode, TaskError, isTaskError } from "./errors.js";
-import { configureColors, uiErr, writeErr } from "./output.js";
+import {
+  configureColors,
+  emitErrorJson,
+  setIgnoredArguments,
+  uiErr,
+  writeErr,
+} from "./output.js";
 
 // Replaced at build time (tsup/vitest `define`) with the package.json version,
 // so `tasks -v` and the published version can never disagree.
@@ -126,7 +132,7 @@ export function reportError(error: unknown, argv: string[]): number {
 
   if (wantsJson(argv)) {
     // Structured errors go to stderr so stdout stays clean for parseable output.
-    writeErr(JSON.stringify(taskError.toJSON(), null, 2));
+    emitErrorJson(taskError.toJSON());
   } else {
     writeErr(uiErr.error(taskError.message));
   }
@@ -142,6 +148,45 @@ export function reportError(error: unknown, argv: string[]): number {
   return taskError.exitCode;
 }
 
+/** `dep add`, `done`: the command as it is typed after `tasks`. */
+function commandName(command: Command): string {
+  const names: string[] = [];
+  for (let at: Command | null = command; at?.parent; at = at.parent) {
+    names.unshift(at.name());
+  }
+  return names.join(" ");
+}
+
+/**
+ * The arguments beyond what `command` declares. The parser hands them over
+ * without a word, so a command that takes one task and is given two acts on
+ * the first alone; a variadic argument takes everything, and nothing is left.
+ */
+function unusedArguments(command: Command): string[] {
+  const declared = command.registeredArguments;
+  if (declared.some((argument) => argument.variadic)) return [];
+  return command.args.slice(declared.length);
+}
+
+/** What the command takes, for the warning: `one task`, `<task> <actor>`. */
+function takes(command: Command): string {
+  const names = command.registeredArguments.map((argument) => argument.name());
+  if (names.length === 0) return "no arguments";
+  if (names.length === 1 && names[0] === "task") return "one task";
+  return names.map((name) => `<${name}>`).join(" ");
+}
+
+/**
+ * The warning for arguments a command left unused. It names each one, so a
+ * person who typed two tasks sees which of them was not touched.
+ */
+function unusedWarning(command: Command, unused: readonly string[]): string {
+  const name = commandName(command);
+  const what = takes(command);
+  const remedy = what === "one task" ? "; run it once for each task" : "";
+  return `ignored ${unused.join(", ")}: ${name} takes ${what}${remedy}.`;
+}
+
 /** A command and every command beneath it. */
 function commandTree(command: Command): Command[] {
   return [command, ...command.commands.flatMap(commandTree)];
@@ -149,8 +194,25 @@ function commandTree(command: Command): Command[] {
 
 export async function run(argv: string[]): Promise<number> {
   configureColors();
+  setIgnoredArguments([]);
   const program = buildCli();
   const json = wantsJson(argv);
+  // Set once the parser hands over to a command: what it was given and
+  // does not use. A person is told after the command's own output; a JSON
+  // document carries the list itself.
+  const unused: Array<{ command: Command; args: string[] }> = [];
+  program.hook("preAction", (_program, command) => {
+    const args = unusedArguments(command);
+    if (args.length === 0) return;
+    unused.push({ command, args });
+    setIgnoredArguments(args);
+  });
+  const warnUnused = (): void => {
+    if (json) return;
+    for (const { command, args } of unused) {
+      writeErr(uiErr.warn(unusedWarning(command, args)));
+    }
+  };
   // `addCommand` copies no settings to the command it adds, so a parse error
   // inside a subcommand (an unknown option, a missing argument) would exit
   // the process with commander's code 1 and print text under --json. Every
@@ -174,6 +236,7 @@ export async function run(argv: string[]): Promise<number> {
 
   try {
     await program.parseAsync(argv, { from: "user" });
+    warnUnused();
     return process.exitCode ? Number(process.exitCode) : ExitCode.Success;
   } catch (error) {
     if (error instanceof CommanderError) {
@@ -187,22 +250,18 @@ export async function run(argv: string[]): Promise<number> {
       if (error.code === "commander.version") return ExitCode.Success;
       if (wantsJson(argv)) {
         // Usage errors from the parser go to stderr like every other error.
-        writeErr(
-          JSON.stringify(
-            {
-              error: {
-                code: "USAGE",
-                message: error.message.trim(),
-                details: { kind: "parser" },
-              },
-            },
-            null,
-            2,
-          ),
-        );
+        emitErrorJson({
+          error: {
+            code: "USAGE",
+            message: error.message.trim(),
+            details: { kind: "parser" },
+          },
+        });
       }
       return ExitCode.Usage;
     }
-    return reportError(error, argv);
+    const code = reportError(error, argv);
+    warnUnused();
+    return code;
   }
 }

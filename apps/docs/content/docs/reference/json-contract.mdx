@@ -42,6 +42,12 @@ below and the extras `show`, `resume` and the transitions add; a name no documen
 exit `2` before any write, and `--fields` without `--json` is exit `2`. The shapes on this page
 are what a command emits without `--fields`.
 
+One more key can join any document: **`ignored`**, the arguments the command line carried
+beyond what the command takes. `tasks done a b -m "…" --json` closes `a` and answers with its
+task object plus `"ignored": ["b"]`; a refusal carries the list beside `error`. The key is
+absent when nothing was ignored, which is every invocation that passes a command what it
+takes. A person gets the same as a warning on stderr.
+
 ## Exit codes
 
 ```txt

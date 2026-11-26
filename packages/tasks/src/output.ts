@@ -46,8 +46,37 @@ export function writeErr(text: string): void {
   process.stderr.write(`${text}\n`);
 }
 
+/**
+ * The arguments the command line carried beyond what the command takes. A
+ * person gets a warning; a JSON document carries them as `ignored`, since
+ * under `--json` stderr is the error envelope's alone.
+ */
+let ignored: readonly string[] = [];
+
+/** Record the arguments this invocation ignores; `run` resets them first. */
+export function setIgnoredArguments(args: readonly string[]): void {
+  ignored = [...args];
+}
+
+function withIgnored(document: unknown): unknown {
+  if (
+    ignored.length === 0 ||
+    typeof document !== "object" ||
+    document === null ||
+    Array.isArray(document)
+  ) {
+    return document;
+  }
+  return { ...document, ignored: [...ignored] };
+}
+
 export function emitJson(value: unknown): void {
-  writeOut(JSON.stringify(value, null, 2));
+  writeOut(JSON.stringify(withIgnored(value), null, 2));
+}
+
+/** An error document under `--json`: one envelope on stderr, nothing else. */
+export function emitErrorJson(envelope: object): void {
+  writeErr(JSON.stringify(withIgnored(envelope), null, 2));
 }
 
 /** Whose `--fields` the emitters honour. */

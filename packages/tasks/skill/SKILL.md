@@ -293,6 +293,9 @@ Use `--json` whenever you parse; the human output is not stable.
   conflict. **Branch on the code and `details`, never on message text.**
 - **An empty result is success:** `tasks ready` with nothing to do exits `0`
   with `"count": 0`. Only `claim --next` turns it into exit `3`.
+- **One task per command.** `tasks done a b -m …` closes `a` alone and exits
+  `0`; the document then carries `"ignored": ["b"]`. Run a command once for
+  each task, and treat an `ignored` key as work not done.
 - In a terminal an overview fits its width and cuts long titles with `…`;
   piped output and `--json` are never cut. Read `--json` when the text matters.
 - Task objects carry the frontmatter (`status`, `priority`, `depends_on`,

@@ -76,6 +76,13 @@ not found, and says how to restore it. Arguments that name a **new** path — th
 `new`, the destination of `move`, the archive path of `restore` and `purge` — are taken
 literally, never as suffixes.
 
+A command acts on **one task**. An argument beyond what a command takes is not acted on:
+`tasks done a b -m "…"` closes `a` and then says so on stderr —
+`! ignored b: done takes one task; run it once for each task.` — with the exit code the
+command had anyway. Under `--json` the document carries the list instead, as `ignored`
+(`"ignored": ["b"]`), on a success and beside `error` on a refusal. A later major version
+refuses such an invocation as a usage error; until then, read the warning.
+
 ### What a write does
 
 Every command that changes a tree takes that tree's lock, `.tasks/.locks/tree.lock`,

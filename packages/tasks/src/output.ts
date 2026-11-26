@@ -885,15 +885,24 @@ function priorityField(d: DerivedTask): string {
   return own === effective ? own : `${own} (effective ${effective})`;
 }
 
-function claimField(d: DerivedTask): string | null {
+/**
+ * A timestamp as a card prints it: the record, and beside it the age a
+ * person reads (`2026-11-26T16:44:51Z (3h ago)`).
+ */
+function stamp(timestamp: string, now: Date): string {
+  return `${timestamp} ${out.dim(`(${agoText(timestamp, now)})`)}`;
+}
+
+function claimField(d: DerivedTask, now: Date): string | null {
   const { json } = d;
   if (json.claimed_by === null) return null;
-  const parts = [`${json.claimed_by} since ${json.claimed_at ?? "?"}`];
+  const since = json.claimed_at === null ? "?" : stamp(json.claimed_at, now);
+  const parts = [`${json.claimed_by} since ${since}`];
   if (json.claimed_session !== null) {
     parts.push(`session ${json.claimed_session}`);
   }
   if (d.derived.liveness === "orphaned" && d.derived.last_seen !== null) {
-    parts.push(`orphaned since ${d.derived.last_seen}`);
+    parts.push(`orphaned since ${stamp(d.derived.last_seen, now)}`);
   } else if (d.derived.liveness !== null) {
     parts.push(d.derived.liveness);
   }
@@ -972,7 +981,7 @@ export function renderShow(d: DerivedTask, extras: ShowExtras): string {
         ["situation", situationLine(d)],
         ["priority", priorityField(d)],
         ["assignee", json.assignee],
-        ["claimed by", claimField(d)],
+        ["claimed by", claimField(d, now)],
         [
           "depends on",
           referenceList(d, json.depends_on, d.snapshot.start.refs),
@@ -984,8 +993,8 @@ export function renderShow(d: DerivedTask, extras: ShowExtras): string {
         ["children", childrenField(d)],
         ["referenced by", listOrNull(extras.referenced_by)],
         ["workspace", listOrNull(extras.workspace)],
-        ["created", json.created],
-        ["updated", json.updated],
+        ["created", stamp(json.created, now)],
+        ["updated", stamp(json.updated, now)],
         // Where the task stands: who touched it last and how, and the resume
         // point by name; `log` and `resume` print the rest.
         [
@@ -1043,6 +1052,7 @@ export interface ResumeExtras {
  */
 export function renderResume(d: DerivedTask, extras: ResumeExtras): string {
   const { json } = d;
+  const now = new Date();
   const sections: string[] = [
     [
       headerLine(d),
@@ -1051,7 +1061,7 @@ export function renderResume(d: DerivedTask, extras: ResumeExtras): string {
         ["situation", situationLine(d)],
         ["priority", priorityField(d)],
         ["assignee", json.assignee],
-        ["claimed by", claimField(d)],
+        ["claimed by", claimField(d, now)],
         [
           "depends on",
           referenceList(d, json.depends_on, d.snapshot.start.refs),
@@ -1140,9 +1150,7 @@ export function renderResume(d: DerivedTask, extras: ResumeExtras): string {
   const entry = d.derived.last_entry;
   if (entry !== null) {
     sections.push(
-      [out.bold("Last entry"), ...entryLines(entry, new Date(), "  ")].join(
-        "\n",
-      ),
+      [out.bold("Last entry"), ...entryLines(entry, now, "  ")].join("\n"),
     );
   }
   return sections.join("\n\n");
@@ -1166,6 +1174,50 @@ export function renderLogEntries(
       ].join("\n"),
     )
     .join("\n\n");
+}
+
+export interface OnelineOptions {
+  /** Ids of the entries read from the archive, marked as such. */
+  archived?: ReadonlySet<string>;
+  /** Leave the task out: every entry is one task's. */
+  single?: boolean;
+  /** The instant ages count from (default: the clock). */
+  now?: Date;
+  /** The terminal's width, which the text gives way to; absent cuts nothing. */
+  width?: number | null;
+}
+
+/**
+ * `log --oneline`: an entry per line, oldest first — its age, who made it,
+ * its task, and the first line of its text, which names what happened. In a
+ * terminal the text is cut to the window, so a day of entries is a screen.
+ */
+export function renderLogOneline(
+  entries: LogEntryJson[],
+  options: OnelineOptions = {},
+): string {
+  if (entries.length === 0) return ui.dim("No log entries.");
+  const now = options.now ?? new Date();
+  const archived = options.archived ?? new Set<string>();
+  const rows = entries.map((entry) => [
+    out.dim(compactAge(entry.time, now)),
+    entry.via === null ? entry.actor : `${entry.actor} via ${entry.via}`,
+    ...(options.single === true
+      ? []
+      : [
+          archived.has(entry.task)
+            ? `${entry.task} ${out.dim("(archived)")}`
+            : entry.task,
+        ]),
+    entry.text.split("\n")[0] ?? "",
+  ]);
+  const text = rows[0]!.length - 1;
+  return aligned(
+    rows,
+    options.width === undefined || options.width === null
+      ? undefined
+      : { width: options.width, shrink: [{ column: text, floor: 8 }] },
+  );
 }
 
 function findingText(finding: FindingJson): string {

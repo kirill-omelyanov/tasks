@@ -525,17 +525,44 @@ describe("renderShow", () => {
 
   it("shows the claim with its session and liveness", async () => {
     const { local } = await fixture();
+    const now = new Date("2026-01-03T06:00:00Z");
     const text = plain(
       renderShow(get(local, "auth-rework/phase/impl"), {
         body: "",
         workspace: [],
         referenced_by: [],
+        now,
       }),
     );
+    // Every timestamp is the record, with the age a person reads beside it.
     expect(text).toContain(
-      "tester since 2026-01-01T00:00:00Z · session s1 · live",
+      "tester since 2026-01-01T00:00:00Z (2d ago) · session s1 · live",
     );
+    expect(text).toMatch(/^ {2}created\s+2026-01-01T00:00:00Z \(2d ago\)$/m);
+    expect(text).toMatch(/^ {2}updated\s+2026-01-01T00:00:00Z \(2d ago\)$/m);
     expect(text).toContain("normal (effective high)");
+  });
+
+  it("gives the age of an orphaned claim's last heartbeat beside its time", async () => {
+    const { local } = await fixture();
+    const claimed = get(local, "auth-rework/phase/impl");
+    const orphaned = {
+      ...claimed,
+      derived: {
+        ...claimed.derived,
+        liveness: "orphaned" as const,
+        last_seen: "2026-01-02T05:59:30Z",
+      },
+    };
+    const text = plain(
+      renderShow(orphaned, {
+        body: "",
+        workspace: [],
+        referenced_by: [],
+        now: new Date("2026-01-02T06:00:00Z"),
+      }),
+    );
+    expect(text).toContain("orphaned since 2026-01-02T05:59:30Z (just now)");
   });
 });
 

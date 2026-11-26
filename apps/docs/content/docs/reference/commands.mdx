@@ -224,7 +224,10 @@ that is not listed; the JSON carries `depends_on`, `finishes_after` and `blocked
 as stored. **Fails** with exit `3` for an unknown or archived task, and with exit `4`
 when its `task.md` is malformed.
 
-For a person it also says where the task stands, in two lines after the timestamps:
+For a person every timestamp comes with its age beside it —
+`created  2026-11-20T10:00:00Z (6d ago)`, and the same for `updated`, the time a claim was
+taken and the last heartbeat of an orphaned one — and two lines after the timestamps say
+where the task stands:
 
 ```txt
   last entry  agent · 3h ago · handoff alice: IN_PROGRESS → PAUSED
@@ -432,7 +435,7 @@ search             open 0/3           5d       high                             
 ### `tasks log --since`
 
 ```sh
-tasks log --since <when> [--actor <actor>] [--scope <path>] [--local] [--archived] [--json]
+tasks log --since <when> [--actor <actor>] [--scope <path>] [--local] [--archived] [--oneline] [--json]
 ```
 
 Log entries since a time, across the local tree and every listed project, oldest first.
@@ -444,6 +447,20 @@ keeps the listing to that tree (exit `3` when the path names nothing); the two c
 `--local` reads the local tree only. `--archived` includes the archived tasks' entries,
 under their former ids; the human form marks them `(archived)`. Appending an entry is
 [`tasks log <task>`](#tasks-log).
+
+Each entry prints as a block: its time and author, the task, then its text. **`--oneline`**
+prints one line per entry instead — its age, who made it, the task, and the first line of
+its text, which names what happened — so a working day reads as a screen:
+
+```txt
+20h  alice            ops/payments/refund-round  new: TODO
+3h   agent            ops/payments/refund-round  claim: TODO → IN_PROGRESS
+2h   agent via alice  ops/payments/refund-round  handoff alice: IN_PROGRESS → PAUSED
+40m  alice            docs/onboarding-checklist  Compared the three retry schedule…
+```
+
+In a terminal the text is cut to the window and the ids never are; piped, nothing is cut.
+`--oneline` shapes the listing for a person only: the JSON is the same with and without it.
 
 ### `tasks dep list` and `tasks after list`
 
@@ -872,7 +889,7 @@ conflict marker is refused (exit `2`). Listing entries is
 [`tasks log --since`](#tasks-log---since).
 
 ```sh
-tasks log <task> [--since <when>] [--actor <actor>] [--archived] [--json]
+tasks log <task> [--since <when>] [--actor <actor>] [--archived] [--oneline] [--json]
 ```
 
 Without text, the task's own entries, oldest first, in the shape of
@@ -881,7 +898,8 @@ Without text, the task's own entries, oldest first, in the shape of
 `log --since`; `--actor <actor>` those one actor wrote (an entry made on their behalf
 under `--as` counts as theirs). `--archived` reads the log of a task under `.archive/`,
 by its former path in full; appending to an archived task is refused (exit `2`), restore
-it first.
+it first. `--oneline` prints one line per entry, as for `log --since` and without the task,
+which every entry shares; with a text to append it is refused (exit `2`).
 
 ### `tasks note`
 

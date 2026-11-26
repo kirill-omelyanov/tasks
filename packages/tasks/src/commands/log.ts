@@ -18,7 +18,14 @@ import {
   toLogEntryJson,
 } from "../core/workspace.js";
 import { TaskError } from "../errors.js";
-import { emitJson, renderLogEntries, ui, writeOut } from "../output.js";
+import {
+  emitJson,
+  renderLogEntries,
+  renderLogOneline,
+  terminalWidth,
+  ui,
+  writeOut,
+} from "../output.js";
 
 interface LogOptions {
   since?: string;
@@ -29,6 +36,8 @@ interface LogOptions {
   local?: boolean;
   /** Read an archived task's log, or include the archive in `--since`. */
   archived?: boolean;
+  /** One line per entry in a listing, for a person. */
+  oneline?: boolean;
   json?: boolean;
 }
 
@@ -105,6 +114,7 @@ async function readTaskLog(
   taskArg: string,
   archived: boolean,
   filter: EntryFilter,
+  oneline: boolean,
 ): Promise<void> {
   const { load, path } = await addressTree(
     context,
@@ -124,7 +134,12 @@ async function readTaskLog(
     emitJson(result);
     return;
   }
-  writeOut(renderLogEntries(entries, archived ? new Set([id]) : undefined));
+  writeOut(
+    oneline
+      ? // One task's entries: the task is the one that was asked for.
+        renderLogOneline(entries, { single: true, width: terminalWidth() })
+      : renderLogEntries(entries, archived ? new Set([id]) : undefined),
+  );
 }
 
 /** Canonical timestamps order correctly as text. */
@@ -236,7 +251,11 @@ async function listSince(
     emitJson(result);
     return;
   }
-  writeOut(renderLogEntries(entries, archived));
+  writeOut(
+    options.oneline === true
+      ? renderLogOneline(entries, { archived, width: terminalWidth() })
+      : renderLogEntries(entries, archived),
+  );
 }
 
 export function logCommand(): Command {
@@ -273,6 +292,10 @@ export function logCommand(): Command {
       "--archived",
       "read the log of a task under .archive/ (by its former path in full), or include the archive in --since",
     )
+    .option(
+      "--oneline",
+      "in a listing: one line per entry (its age, actor, task and the first line of its text), cut to the terminal's width",
+    )
     .option("--json", "emit machine-readable JSON")
     .exitOverride()
     .action(
@@ -283,6 +306,7 @@ export function logCommand(): Command {
         command: Command,
       ) => {
         const actor = options.actor ?? null;
+        const oneline = options.oneline === true;
         if (task === undefined) {
           if (options.since === undefined) {
             throw TaskError.usage(
@@ -319,10 +343,13 @@ export function logCommand(): Command {
             );
           }
           const context = await openContext(command);
-          await readTaskLog(context, task, options.archived === true, {
-            since: parseSince(options.since),
-            actor,
-          });
+          await readTaskLog(
+            context,
+            task,
+            options.archived === true,
+            { since: parseSince(options.since), actor },
+            oneline,
+          );
           return;
         }
         if (words.length === 0) {
@@ -331,8 +358,15 @@ export function logCommand(): Command {
             task,
             options.archived === true,
             { since: null, actor },
+            oneline,
           );
           return;
+        }
+        if (oneline) {
+          throw TaskError.usage(
+            "--oneline shapes a listing; drop the text to read the task's log one line per entry, or drop --oneline to append.",
+            { task },
+          );
         }
         if (actor !== null) {
           throw TaskError.usage(

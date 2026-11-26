@@ -10,7 +10,7 @@ import type { LogEntriesJson, LogEntryJson } from "../src/core/types.js";
 import { readLog } from "../src/core/workspace.js";
 import type { TreeSpec } from "./fixtures.js";
 import type { CliResult, Sandbox } from "./helpers.js";
-import { treeSandbox } from "./helpers.js";
+import { asTerminal, treeSandbox } from "./helpers.js";
 
 let sandbox: Sandbox | undefined;
 
@@ -526,5 +526,134 @@ describe("log filters", () => {
     }
     // Without --since and without a task there is no listing to filter.
     expect((await s.run("log", "--actor", "bob", "--json")).code).toBe(2);
+  });
+});
+
+describe("log --oneline", () => {
+  const LONG =
+    "Сверил три варианта округления и свёл их в таблицу в design.md. ".repeat(
+      6,
+    );
+
+  /** A day of entries across tasks with long ids, some long, one archived. */
+  async function day(): Promise<Sandbox> {
+    return box({
+      tasks: {
+        "ops/ledger-reconciliation/daily-close-export": {
+          log:
+            entry(ago(20 * 60), "tester", "new: TODO") +
+            "\n" +
+            `## ${ago(3 * 60)} agent via alice s:s1\nhandoff alice: IN_PROGRESS → PAUSED\n${LONG}\n`,
+        },
+        "ops/payments/refund": { log: entry(ago(90), "tester", LONG) },
+        "ops/payments/empty": { log: `## ${ago(30)} tester\n\n` },
+        old: { log: entry(ago(3 * DAY), "tester", "long ago") },
+      },
+      archived: {
+        "gone/task": {
+          status: "DONE",
+          log: entry(ago(60), "tester", "done: TODO → DONE"),
+        },
+      },
+    });
+  }
+
+  it("prints one line per entry: its age, who made it, its task, its first line", async () => {
+    const s = await day();
+    const listed = await s.run("log", "--since", "1d", "--oneline");
+    expect(listed.code).toBe(0);
+    const lines = stripVTControlCharacters(listed.stdout).trimEnd().split("\n");
+    expect(lines).toEqual([
+      "20h  tester           ops/ledger-reconciliation/daily-close-export  new: TODO",
+      "3h   agent via alice  ops/ledger-reconciliation/daily-close-export  handoff alice: IN_PROGRESS → PAUSED",
+      `1h   tester           ops/payments/refund                           ${LONG.trimEnd()}`,
+      "30m  tester           ops/payments/empty",
+    ]);
+    // The same listing as blocks takes more than twice the lines.
+    const blocks = await s.run("log", "--since", "1d");
+    expect(blocks.stdout.trimEnd().split("\n").length).toBeGreaterThan(
+      2 * lines.length,
+    );
+  });
+
+  it("never runs wider than the terminal: the text gives way, never the id", async () => {
+    const s = await day();
+    for (const width of [80, 100, 120, 160]) {
+      const listed = await asTerminal({ stdout: width }, () =>
+        s.run("log", "--since", "1d", "--oneline"),
+      );
+      const lines = stripVTControlCharacters(listed.stdout)
+        .trimEnd()
+        .split("\n");
+      expect(lines, String(width)).toHaveLength(4);
+      for (const line of lines) {
+        expect(line.length, `${width}: ${line}`).toBeLessThanOrEqual(width);
+        expect(line).toMatch(
+          /ops\/(ledger-reconciliation\/daily-close-export|payments\/(refund|empty))/,
+        );
+      }
+      expect(lines[2]!.endsWith("…"), String(width)).toBe(true);
+    }
+  });
+
+  it("leaves the task out of one task's log, and marks an archived entry in a listing", async () => {
+    const s = await day();
+    const one = await s.run(
+      "log",
+      "ops/ledger-reconciliation/daily-close-export",
+      "--oneline",
+    );
+    expect(stripVTControlCharacters(one.stdout).trimEnd().split("\n")).toEqual([
+      "20h  tester           new: TODO",
+      "3h   agent via alice  handoff alice: IN_PROGRESS → PAUSED",
+    ]);
+    const since = await s.run(
+      "log",
+      "daily-close-export",
+      "--since",
+      "12h",
+      "--oneline",
+    );
+    expect(stripVTControlCharacters(since.stdout).trimEnd()).toBe(
+      "3h  agent via alice  handoff alice: IN_PROGRESS → PAUSED",
+    );
+
+    const archived = await s.run(
+      "log",
+      "--since",
+      "2h",
+      "--oneline",
+      "--archived",
+    );
+    expect(stripVTControlCharacters(archived.stdout)).toContain(
+      "1h   tester  gone/task (archived)",
+    );
+    expect(
+      stripVTControlCharacters(
+        (await s.run("log", "--since", "10m", "--oneline")).stdout,
+      ).trim(),
+    ).toBe("No log entries.");
+  });
+
+  it("shapes the listing for a person only: the JSON is the same with and without it", async () => {
+    const s = await day();
+    const plainJson = await s.run("log", "--since", "1d", "--json");
+    const oneline = await s.run("log", "--since", "1d", "--oneline", "--json");
+    expect(oneline.code).toBe(0);
+    expect(oneline.json<LogEntriesJson>()).toEqual(
+      plainJson.json<LogEntriesJson>(),
+    );
+    expect(oneline.json<LogEntriesJson>().entries[1]?.text).toContain(
+      LONG.trimEnd(),
+    );
+  });
+
+  it("is refused with a text to append", async () => {
+    const s = await day();
+    const before = await s.read(".tasks/old/log.md");
+    const result = await s.run("log", "old", "a note", "--oneline", "--json");
+    expect(result.code).toBe(2);
+    expect(errorOf(result).message).toContain("--oneline shapes a listing");
+    expect(await s.read(".tasks/old/log.md")).toBe(before);
   });
 });

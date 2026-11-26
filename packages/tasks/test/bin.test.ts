@@ -59,12 +59,16 @@ function collect(stream: NodeJS.ReadableStream): Promise<string> {
  */
 async function runBin(
   args: string[],
-  options: { descriptors?: number } = {},
+  options: {
+    descriptors?: number;
+    env?: Record<string, string | undefined>;
+  } = {},
 ): Promise<BinResult> {
   const env = {
     ...process.env,
     [ACTOR_ENV]: "tester",
     [SESSION_ENV]: undefined,
+    ...options.env,
   };
   const [command, argv]: [string, string[]] =
     options.descriptors === undefined
@@ -164,6 +168,35 @@ describe("the bin", () => {
         descriptors: DESCRIPTORS,
       });
       expect(collectionOf(result).count).toBe(WIDE);
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "keeps what an editor prints out of a piped stdout",
+    async () => {
+      const tree = path.join(root, "edit-repo");
+      await writeTree(path.join(tree, TASKS_DIRNAME), { tasks: { a: {} } });
+      // An editor that draws on its stdout, as a terminal editor does.
+      const script = path.join(root, "noisy-editor.sh");
+      await fs.writeFile(
+        script,
+        '#!/bin/sh\necho "editor screen"\nprintf "# Edited\\n" > "$1"\n',
+      );
+      const env = { VISUAL: `sh ${script}`, EDITOR: undefined };
+      const runs: string[][] = [
+        ["edit", "a"],
+        ["new", "b", "Made here", "--edit"],
+        ["state", "a", "--edit"],
+      ];
+      for (const args of runs) {
+        const result = await runBin(["-C", tree, ...args, "--json"], { env });
+        const what = args.join(" ");
+        expect(result.code, what).toBe(ExitCode.Success);
+        // One document on stdout; the editor's screen went to stderr.
+        expect(() => JSON.parse(result.stdout) as unknown, what).not.toThrow();
+        expect(result.stdout, what).not.toContain("editor screen");
+        expect(result.stderr, what).toBe("editor screen\n");
+      }
     },
   );
 });

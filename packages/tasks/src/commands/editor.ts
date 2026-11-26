@@ -1,3 +1,4 @@
+import type { StdioOptions } from "node:child_process";
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -40,18 +41,25 @@ export function requireEditor(target: EditTarget): string {
  * Run the editor on `file` with the terminal handed over, and resolve with
  * how it ended. The variable is a shell command line (`code --wait` works),
  * so it runs through the shell with the file as its argument, as git does.
+ *
+ * Stdout is the command's answer, under `--json` one document and nothing
+ * else. When it is not a terminal (`tasks edit x --json | jq`), the editor
+ * draws on stderr instead of into the reader's pipe.
  */
 function runEditor(
   editor: string,
   file: string,
 ): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
+  const stdio: StdioOptions = [
+    "inherit",
+    process.stdout.isTTY ? "inherit" : process.stderr,
+    "inherit",
+  ];
   return new Promise((resolve, reject) => {
     const child =
       process.platform === "win32"
-        ? spawn(`${editor} "${file}"`, { shell: true, stdio: "inherit" })
-        : spawn("/bin/sh", ["-c", `${editor} "$@"`, editor, file], {
-            stdio: "inherit",
-          });
+        ? spawn(`${editor} "${file}"`, { shell: true, stdio })
+        : spawn("/bin/sh", ["-c", `${editor} "$@"`, editor, file], { stdio });
     child.once("error", reject);
     child.once("exit", (code, signal) => resolve({ code, signal }));
   });

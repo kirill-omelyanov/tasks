@@ -824,6 +824,10 @@ overwritten; your edit is kept in a file the error names (`details.kept`). An un
 save writes nothing and says so; an empty one is refused (exit `2`), and so is a missing
 editor; an editor that exits non-zero abandons the edit (`editor`, exit `4`).
 
+The editor has the terminal. When stdout is redirected — `tasks edit <task> --json | jq` —
+it draws on stderr, so stdout carries the answer and nothing else; the same holds for
+`new --edit` and `state --edit`.
+
 The edit is authorized as every other write to a task, checked before the editor opens:
 an owner, the assignee or the assignee of an ancestor on an assigned task, the claimant
 on one under a live claim. `--force` overrides that, and a forced edit, or one that went

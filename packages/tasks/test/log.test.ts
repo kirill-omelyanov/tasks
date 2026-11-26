@@ -169,8 +169,20 @@ describe("log <task> (read)", () => {
     // Nothing was written: a read.
     expect(await s.read(".tasks/a/log.md")).toBe(`${first}\n${second}`);
 
+    // For a person: the task once, then each entry under when and who.
     const human = await s.run("log", "a");
-    expect(stripVTControlCharacters(human.stdout)).toContain("bob  a\n  first");
+    const lines = stripVTControlCharacters(human.stdout).trimEnd().split("\n");
+    expect(lines[0]).toBe("a");
+    expect(lines[2]).toMatch(/^\S+Z bob$/);
+    expect(lines.slice(3, 7)).toEqual([
+      "  first",
+      "",
+      expect.stringMatching(/^\S+Z alice$/),
+      "  second",
+    ]);
+    expect(lines[7]).toBe("  two lines");
+    // No heading repeats the id.
+    expect(lines.filter((line) => /\ba\b/.test(line))).toEqual(["a"]);
     const empty = await s.run("log", "b", "--json");
     expect(empty.json<LogEntriesJson>()).toEqual({ count: 0, entries: [] });
     expect(

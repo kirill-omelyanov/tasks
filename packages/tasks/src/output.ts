@@ -1176,6 +1176,31 @@ export function renderLogEntries(
     .join("\n\n");
 }
 
+/**
+ * One task's log for a person: the task named once, above its entries, and
+ * each entry headed by when and who. The line that says what happened — the
+ * first of the entry — carries the emphasis; the id, the same on every
+ * entry, would only outshine it.
+ */
+export function renderTaskLog(
+  id: string,
+  entries: LogEntryJson[],
+  archived = false,
+): string {
+  if (entries.length === 0) return ui.dim("No log entries.");
+  return [
+    out.dim(archived ? `${id} (archived)` : id),
+    ...entries.map((entry) => {
+      const [first = "", ...rest] = entry.text.split("\n");
+      return [
+        out.dim(entryHeading(entry)),
+        ...(first === "" ? [] : [`  ${out.bold(first)}`]),
+        ...(rest.length === 0 ? [] : indentLines(rest.join("\n"), "  ")),
+      ].join("\n");
+    }),
+  ].join("\n\n");
+}
+
 export interface OnelineOptions {
   /** Ids of the entries read from the archive, marked as such. */
   archived?: ReadonlySet<string>;

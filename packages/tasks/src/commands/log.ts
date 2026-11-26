@@ -22,6 +22,7 @@ import {
   emitJson,
   renderLogEntries,
   renderLogOneline,
+  renderTaskLog,
   terminalWidth,
   ui,
   writeOut,
@@ -138,7 +139,7 @@ async function readTaskLog(
     oneline
       ? // One task's entries: the task is the one that was asked for.
         renderLogOneline(entries, { single: true, width: terminalWidth() })
-      : renderLogEntries(entries, archived ? new Set([id]) : undefined),
+      : renderTaskLog(id, entries, archived),
   );
 }
 

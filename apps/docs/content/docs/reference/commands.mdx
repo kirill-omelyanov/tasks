@@ -894,7 +894,9 @@ tasks log <task> [--since <when>] [--actor <actor>] [--archived] [--oneline] [--
 
 Without text, the task's own entries, oldest first, in the shape of
 [`log --since`](#tasks-log---since): the way to read one task's history without opening
-`log.md`. Entries come in the file's order, where `log --since` orders by time. `--since <when>` keeps the entries at or after a time, in the grammar of
+`log.md`. For a person the task is named once, above its entries; each entry is headed by
+its time and author, and its first line, which says what happened, is the emphasised one.
+A listing across tasks keeps the id on every entry. Entries come in the file's order, where `log --since` orders by time. `--since <when>` keeps the entries at or after a time, in the grammar of
 `log --since`; `--actor <actor>` those one actor wrote (an entry made on their behalf
 under `--as` counts as theirs). `--archived` reads the log of a task under `.archive/`,
 by its former path in full; appending to an archived task is refused (exit `2`), restore

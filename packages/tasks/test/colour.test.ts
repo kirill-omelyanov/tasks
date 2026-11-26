@@ -136,3 +136,62 @@ describe("colour per stream", () => {
     expect(coloured(warned.stdout)).toBe(true);
   });
 });
+
+/* ------------------------------------------------------------------------ */
+/* What carries the emphasis                                                */
+/* ------------------------------------------------------------------------ */
+
+const BOLD = `${ESC}[1m`;
+const DIM = `${ESC}[2m`;
+
+describe("the log of one task", () => {
+  const LOG = [
+    "## 2026-01-01T00:00:00Z alice",
+    "new: TODO",
+    "",
+    "## 2026-01-02T00:00:00Z agent s:s1",
+    "handoff alice: IN_PROGRESS → PAUSED",
+    "The table is in design.md.",
+    "",
+  ].join("\n");
+
+  async function shown(...argv: string[]): Promise<string[]> {
+    sandbox = await treeSandbox({
+      tasks: { "ops/refund-round": { log: LOG }, "ops/other": { log: LOG } },
+    });
+    const result = await asTerminal({ stdout: 100 }, () =>
+      sandbox.runWith({ env: PLAIN_TERMINAL_ENV }, ...argv),
+    );
+    expect(result.code).toBe(ExitCode.Success);
+    return result.stdout.trimEnd().split("\n");
+  }
+
+  it("names the task once, dimmed, and gives the emphasis to what happened", async () => {
+    const lines = await shown("log", "ops/refund-round");
+    // The id once, above the entries, receding.
+    expect(lines[0]).toBe(`${DIM}ops/refund-round${ESC}[22m`);
+    expect(
+      lines.filter((line) => line.includes("ops/refund-round")),
+    ).toHaveLength(1);
+    // Each heading is when and who, dimmed, with no id beside it.
+    expect(lines[2]).toBe(`${DIM}2026-01-01T00:00:00Z alice${ESC}[22m`);
+    expect(lines[5]).toBe(`${DIM}2026-01-02T00:00:00Z agent${ESC}[22m`);
+    // The first line of an entry is the bright one; the rest is plain.
+    expect(lines[3]).toBe(`  ${BOLD}new: TODO${ESC}[22m`);
+    expect(lines[6]).toBe(
+      `  ${BOLD}handoff alice: IN_PROGRESS → PAUSED${ESC}[22m`,
+    );
+    expect(lines[7]).toBe("  The table is in design.md.");
+  });
+
+  it("keeps the id on every entry of a listing across tasks", async () => {
+    const lines = await shown("log", "--since", "2025-01-01");
+    const headings = lines.filter((line) => line.startsWith(DIM));
+    expect(headings).toHaveLength(4);
+    for (const heading of headings) {
+      expect(heading).toMatch(
+        new RegExp(`  \\x1b\\[1mops/(refund-round|other)\\x1b\\[22m$`),
+      );
+    }
+  });
+});

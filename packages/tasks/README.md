@@ -230,7 +230,10 @@ refresh it after upgrading the CLI, with `tasks skill install --force`. Commit
 
 For Claude Code, `tasks hooks install` writes a hooks block into
 `.claude/settings.json` that makes the protocol automatic — it exports the
-session, keeps claims live and refuses to end a turn without a resume point. The
+session, prints the agent's tasks and the awaited events that have happened
+(`tasks check --every 12h --brief`, which runs the project's own `check`
+commands: code of the repository, trusted as the hooks are), keeps claims live
+and refuses to end a turn without a resume point. The
 rest of the file is kept, and so is a tasks hook already there unless `--force`;
 `--actor <name>` sets the actor the hooks act as (default `agent`). The hooks
 need `jq` on `PATH`. Commit the file. See

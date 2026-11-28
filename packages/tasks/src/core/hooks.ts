@@ -35,10 +35,13 @@ const SUBCOMMANDS: Record<HookEvent, string> = {
 
 /**
  * The keys of each task the SessionStart hook prints: what the entry
- * decision reads, and the last entry, where a person's instruction to the
- * agent (an `assign -m`, a `note`) stands until the claim displaces it. The
- * rest of a task comes with `resume`, so the hook, which runs on every
- * start, resume, clear and compaction, stays small.
+ * decision reads; the last entry, where a person's instruction to the agent
+ * (an `assign -m`, a `note`) stands until the claim displaces it; and the
+ * wait, so that a row whose `yours` is `awaited` names the event it waits
+ * for. The rest of a task comes with `resume`, so the hook, which runs on
+ * every start, resume, clear and compaction, stays small. `--fields` takes
+ * `waits` in every tree, so one command line serves a tree that declares
+ * events and one that does not.
  */
 export const SESSION_START_FIELDS = [
   "id",
@@ -48,9 +51,25 @@ export const SESSION_START_FIELDS = [
   "liveness",
   "effective_priority",
   "last_entry",
+  "waits",
 ].join(",");
 
-const SESSION_START_NOTE = `Your tasks in this tree (tasks mine --json --fields ${SESSION_START_FIELDS}), the entry step: do not run mine again for this tree. Resume a claimed task with tasks resume <id> before taking new work; a task only assigned to you is your inbox.`;
+/**
+ * The second command of the SessionStart hook: which awaited events have
+ * happened, in the short form, which prints what needs action and nothing
+ * where no task waits. `--every` keeps a session start from running the
+ * project's checks more often than that, and a check that failed or hung
+ * from costing its time at every start.
+ */
+export const SESSION_START_CHECK = "check --every 12h --brief";
+
+/**
+ * The line the hook prints above its output. It names both commands, so an
+ * agent knows the entry's `mine` and the report of `check` have been run
+ * for this tree, the latter also when it printed nothing. It is spliced
+ * into a single-quoted `printf` format: no apostrophe, no percent sign.
+ */
+const SESSION_START_NOTE = `Your tasks in this tree (tasks mine --json --fields ${SESSION_START_FIELDS}), the entry step: do not run mine again for this tree. Resume a claimed task with tasks resume <id> before taking new work; a task only assigned to you is your inbox, and one whose yours is awaited waits for a step of yours. Below the document, the report of tasks ${SESSION_START_CHECK}, empty when nothing waits for an outside event: a wait whose event has happened is ended on that evidence, by the rule of the event.`;
 
 const STOP_NOTE =
   "A claimed task has no state.md. Write its resume point (tasks state <task>), or pause, hand off or finish it, before ending the turn:";
@@ -70,6 +89,11 @@ function hookCommands(actor: string): Record<HookEvent, string> {
       "sid=$(jq -r .session_id)",
       String.raw`[ -n "$CLAUDE_ENV_FILE" ] && printf 'export TASKS_SESSION=%s\nexport ${env}\n' "$sid" >> "$CLAUDE_ENV_FILE"`,
       String.raw`mine=$(${env} tasks mine --json --fields ${SESSION_START_FIELDS} --session "$sid" 2>/dev/null) && printf '${SESSION_START_NOTE}\n%s\n' "$mine"`,
+      // The harness takes one tasks hook per event, so the report of `check`
+      // is the same command line's second statement. It runs a project's
+      // own check commands: code of the repository, trusted as these hooks
+      // are.
+      String.raw`checks=$(${env} tasks ${SESSION_START_CHECK} 2>/dev/null) && [ -n "$checks" ] && printf '%s\n' "$checks"`,
       "exit 0",
     ].join("; "),
     PostToolUse: [

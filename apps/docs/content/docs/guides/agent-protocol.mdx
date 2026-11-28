@@ -83,7 +83,7 @@ and token as above, then run it yourself, the prefix only when `TASKS_ACTOR` is 
 already:
 
 ```sh
-TASKS_ACTOR=agent tasks mine --json --fields id,title,yours,situation,liveness,effective_priority,last_entry --session <token>
+TASKS_ACTOR=agent tasks mine --json --fields id,title,yours,situation,liveness,effective_priority,last_entry,waits --session <token>
 ```
 
 It lists your claims first — this session's, then older ones — and then the tasks merely
@@ -112,8 +112,11 @@ left for you is in the task's files: `## Notes` of `task.md`, `design.md`, `stat
   reported to the person, never forced.
 - Another actor's orphaned claim is taken over only on the person's instruction.
 - **Then the waits whose event has happened.** After your claims and your inbox, read the
-  report of [`tasks check`](/docs/reference/commands#tasks-check), or run it: it says which
-  waiting tasks' event has happened, with the evidence. For each, act as the event's
+  report of [`tasks check`](/docs/reference/commands#tasks-check): it says which waiting
+  tasks' event has happened, with the evidence. With the harness hooks it is in your
+  context already, below the `mine` document, when the note above it names
+  `tasks check --every 12h --brief`: nothing there means that nothing waits, and you do not
+  run it again. Otherwise run that command yourself. For each, act as the event's
   description and rule say. When that finishes the task, finish it as any task: the
   documentation, then `tasks done <task> -m "merged as abc123 (#12); docs: none needed"`.
   When work remains, `tasks claim <task> -m "<the reason>"`. A check that failed concludes

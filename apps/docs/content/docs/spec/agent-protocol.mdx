@@ -45,7 +45,9 @@ everyone else and may be taken over.
    the agent's own ([Waits](/docs/spec/lifecycle#waits)): the agent takes that step as the
    event's description and rule say, before new work. After the claims and the inbox, and
    before new work, the agent reads the report of `check` ([Checks](/docs/spec/cli#checks)):
-   the one a session start printed, or its own run. For a wait whose event has happened it
+   the one the session start printed, where the harness runs it there and its note names the
+   command ([Harness integration](/docs/spec/harness)), or its own run. For a wait whose event
+   has happened it
    acts as the event's description and rule say: when that finishes the task, it finishes it
    as any task, documentation first and then `done` naming what landed where; when work
    remains, it claims the task with the reason. A failed check concludes nothing and is

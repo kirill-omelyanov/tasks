@@ -6,7 +6,10 @@ import { stripVTControlCharacters } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { HooksInstallJson } from "../src/commands/hooks.js";
-import { SESSION_START_FIELDS } from "../src/core/hooks.js";
+import {
+  SESSION_START_CHECK,
+  SESSION_START_FIELDS,
+} from "../src/core/hooks.js";
 import { TASK_OBJECT_KEYS } from "../src/core/types.js";
 import { ExitCode } from "../src/errors.js";
 import type { CliResult, Sandbox } from "./helpers.js";
@@ -130,6 +133,38 @@ describe("hooks install", () => {
       SESSION_START_FIELDS,
     );
     expect(result.code).toBe(ExitCode.Success);
+  });
+
+  it("runs check after mine on SessionStart, in one command line, and names both in its note", async () => {
+    const entries = await documented("SessionStart");
+    // The harness takes one tasks hook for an event: one entry, one command.
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.hooks).toHaveLength(1);
+    const line = entries[0]!.hooks[0]!.command;
+    expect(SESSION_START_FIELDS.split(",")).toContain("waits");
+    expect(SESSION_START_CHECK).toBe("check --every 12h --brief");
+
+    // `mine` first, with the note; then what `check` printed, and nothing
+    // when it printed nothing; and the hook never fails the session start.
+    expect(line).toContain(
+      `; mine=$(TASKS_ACTOR=agent tasks mine --json --fields ${SESSION_START_FIELDS} --session "$sid" 2>/dev/null) && printf '`,
+    );
+    expect(
+      line.endsWith(
+        String.raw`\n%s\n' "$mine"; checks=$(TASKS_ACTOR=agent tasks ${SESSION_START_CHECK} 2>/dev/null) && [ -n "$checks" ] && printf '%s\n' "$checks"; exit 0`,
+      ),
+    ).toBe(true);
+
+    // The note is spliced into a single-quoted printf format.
+    const note = /printf '(Your tasks in this tree [^']*)\\n%s\\n' "\$mine"/
+      .exec(line)
+      ?.at(1);
+    expect(note).toBeDefined();
+    expect(note).not.toContain("%");
+    expect(note).toContain(
+      `(tasks mine --json --fields ${SESSION_START_FIELDS})`,
+    );
+    expect(note).toContain(`tasks ${SESSION_START_CHECK}`);
   });
 
   it("creates .claude/settings.json with the four events, and says so", async () => {

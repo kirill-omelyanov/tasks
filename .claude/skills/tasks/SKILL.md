@@ -37,7 +37,7 @@ hook up to date, for the actor it has. Without the hooks — nothing headed `You
 the prefix only when `TASKS_ACTOR` is not set already (`echo $TASKS_ACTOR`):
 
 ```sh
-TASKS_ACTOR=agent tasks mine --json --fields id,title,yours,situation,liveness,effective_priority,last_entry --session <token>
+TASKS_ACTOR=agent tasks mine --json --fields id,title,yours,situation,liveness,effective_priority,last_entry,waits --session <token>
 ```
 
 - Exit `3`, no `.tasks/` found: the project is not set up. **Ask before running
@@ -52,6 +52,14 @@ TASKS_ACTOR=agent tasks mine --json --fields id,title,yours,situation,liveness,e
 - If `tasks` is not on PATH, use `npx @speekl/tasks` in its place everywhere.
 - In a git worktree your commands reach the main checkout's tree by themselves;
   `-C <dir>` only when a person points you at a tree elsewhere.
+
+After `mine` the hook runs a second command, `tasks check --every 12h --brief`,
+and prints its report below the `mine` document: which waits on outside events
+have happened, with the evidence. The line headed `Your tasks` names that
+command; where it does, nothing below the document means that nothing waits,
+and you do not run the check again. Where it names `mine` alone (an older hook:
+`tasks hooks install --force` brings it up to date), or without the hooks, run
+`tasks check --every 12h --brief` yourself after your claims and your inbox.
 
 ## Your name and session token
 
@@ -104,8 +112,9 @@ again. Subagents use the same name and token.
    session, or unknown liveness), `inbox`, `awaited`; `ready --json` carries
    it too. An `awaited` row is a task whose wait names you: the step it waits
    for is yours to take, as the event's description says, before new work.
-   After your claims and your inbox, read the report of `tasks check`, or run
-   it: it runs the project's own checks and says which waiting tasks' event has
+   After your claims and your inbox, read the report of `tasks check` (the
+   hook printed it below your tasks; see above for when to run it yourself): it
+   runs the project's own checks and says which waiting tasks' event has
    happened, with the evidence. For each, act as the event's description and
    rule say: when that finishes the task, finish it as any task (the
    documentation, then `tasks done <task> -m "<what landed where>"`); when work

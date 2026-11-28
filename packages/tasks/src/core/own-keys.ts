@@ -19,6 +19,10 @@ const WRITTEN_BY: Readonly<Record<string, string>> = {
   assignee: "tasks assign and tasks unassign",
 };
 
+/** Who writes `waits`, in a tree that declares events. */
+const WAITS_WRITTEN_BY =
+  "tasks wait and tasks pause --until, and ended by tasks unwait";
+
 /** The command line's name for what is checking a key. */
 export type OwnKeyUse = "set" | "unset" | "--where";
 
@@ -75,8 +79,12 @@ export function assertNotWaits(
   const text =
     use === "--where"
       ? `${key} is a field of the convention in a tree that declares events; --where asks for the project's own keys (custom_fields). --awaiting lists the tasks that wait, and --event <name> the ones that wait for one event.`
-      : `${key} is a field of the convention in a tree that declares events, not a key of the project's own; ${use} writes only the project's own keys.`;
-  throw TaskError.usage(text, { key, field: key, writer: null });
+      : `${key} is a field of the convention in a tree that declares events, not a key of the project's own: it is written by ${WAITS_WRITTEN_BY}. ${use} writes only the project's own keys.`;
+  throw TaskError.usage(text, {
+    key,
+    field: key,
+    writer: use === "--where" ? null : WAITS_WRITTEN_BY,
+  });
 }
 
 /**

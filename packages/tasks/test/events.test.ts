@@ -563,6 +563,13 @@ describe("the name waits among a project's own keys", () => {
         "waits is a field of the convention in a tree that declares events",
       );
       expect(error.details, argv.join(" ")).toMatchObject({ key: "waits" });
+      // Like every defined field, it names what writes it, or what filters
+      // by it.
+      expect(error.message, argv.join(" ")).toContain(
+        argv[0] === "list"
+          ? "--awaiting lists the tasks that wait, and --event <name>"
+          : "it is written by tasks wait and tasks pause --until, and ended by tasks unwait",
+      );
     }
     // Nothing was written: the wait is as it was.
     expect(await sandbox.read(".tasks/change/task.md")).toContain(

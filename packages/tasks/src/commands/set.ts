@@ -199,7 +199,7 @@ async function writeKeys(
           const current = currentValue(task, pair.key);
           if (isCollection(current)) {
             throw TaskError.conflict(
-              `${shown}: ${pair.key} holds ${Array.isArray(current) ? "a list" : "a mapping"}, which set does not replace: set writes a single value. Edit the list by hand, or remove it with tasks unset ${shown} ${pair.key}.`,
+              `${shown}: ${pair.key} holds ${Array.isArray(current) ? "a list" : "a mapping"}, which set does not replace: set writes a single value. Edit it by hand, or remove it with tasks unset ${shown} ${pair.key}.`,
               { id: shown, key: pair.key, kind: "collection" },
             );
           }

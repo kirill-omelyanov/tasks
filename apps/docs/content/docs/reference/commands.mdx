@@ -593,7 +593,9 @@ them: `list --blocked --priority high` is the blocked tasks that are high or urg
 those that carry it with that value. A value compares as text with a single value, so a
 hand-written `pr: 12` and `pr: "12"` as `tasks set` writes it both match `--where pr=12`, and
 `true`, `false` and `null` match by those words; a list or a mapping matches only
-`--where <key>`. The option repeats, and every one must hold; like `--priority` it narrows
+`--where <key>`. The text is that of the value as YAML reads it, not of the characters in the
+file: a number written by hand as `1.50` or `0x1F` matches `1.5` or `31`. What `tasks set`
+writes is a string, and matches as it was typed. The option repeats, and every one must hold; like `--priority` it narrows
 what the situation filters select. `list` keeps the configured `scope`, so a hook that asks
 which task belongs to the branch it is on passes `--all`:
 

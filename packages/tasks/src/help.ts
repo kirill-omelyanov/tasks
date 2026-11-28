@@ -21,7 +21,7 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
       ["tree", "open tasks, nested by containment"],
       ["list", "open tasks by situation, with filters"],
       ["ready", "what is free for you to take, best first"],
-      ["mine", "what is on you: your claims and your inbox"],
+      ["mine", "what is on you: claims, inbox, awaited steps"],
       ["show", "one task: its fields and its definition"],
       ["resume", "one task: everything it takes to continue it"],
       ["log", "a task's history, or everything since a time"],

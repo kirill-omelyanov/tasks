@@ -460,16 +460,19 @@ happened, with the evidence the command gave.
 ```txt
 landing  checked just now · rule: docs/tasks-rules.md
   alice commits and opens the pull request; over when it is merged into main
-  payments/refund-rounding  happened  alice  3d       Round refunds to the cent
+  happened  payments/refund-rounding  alice  3d    Round refunds to the cent
     merged as abc123 (#12)
-  payments/tax-report       waiting   alice  4d       Tax report
+  waiting   payments/tax-report       alice  4d    Tax report
 
 partner-answer  no check: the waits as recorded
   the partner owes a reply
-  imports/partner-feed      waiting   —      9d       Import the partner feed
+  waiting   imports/partner-feed      —      9d    Import the partner feed
 
 1 happened · 2 still waiting
 ```
+
+Each row begins with the verdict, `happened` or `waiting`, and the evidence stands on a line
+of its own beneath the task, where it is never cut.
 
 It reports and changes nothing: no transition, no log entry, no field. A task whose event
 has happened still waits until someone ends the wait with the evidence — `tasks done` when
@@ -505,7 +508,7 @@ with what the command wrote to standard error, and concludes nothing about its t
 landing  ! check failed just now: exit code 1
   alice commits and opens the pull request; over when it is merged into main
     could not resolve host: api.github.com
-  payments/refund-rounding  waiting   alice  3d       Round refunds to the cent
+  waiting   payments/refund-rounding  alice  3d    Round refunds to the cent
 ```
 
 A failed check is part of the report and the exit code stays `0`. Only a wrong command line

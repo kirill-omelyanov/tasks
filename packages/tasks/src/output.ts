@@ -1078,10 +1078,11 @@ function checkNotes(row: CheckEventJson, now: Date): string {
 
 /**
  * The report of `check`: every open wait by event, as `events` lists them,
- * with what the project's check said. A task whose event has happened says
- * so, with the evidence on a line of its own; the others are waiting, which
- * for an event without a check, or with one that failed, is all that is
- * known.
+ * with what the project's check said. Each row begins with the verdict, what
+ * the command is run for: a task whose event has happened says so, with the
+ * evidence on a line of its own, where it is never cut; the others are
+ * waiting, which for an event without a check, or with one that failed, is
+ * all that is known.
  */
 export function renderCheck(result: CheckJson, now: Date = new Date()): string {
   if (result.events.length === 0) {
@@ -1107,8 +1108,8 @@ export function renderCheck(result: CheckJson, now: Date = new Date()): string {
     }
     for (const wait of row.waiting) {
       lines.push([
-        `  ${wait.id}`,
-        wait.happened === true ? out.green("happened") : "waiting",
+        `  ${wait.happened === true ? out.green("happened") : "waiting"}`,
+        wait.id,
         wait.by ?? out.dim("—"),
         out.dim(compactAge(wait.since, now)),
         // The wait is a label where another situation comes first.

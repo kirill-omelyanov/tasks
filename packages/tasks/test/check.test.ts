@@ -704,12 +704,12 @@ describe("what tasks check prints", () => {
     const lines = printed.stdout.trimEnd().split("\n");
     expect(lines[0]).toBe("landing  checked just now");
     expect(lines[1]).toBe("  a person merges the change");
-    expect(lines[2]).toMatch(/^ {2}merged +happened +alice +\S+ +merged$/);
+    expect(lines[2]).toMatch(/^ {2}happened +merged +alice +\S+ +merged$/);
     expect(lines[3]).toBe("    merged as abc123 (#12)");
-    expect(lines[4]).toMatch(/^ {2}pending +waiting +alice +\S+ +pending$/);
+    expect(lines[4]).toMatch(/^ {2}waiting +pending +alice +\S+ +pending$/);
     expect(lines[5]).toBe("");
     expect(lines[6]).toBe("answer  no check: the waits as recorded");
-    expect(lines[8]).toMatch(/^ {2}asked +waiting +alice +\S+ +asked$/);
+    expect(lines[8]).toMatch(/^ {2}waiting +asked +alice +\S+ +asked$/);
     expect(lines.at(-2)).toBe("1 happened · 2 still waiting");
     expect(lines.at(-1)).toContain("tasks done <task> -m");
 
@@ -736,7 +736,7 @@ process.exit(3);`,
       "    fatal: unable to reach the forge",
       "    hint: check the network",
     ]);
-    expect(lines[4]).toMatch(/^ {2}merged +waiting +alice/);
+    expect(lines[4]).toMatch(/^ {2}waiting +merged +alice/);
     expect(lines.at(-1)).toBe("3 still waiting · 1 check failed");
   });
 

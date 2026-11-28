@@ -38,6 +38,8 @@ const ACTS: Readonly<Record<string, string>> = {
   state: "write its state.md",
   dep: "change what it depends on",
   after: "change what it finishes after",
+  set: "set its keys",
+  unset: "set its keys",
 };
 
 /** `close it`, `change its priority`, `defer it`: what `command` does. */

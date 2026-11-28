@@ -85,7 +85,9 @@ updated: "2026-09-21T16:40:12Z"
 - Actors and session tokens match `^[A-Za-z0-9][A-Za-z0-9._@+-]*$`.
 - **Canonical form:** the ten fields in this order, then the project's own
   keys (unknown to the convention; a task object carries them as
-  `custom_fields`) in the order read, values unchanged; lists as flow
+  `custom_fields`) in the order read, values unchanged; the CLI writes one
+  only through `tasks set` and `tasks unset` (a string value; a new key
+  last); lists as flow
   sequences (`[a, b]`, `[]`);
   timestamps double-quoted ISO 8601 UTC with `Z`; other scalars quoted only when
   plain YAML would be ambiguous (an external reference, with its colon, is
@@ -163,13 +165,13 @@ is effective priority, then `PAUSED` before `TODO`, then `created`.
 
 ## Workspace files
 
-| File        | Concern                                          | Mode                                                                                                |
-| ----------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| `task.md`   | definition and acceptance; later inputs in Notes | body in place; the convention's fields through the CLI, a project's key by hand on its instructions |
-| `state.md`  | where the work is: done, verified, open, next    | replaced in full through `tasks state`                                                              |
-| `design.md` | decisions and why; rejected alternatives         | edited in place                                                                                     |
-| `plan.md`   | steps, files, verification                       | edited in place                                                                                     |
-| `log.md`    | what happened, who, when                         | append-only, by the CLI                                                                             |
+| File        | Concern                                          | Mode                                                                                                            |
+| ----------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `task.md`   | definition and acceptance; later inputs in Notes | body in place; the convention's fields through the CLI, a project's key through `tasks set` on its instructions |
+| `state.md`  | where the work is: done, verified, open, next    | replaced in full through `tasks state`                                                                          |
+| `design.md` | decisions and why; rejected alternatives         | edited in place                                                                                                 |
+| `plan.md`   | steps, files, verification                       | edited in place                                                                                                 |
+| `log.md`    | what happened, who, when                         | append-only, by the CLI                                                                                         |
 
 `log.md` entries are a heading and free text:
 
@@ -228,8 +230,8 @@ every command that opens it; `tasks migrate` upgrades it (`--dry-run` previews),
 
 `custom_fields` lists the project's own frontmatter keys: once any is listed,
 `validate` reports a key outside the list as an error (`undeclared-key`) and a
-listed one not at all; without the list every undefined key is a warning
-(`unknown-key`).
+listed one not at all, and `tasks set` refuses one outside it; without the
+list every undefined key is a warning (`unknown-key`).
 
 Once `actors` lists anyone, `assign`, `handoff`, `new --assign` and `--as` (on a
 command that opens the tree) refuse other names (exit `2`; `details.actors` lists
@@ -330,6 +332,6 @@ Under `--json`, errors go to stderr, and nothing else does:
 `start-gate`, `finish-gate`, `held`, `backlog-ancestor`, `resolved-ancestor`,
 `cascade-claim`, `missing-state`, `present-state`, `not-assigned`, `cycle`,
 `ancestor`, `exists`, `reserved`, `path-blocked`, `dependents`, `locked` (a busy
-tree lock), `editor`, and others; an option the parser refuses carries `parser`.
+tree lock), `editor`, `collection` (`set` over a list or a mapping), and others; an option the parser refuses carries `parser`.
 Prefer `details` over parsing `message`, which is written for people and may
 change.

@@ -17,8 +17,8 @@ Tasks live in `.tasks/` (convention v2): every task is a directory whose
 `task.md` holds the definition. Its id is its path, `auth-rework/token-schema`; a
 task inside another task is a part of the parent's deliverable. The `tasks` CLI
 writes the frontmatter in canonical form and enforces the rules below: the
-convention's fields change through it, a key of the project's own by hand only
-on the project's explicit instructions. The markdown body of `task.md`,
+convention's fields change through it, and a key of the project's own through
+`tasks set`, on the project's instructions. The markdown body of `task.md`,
 `design.md` and `plan.md` are yours to edit; `state.md` is written through
 `tasks state`; `log.md` is appended by the CLI.
 
@@ -133,9 +133,13 @@ again. Subagents use the same name and token.
 ## During work
 
 - **The convention's frontmatter fields change only through the CLI**; every
-  field has a command. A key of the project's own (`custom_fields`) is edited
-  by hand only on the project's explicit instructions. **Never `mv`** a task
-  directory; use `tasks move`.
+  field has a command. **Never `mv`** a task directory; use `tasks move`.
+- **Record the project's own facts with `tasks set`.** Where the project's
+  instructions ask for keys of its own (`custom_fields`), such as the branch or
+  the pull request, write them as soon as they are known:
+  `tasks set <task> branch=<branch> pr=12`; `tasks unset <task> pr` removes
+  one. A hand edit of the frontmatter is only for a value `set` cannot express
+  (a list, a mapping, a number).
 - Write `state.md` through **`tasks state <task> < file`** (or a heredoc), so
   the write is fenced like a transition. Recommended sections: **Done** (with
   the commits that carry it), **Verified**, **Open**, **Next**. Keep it a short
@@ -271,7 +275,9 @@ with its syntax: `tasks <command> --help`.
   reach and write; `unrewritten` names the ones it saw and left; a listed
   tree absent at the time was not seen, so check it when it returns);
   `dep add|rm <task> <ref>…`;
-  `after add|rm <task> <ref>…`; `priority <task> urgent|high|normal|low`;
+  `after add|rm <task> <ref>…`; `set <task> <key>=<value>…` /
+  `unset <task> <key>…` (the project's own keys);
+  `priority <task> urgent|high|normal|low`;
   `assign <task> <actor>` / `unassign <task>` (an assigned task holds its
   subtree); `schedule <task>` / `defer <task>` (onto / off the plan, with the
   subtree); `cancel <task> -m <text>` (with the subtree) /
@@ -327,7 +333,7 @@ Use `--json` whenever you parse; the human output is not stable.
 - Ask for the keys you need: `--fields id,situation,yours,title,last_entry`
   on any command that returns task objects (`mine`, `ready`, `list`, `tree`,
   `show`, `resume`, `new`, `edit`, `note`, `restore`, `claim` and the other
-  transitions, `dep`/`after add` and `rm`). The names are the task object's
+  transitions, `dep`/`after add` and `rm`, `set`, `unset`). The names are the task object's
   keys; a name no document has is exit `2`.
 - `session-check` exits `4` with `{"ok": false, "violations": [...]}` on stdout
   when a task of this session has no `state.md`.
@@ -348,12 +354,13 @@ someone else was first, or a person decided — re-read with `tasks resume`.
 | `backlog-ancestor`                 | The epic is unscheduled; ask the person before `tasks schedule` on it.           |
 | `illegal-transition`               | `details.allowed` lists the statuses the command applies to.                     |
 | `cycle`, `ancestor`                | The reference would deadlock; model it differently.                              |
+| `collection`                       | The key holds a list or a mapping: edit it by hand, or `tasks unset` it first.   |
 | `cascade-claim`                    | A live claim beneath that is not yours: wait, or ask the person.                 |
 | `resolved-ancestor`                | The parent is resolved: `tasks reopen <parent> -m` first, or model it elsewhere. |
 
 Never `--force` on your own initiative, never change the convention's
-frontmatter fields except through the CLI (a project's own key only on its
-explicit instructions), never `mv` a task directory. A task shown
+frontmatter fields except through the CLI (a project's own key through
+`tasks set`, on its instructions), never `mv` a task directory. A task shown
 `blocked by X (cancelled)` is stranded: a person
 decides whether to cancel it, drop the reference, or point it elsewhere.
 

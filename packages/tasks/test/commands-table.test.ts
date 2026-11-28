@@ -209,6 +209,18 @@ const TABLE: Entry[] = [
     { row: DEP_ROW, path: [name, "list"], args: ["<task>"], options: [] },
   ]),
   {
+    row: "set <task> <key>=<value>…",
+    path: ["set"],
+    args: ["<task>", "<pairs...>"],
+    options: ["--force", "--fields <list>"],
+  },
+  {
+    row: "unset <task> <key>…",
+    path: ["unset"],
+    args: ["<task>", "<keys...>"],
+    options: ["--force", "--fields <list>"],
+  },
+  {
     row: "move <task|group> <destination>",
     path: ["move"],
     args: ["<task>", "<destination>"],
@@ -620,6 +632,23 @@ const RUNS: Run[] = [
   {
     argv: ["after", "list", "linked"],
     check: (json) => expect(json).toMatchObject({ field: "finishes_after" }),
+  },
+  {
+    argv: ["set", "todo", "branch=feature-x"],
+    log: taskLog("todo"),
+    check: (json) =>
+      expect((json as TaskWithDerivedJson).custom_fields).toEqual({
+        branch: "feature-x",
+      }),
+  },
+  {
+    argv: ["unset", "todo", "branch"],
+    setup: async (s) => {
+      const file = ".tasks/todo/task.md";
+      const text = await s.read(file);
+      await s.write(file, text.replace("\n---\n", "\nbranch: x\n---\n"));
+    },
+    log: taskLog("todo"),
   },
   { argv: ["move", "todo", "moved"], log: taskLog("moved") },
   {

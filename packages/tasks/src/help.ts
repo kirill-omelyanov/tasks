@@ -40,6 +40,16 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
       ["unassign", "clear who a task waits on"],
       ["dep", "what must be done before a task can start"],
       ["after", "what must be closed before a task is done"],
+      [
+        "set",
+        "write keys of the project's own into a task",
+        "set <task> <key>=<value>…",
+      ],
+      [
+        "unset",
+        "remove keys of the project's own from a task",
+        "unset <task> <key>…",
+      ],
       ["move", "relocate a task or a group"],
     ],
   },

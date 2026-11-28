@@ -25,6 +25,7 @@ import { reindexCommand } from "./commands/reindex.js";
 import { resumeCommand } from "./commands/resume.js";
 import { sessionCheckCommand } from "./commands/session-check.js";
 import { sessionEndCommand } from "./commands/session-end.js";
+import { setCommand, unsetCommand } from "./commands/set.js";
 import { showCommand } from "./commands/show.js";
 import { skillCommand } from "./commands/skill.js";
 import { stateCommand } from "./commands/state.js";
@@ -100,6 +101,8 @@ export function buildCli(): Command {
   program.addCommand(editCommand());
   program.addCommand(depCommand());
   program.addCommand(afterCommand());
+  program.addCommand(setCommand());
+  program.addCommand(unsetCommand());
   program.addCommand(logCommand());
   program.addCommand(noteCommand());
   program.addCommand(stateCommand());

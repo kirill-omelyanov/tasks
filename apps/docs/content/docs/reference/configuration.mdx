@@ -103,7 +103,7 @@ version: 2
     },
     custom_fields: {
       description:
-        "The project's own frontmatter keys, beside the ten the convention defines. Once any is listed, validate reports a key outside the list as an error and a listed one not at all; without the list an undefined key is a warning. A task object carries them as custom_fields.",
+        "The project's own frontmatter keys, beside the ten the convention defines. Once any is listed, validate reports a key outside the list as an error and a listed one not at all, and set refuses one outside it; without the list an undefined key is a warning. A task object carries them as custom_fields; set and unset write them.",
       type: "list of key names",
       default: "[]",
     },
@@ -282,14 +282,16 @@ custom_fields: [review_ticket, estimate_days]
 The frontmatter keys of the project's own that its manifests carry beside the ten the
 convention defines ([file format](/docs/reference/file-format#taskmd)). A name is letters,
 digits, `_` and `-`, starting with a letter or `_`, and not one of the defined fields. The
-CLI never reads or writes these keys: it preserves them on every write and carries them in
-the task object as [`custom_fields`](/docs/reference/json-contract#the-task-object), which
+CLI never reads meaning into these keys and writes one only when
+[`tasks set` or `tasks unset`](/docs/reference/commands#tasks-set-and-tasks-unset) names it:
+it preserves them on every other write and carries them in the task object as [`custom_fields`](/docs/reference/json-contract#the-task-object), which
 `show` and `resume` print as a `custom fields` block after the fields. The key changes what `tasks validate` says:
 
 - Without it, every key the convention does not define is a warning (`unknown-key`), since
   the CLI cannot tell a project's key from a misspelt field.
 - Once any is listed, a listed key is not reported, and a key outside the list is an error
-  (`undeclared-key`): a typo, or a list that is behind.
+  (`undeclared-key`): a typo, or a list that is behind. `tasks set` then refuses a key
+  outside the list, naming it; `tasks unset` removes any key of the project's own.
 
 A `config.yml` that lists it is read by this version and later only: 1.0.0 refuses a
 `config.yml` key it does not know.

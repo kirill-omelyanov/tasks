@@ -50,8 +50,8 @@ _tasks() {
     else
       line=$value
     fi
-    # A group or an alias is typed on from: no space after it.
-    if [[ $value == *[:/] ]]; then
+    # A group, an alias or a key= is typed on from: no space after it.
+    if [[ $value == *[:/=] ]]; then
       open_vals+=("$value")
       open_disp+=("$line")
     else
@@ -122,9 +122,9 @@ _tasks() {
     [[ -z $line ]] && continue
     value="\${line%%$'\\t'*}"
     value="\${value#"$head"}"
-    # A group or an alias is typed on from: no space after it.
+    # A group, an alias or a key= is typed on from: no space after it.
     case "$value" in
-      */ | *:) COMPREPLY+=("$value") ;;
+      */ | *: | *=) COMPREPLY+=("$value") ;;
       *) COMPREPLY+=("$value ") ;;
     esac
   done < <(${CANDIDATES} "\${parts[@]:1}" 2>/dev/null)

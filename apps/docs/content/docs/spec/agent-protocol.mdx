@@ -62,8 +62,11 @@ everyone else and may be taken over.
 ## During work
 
 - The frontmatter fields this specification defines change only through the CLI; every field has
-  a command. A key of the project's own ([Task file](/docs/spec/task-file#serialization)) is edited by hand only on the
-  project's explicit instructions. Never move a task directory by hand.
+  a command. Never move a task directory by hand.
+- A key of the project's own ([Task file](/docs/spec/task-file#serialization)) is written on the
+  project's instructions: through `set` and `unset` wherever the implementation offers them, as
+  soon as the fact it records (a branch, a pull request) is known; by hand only where they cannot
+  express the value (a list, a mapping, a number).
 - `state.md` is written through `state` wherever the implementation offers it, so the write is
   fenced like a transition; only without that command is the file written directly.
 - A clarification of the statement changes `Description` / `Acceptance criteria`; an input

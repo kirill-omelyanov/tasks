@@ -55,7 +55,7 @@ export function isOwner(config: Config, actor: string): boolean {
   return config.owners.includes(actor);
 }
 
-function configFileOf(project: Project): string {
+export function configFileOf(project: Project): string {
   return path.join(project.tasksDir, CONFIG_FILENAME);
 }
 

@@ -70,8 +70,9 @@ updated: "2026-09-21T16:40:12Z"
 ```
 
 The CLI writes the frontmatter in canonical form: the convention's fields change through
-it (every field has a command), and a key of the project's own is edited by hand only on
-the project's explicit instructions. The markdown body is **yours** — edit it freely.
+it (every field has a command), and a key of the project's own through `tasks set` and
+`tasks unset`, by hand only where they cannot express the value (a list, a mapping, a
+number). The markdown body is **yours** — edit it freely.
 
 | Field             | Type                                 | Default  | Meaning                                                                                       |
 | ----------------- | ------------------------------------ | -------- | --------------------------------------------------------------------------------------------- |
@@ -112,7 +113,9 @@ finishes_after: ["../acme-api:auth-rework/wire-refresh"]
 ```
 
 Comments in the frontmatter are not kept. A key the convention does not define is the
-project's own: it survives every write, is reported by `validate` as a warning
+project's own: it survives every write, is written only by
+[`tasks set` and `tasks unset`](/docs/reference/commands#tasks-set-and-tasks-unset) or by
+hand, is reported by `validate` as a warning
 (`unknown-key`) unless `config.yml` lists it under
 [`custom_fields`](/docs/reference/configuration#custom_fields) — then a key outside the
 list is an error (`undeclared-key`) and a listed one is not reported — and comes with the

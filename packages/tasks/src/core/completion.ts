@@ -43,6 +43,8 @@ export type Shell = (typeof SHELLS)[number];
  * What a positional argument names. `open`, `resolved`, `live` and
  * `archived` are tasks by status and place; `container` is where a new task
  * may go, a group or a task, ending in "/"; `movable` is a task or a group.
+ * `key` is a key of the project's own, and `pair` the same key followed by
+ * "=", for its value to be typed on.
  */
 type Slot =
   | "open"
@@ -53,7 +55,9 @@ type Slot =
   | "movable"
   | "actor"
   | "level"
-  | "alias";
+  | "alias"
+  | "key"
+  | "pair";
 
 /** One task, then the same for every word after it: `dep add <task> <ref…>`. */
 interface Arguments {
@@ -100,6 +104,8 @@ export const COMMAND_ARGUMENTS: Readonly<Record<string, Arguments>> = {
   "after add": GATE_EDIT,
   "after rm": GATE_EDIT,
   "after list": ONE_OPEN,
+  set: { slots: ["open"], rest: "pair" },
+  unset: { slots: ["open"], rest: "key" },
   migrate: { slots: ["alias"] },
 };
 
@@ -371,6 +377,28 @@ async function actorCandidates(reader: Reader): Promise<Candidate[]> {
   return [...out].map(([value, description]) => ({ value, description }));
 }
 
+/**
+ * The project's own keys: those `custom_fields` lists, or, when it lists
+ * none, every key a task of the local tree carries beside the defined ones.
+ */
+async function keyCandidates(reader: Reader): Promise<Candidate[]> {
+  const tree = await reader.tree(null);
+  if (tree === null) return [];
+  if (tree.config.customFields.length > 0) {
+    return tree.config.customFields.map((value) => ({
+      value,
+      description: "custom_fields",
+    }));
+  }
+  const keys = new Set<string>();
+  for (const task of tree.tasks) {
+    for (const [key, value] of task.extra) {
+      if (value !== undefined) keys.add(key);
+    }
+  }
+  return [...keys].sort().map((value) => ({ value, description: null }));
+}
+
 async function slotCandidates(
   reader: Reader,
   slot: Slot,
@@ -381,6 +409,13 @@ async function slotCandidates(
       return actorCandidates(reader);
     case "level":
       return PRIORITIES.map((value) => ({ value, description: null }));
+    case "key":
+      return keyCandidates(reader);
+    case "pair":
+      return (await keyCandidates(reader)).map((candidate) => ({
+        ...candidate,
+        value: `${candidate.value}=`,
+      }));
     case "alias": {
       const projects = await reader.projects();
       return (projects?.aliases() ?? []).map((value) => ({

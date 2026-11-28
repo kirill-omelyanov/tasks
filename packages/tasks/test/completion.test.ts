@@ -283,6 +283,38 @@ describe("completion candidates: groups, actors, levels", () => {
   });
 });
 
+describe("completion candidates: the project's own keys", () => {
+  it("offers the keys the tasks carry, as key= for set and bare for unset", async () => {
+    sandbox = await treeSandbox({
+      tasks: {
+        a: { extra: { branch: "x", pr: 12 } },
+        b: { extra: { review_ticket: "QA-1", branch: "y" } },
+      },
+    });
+    expect(await offered("set", "a", "")).toEqual([
+      "branch=",
+      "pr=",
+      "review_ticket=",
+    ]);
+    expect(await offered("set", "a", "branch=x", "p")).toEqual(["pr="]);
+    expect(await offered("unset", "a", "")).toEqual([
+      "branch",
+      "pr",
+      "review_ticket",
+    ]);
+    expect(await offered("set", "")).toContain("a");
+  });
+
+  it("offers the keys custom_fields lists, when it lists any", async () => {
+    sandbox = await treeSandbox({
+      custom_fields: ["branch", "pr"],
+      tasks: { a: { extra: { stray: "x" } } },
+    });
+    expect(await offered("set", "a", "")).toEqual(["branch=", "pr="]);
+    expect(await offered("unset", "a", "")).toEqual(["branch", "pr"]);
+  });
+});
+
 describe("completion candidates: what it reads and writes", () => {
   it("writes nothing without a session: not even the lock directory", async () => {
     sandbox = await treeSandbox(TREE);

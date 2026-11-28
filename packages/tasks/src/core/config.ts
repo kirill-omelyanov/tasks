@@ -84,7 +84,7 @@ export const CONFIG_KEYS = [
 ] as const;
 
 /** A project's own frontmatter key: a plain YAML key, as `task.md` holds it. */
-const CUSTOM_FIELD_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]*$/;
+export const CUSTOM_FIELD_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 
 const V1_KEY_HINTS: Record<string, string> = {
   active_phase: "; v2 calls it `scope`",

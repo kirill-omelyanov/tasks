@@ -922,6 +922,48 @@ when the task does not hold it. `--force` overrides authorization only.
 **Writes** the field, `updated`, and a log entry such as
 `dep add: auth-rework/token-schema`.
 
+### `tasks set` and `tasks unset`
+
+```sh
+tasks set <task> <key>=<value>… [--force] [--json]
+tasks unset <task> <key>… [--force] [--json]
+```
+
+Write and remove the project's own frontmatter keys (`custom_fields`): the facts a project
+keeps on a task for its own rules, such as the branch or the pull request. The CLI writes
+such a key only when a command names it, and reads no meaning into it.
+
+```sh
+tasks set payments/refund branch=feature-x pr=12
+tasks unset payments/refund pr
+```
+
+`set` writes each value as a string, in canonical form: `pr=12` writes `pr: "12"`. A key
+already there keeps its place; a new one goes after the others; the keys the call does not
+name stay as they were. Every pair or key of one call is one write and one log entry. A
+value that is already so, or a key the task does not carry, changes nothing: no write, no
+entry, exit `0`, and the confirmation says so.
+
+`set` **refuses** with exit `2` a defined field (the message names the command that writes
+it: `status` the transitions, `priority`, `dep`, `after`, `assign`; for `created`,
+`updated` and the claim fields, that the CLI maintains them), a name that is not a key
+(letters, digits, `_` and `-`, starting with a letter or `_`), an empty value (`unset`
+removes a key) and a value with a line break; when
+[`custom_fields`](/docs/reference/configuration#custom_fields) lists keys, a key outside the
+list, naming the list and the file. It refuses with exit `4` and `collection` to replace a
+key that holds a list or a mapping: that stays a hand edit, and `unset` removes it.
+`unset` removes any key of the project's own, listed or not, so a key `validate` reports
+as `undeclared-key` goes without a hand edit.
+
+Both are authorized as every other write to a task, whatever its status: an owner, the
+assignee or the assignee of an ancestor on an assigned task, the claimant on one under a
+live claim; `--force` overrides that and is recorded in the entry. `--json` prints the task
+object with derived conditions, `custom_fields` as written.
+
+**Writes** the keys, `updated`, and a log entry such as `set: branch=feature-x pr=12` or
+`unset: pr`; a value with whitespace in it is shown as a JSON string (`review="waiting on
+QA"`).
+
 ### `tasks move`
 
 ```sh

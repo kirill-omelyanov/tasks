@@ -14,8 +14,10 @@ interface MineOptions extends IdsOptions {
 /**
  * The entry protocol's order: claims of this very session first (continue
  * them), then the actor's other claims (orphaned ones are taken over before
- * new work), then the inbox of tasks merely assigned. `yours` already holds
- * the case, computed with the same session rule as `session-check`.
+ * new work), then the inbox of tasks merely assigned, then the tasks whose
+ * wait names the actor: a step awaited from them on a task that is someone
+ * else's to write, or nobody's. `yours` already holds the case, computed
+ * with the same session rule as `session-check`.
  */
 function claimRank(d: DerivedTask): number {
   switch (d.derived.yours) {
@@ -23,6 +25,8 @@ function claimRank(d: DerivedTask): number {
       return 0;
     case "inbox":
       return 2;
+    case "awaited":
+      return 3;
     default:
       return 1;
   }
@@ -43,7 +47,7 @@ export function mineCommand(): Command {
   return idsOption(
     new Command("mine")
       .description(
-        "open tasks you have claimed or are assigned, each with its situation; the JSON carries each task's last log entry; spans the listed projects; --as <actor> lists what is on that actor (`tasks mine --as agent`)",
+        "what is on you: the open tasks you have claimed or are assigned, and the ones whose wait names you, each with its situation; the JSON carries each task's last log entry; spans the listed projects; --as <actor> lists what is on that actor (`tasks mine --as agent`)",
       )
       .option("--local", "the local tree only, not the projects it lists"),
   )
@@ -55,6 +59,13 @@ export function mineCommand(): Command {
       const rows = mineRows(span);
       // A plain table for a person, like `list`: the last entry of each
       // task is the JSON's, where an agent's entry step reads it.
-      emitTable(span, rows, "Nothing claimed by or assigned to you.");
+      // Where the tree declares events a wait may name the caller too.
+      emitTable(
+        span,
+        rows,
+        span.context.tree.config.events === null
+          ? "Nothing claimed by or assigned to you."
+          : "Nothing claimed by or assigned to you, and no step awaited from you.",
+      );
     });
 }

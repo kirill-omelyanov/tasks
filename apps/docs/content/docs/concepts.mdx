@@ -247,7 +247,7 @@ tasks wait partner-feed partner-answer -m "asked on the 19th"
 
 The task reads `awaiting landing (alice)`. It is in nobody's `ready`, it holds its subtree,
 and everyone who could write to it still can: a wait changes who is waited for, never who
-may write. It ends only when someone ends it, on evidence, and the log keeps the story:
+may write. The actor a wait names sees the task in their `tasks mine`: the step is on them. It ends only when someone ends it, on evidence, and the log keeps the story:
 
 ```sh
 tasks claim refund-rounding -m "review comments to address"   # work resumes

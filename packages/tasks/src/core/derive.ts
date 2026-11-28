@@ -366,6 +366,8 @@ function deriveTask(
  * the actor-independent view. A claim recorded on an open task that is not
  * `IN_PROGRESS` is a manifest validation reports; it stays the viewer's, as
  * `elsewhere`, so `mine` keeps showing it and nothing invites resuming it.
+ * An open task the viewer neither claims nor is assigned, whose wait names
+ * them, is `awaited`.
  */
 function yoursOf(
   fm: Frontmatter,
@@ -379,7 +381,11 @@ function yoursOf(
     if (fm.claimed_session === session) return "this-session";
     return liveness === "orphaned" ? "orphaned" : "elsewhere";
   }
-  return isOpen(fm.status) && fm.assignee === actor ? "inbox" : null;
+  if (!isOpen(fm.status)) return null;
+  if (fm.assignee === actor) return "inbox";
+  // A step awaited from the viewer is on them, whoever may write to the
+  // task; a wait that names nobody is on nobody.
+  return fm.waits?.by === actor ? "awaited" : null;
 }
 
 /**

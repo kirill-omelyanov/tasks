@@ -41,7 +41,9 @@ everyone else and may be taken over.
    given with a transition (an assignment, a handoff) or as a note stands there until the claim,
    or any later entry, displaces it; the task an instruction names is claimed by id, and input
    given only in a transition's message is preserved under `## Notes` before the claim, where a
-   note already is; only then new work. An orphan is
+   note already is; only then new work. A task whose `yours` is `awaited` waits for a step of
+   the agent's own ([Waits](/docs/spec/lifecycle#waits)): the agent takes that step as the
+   event's description and rule say, before new work. An orphan is
    taken over one at a time, only what the agent
    will work on now; a task held by another live session is not the agent's, a claim of unknown
    liveness is reported to the person, never forced, and another actor's orphaned claim is taken

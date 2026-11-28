@@ -101,7 +101,9 @@ again. Subagents use the same name and token.
    liveness is reported to the person, never forced. Another actor's orphaned
    claim is taken over only on the person's instruction. Each row's `yours`
    names its case: `this-session`, `orphaned`, `elsewhere` (another live
-   session, or unknown liveness), `inbox`; `ready --json` carries it too. What
+   session, or unknown liveness), `inbox`, `awaited`; `ready --json` carries
+   it too. An `awaited` row is a task whose wait names you: the step it waits
+   for is yours to take, as the event's description says, before new work. What
    was left for you is in a task's files: `## Notes` of `task.md`, `design.md`,
    `state.md`.
 2. **Claim before working, read before changing.** Your own orphan: `claim` it

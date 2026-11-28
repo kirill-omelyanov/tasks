@@ -7,7 +7,7 @@ import { ACTOR_ENV } from "../src/core/types.js";
 import { FIXTURE_TIME } from "./fixtures.js";
 import type { TaskSpec, TreeSpec } from "./fixtures.js";
 import type { CliResult, Runner, Sandbox } from "./helpers.js";
-import { treeSandbox } from "./helpers.js";
+import { PLAIN_TERMINAL_ENV, treeSandbox } from "./helpers.js";
 
 /**
  * The commands that set and end a wait on an outside event: `pause --until`,
@@ -630,6 +630,87 @@ describe("what leaves a wait as it is", () => {
     expect(moved.code, moved.stderr).toBe(0);
     const shown = await ok(agent("show", "payments/change", "--json"));
     expect(shown.waits).toEqual(WAIT);
+  });
+});
+
+/* ------------------------------------------------------------------------ */
+/* A step awaited from an actor                                             */
+/* ------------------------------------------------------------------------ */
+
+describe("a step awaited from an actor", () => {
+  const TASKS: Record<string, TaskSpec> = {
+    change: LANDING,
+    // Assigned to bob; the event is still expected of alice.
+    owned: { ...LANDING, assignee: "bob" },
+    // Assigned to alice and waiting on her: the assignment says it already.
+    kept: { ...LANDING, assignee: "alice" },
+    inbox: { assignee: "alice" },
+    // A wait that names nobody.
+    feed: { waits: { for: "partner-answer" } },
+  };
+
+  async function mineOf(target: Sandbox, actor: string) {
+    const result = await as(target, actor)("mine", "--json");
+    expect(result.code, result.stderr).toBe(0);
+    return result
+      .json<Rows>()
+      .tasks.map((task) => [task.id, task.yours] as const);
+  }
+
+  it("is in their mine as awaited, after their inbox, whoever may write to the task", async () => {
+    const target = await box(TASKS);
+    expect(await mineOf(target, "alice")).toEqual([
+      ["kept", "inbox"],
+      ["inbox", "inbox"],
+      ["change", "awaited"],
+      ["owned", "awaited"],
+    ]);
+    // Being awaited gives her no right over the task that is bob's.
+    const error = await refused(
+      as(target, "alice")("unwait", "owned", "-m", "merged", "--json"),
+      4,
+    );
+    expect(error.details).toMatchObject({ kind: "authorization" });
+  });
+
+  it("is in nobody else's mine, and a wait that names nobody is in nobody's", async () => {
+    const target = await box(TASKS);
+    expect(await mineOf(target, "agent")).toEqual([]);
+    expect(await mineOf(target, "bob")).toEqual([["owned", "inbox"]]);
+  });
+
+  it("is marked on every row that reports state, for the caller alone", async () => {
+    const target = await box(TASKS);
+    const seenBy = async (actor: string) => {
+      const result = await as(target, actor)("show", "change", "--json");
+      return result.json<TaskWithDerivedJson>().yours;
+    };
+    expect(await seenBy("alice")).toBe("awaited");
+    expect(await seenBy("agent")).toBeNull();
+  });
+
+  it("counts under what is on the caller, on the screen of the bare command", async () => {
+    const target = await box(TASKS);
+    const screen = await target.runWith({
+      env: { ...PLAIN_TERMINAL_ENV, [ACTOR_ENV]: "alice" },
+    });
+    expect(screen.code, screen.stderr).toBe(0);
+    expect(screen.stdout).toContain("on you 4 ·");
+    const agents = await target.runWith({
+      env: { ...PLAIN_TERMINAL_ENV, [ACTOR_ENV]: "agent" },
+    });
+    expect(agents.stdout).toContain("on you 0 ·");
+  });
+
+  it("says so when nothing is, where the tree declares events", async () => {
+    const target = await box({ free: {} });
+    const none = await target.runWith(
+      { env: { ...PLAIN_TERMINAL_ENV, [ACTOR_ENV]: "alice" } },
+      "mine",
+    );
+    expect(none.stdout).toContain(
+      "Nothing claimed by or assigned to you, and no step awaited from you.",
+    );
   });
 });
 

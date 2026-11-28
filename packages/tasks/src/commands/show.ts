@@ -131,6 +131,7 @@ export function showCommand(): Command {
             custom_fields: task.extra,
             stateWritten: written === null ? null : formatIso(written),
             width: terminalWidth(),
+            actor: context.identity.actor,
           }),
         );
       },

@@ -46,6 +46,9 @@ A task's id is its path under `.tasks/`. A task inside another task is a part of
 its deliverable: the parent is done only when its children are resolved. Overviews
 show one computed **situation** per task — `ready`, `blocked by X`,
 `waiting for alice`, `open 1/2`, `working by agent` — instead of the stored status.
+Its colour says what the row asks of you: bold for what waits on you, cyan for
+what someone can take next, yellow in work, bright red blocked, green done, and
+dimmed for what is off the plan.
 
 `tasks` with no command says where you stand in a tree — what is on you, what
 is in work, what is free to take, what waits in the backlog — and names the

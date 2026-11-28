@@ -311,6 +311,9 @@ Use `--json` whenever you parse; the human output is not stable.
   each task, and treat an `ignored` key as work not done.
 - In a terminal an overview fits its width and cuts long titles with `…`;
   piped output and `--json` are never cut. Read `--json` when the text matters.
+- In the text for people a `!` stands before a label that reports a claim in
+  trouble (`! orphaned 3d`): a mark for a person's eye, never part of the
+  label. In the JSON the claim's state is `liveness`.
 - Task objects carry the frontmatter (`status`, `priority`, `depends_on`,
   `finishes_after`, `assignee`, `claimed_by`, `claimed_at`, `claimed_session`,
   `created`, `updated`), `id`, `name`, `parent`, `project`, `title`, `path`, and

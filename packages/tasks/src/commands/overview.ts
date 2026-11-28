@@ -405,6 +405,7 @@ export function viewOptions(span: Span): OverviewOptions {
     now: span.now,
     created: span.time.sort === "created" || span.time.createdSince !== null,
     width: terminalWidth(),
+    actor: span.context.identity.actor,
     ids: span.ids ?? "full",
     shortNames: () => shortNamesOf(span),
   };

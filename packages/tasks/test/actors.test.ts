@@ -740,7 +740,7 @@ describe("tasks actors", () => {
     expect(out).toMatch(/^tester \(you\) +person +1 claimed$/m);
     expect(out).toMatch(/^agent +agent +the coding agent +—$/m);
     expect(out).toMatch(
-      /^zed +person +not listed in this tree's config.yml +1 assigned$/m,
+      /^zed +person +! not listed in this tree's config.yml +1 assigned$/m,
     );
     expect(out).toContain("3 listed actors · projects backend");
   });

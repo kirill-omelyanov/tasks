@@ -646,6 +646,15 @@ function livenessLabel(d: DerivedTask, now: Date): string | null {
   }
 }
 
+/**
+ * The label that reports trouble with a claim, or `null`: an orphaned claim,
+ * or one whose liveness nobody here can judge. An overview marks it.
+ */
+export function troubleLabel(d: DerivedTask, now: Date): string | null {
+  const label = livenessLabel(d, now);
+  return label === null || label === "live" ? null : label;
+}
+
 function assigneeLabel(d: DerivedTask): string | null {
   const fm = d.snapshot.task.frontmatter;
   if (fm.assignee === null) return null;

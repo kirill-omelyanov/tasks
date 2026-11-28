@@ -97,6 +97,7 @@ export function resumeCommand(): Command {
           state,
           referenced_by,
           docs,
+          actor: context.identity.actor,
         }),
       );
     });

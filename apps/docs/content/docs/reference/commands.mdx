@@ -56,6 +56,27 @@ colour off; `FORCE_COLOR` turns it on for a pipe or a file too, and so does `CI`
 render it. `--json` output is never coloured. Nothing is said by colour alone: whatever is
 coloured is also a word or a symbol.
 
+In every overview the words of the situation carry the colour, by what the row asks of its
+reader:
+
+| Colour     | Situation                                                   |
+| ---------- | ----------------------------------------------------------- |
+| bold       | `waiting for <you>`, `assigned <you>`: it is on you         |
+| cyan       | `ready`, `closable`: the next thing someone can do          |
+| yellow     | `working`                                                   |
+| bright red | `blocked`                                                   |
+| green      | `done`                                                      |
+| dim        | `backlog`, `parked`, `cancelled`: off the plan, or given up |
+| none       | what waits on someone else, `held` and `open n/m`           |
+
+"You" is the calling actor, so under `--as agent` the bold rows are the agent's; bold words
+keep the colour of the text, since weight reads the same in every palette. `blocked` is
+bright red rather than red, which a dark background leaves too dim to read. A label that
+reports trouble with a claim (`orphaned 3d`, `liveness unknown`) carries the `!` of a
+warning, which is part of the text with or without colour, and `urgent` and `high` are bold
+in PRIORITY. `show` and `resume` print the situation the same way, `dep list` answers `yes`
+in green or `no` in bright red, and `actors` flags a name the roster lacks with `!`.
+
 ### Exit codes
 
 | Code | Meaning                                                                                                                         |

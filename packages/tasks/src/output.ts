@@ -10,6 +10,7 @@ import {
   priorityLabel,
   referenceText,
   situationText,
+  troubleLabel,
 } from "./core/derive.js";
 import { customFieldText, normalizeBody } from "./core/frontmatter.js";
 import type { IdForm } from "./core/ids.js";
@@ -28,7 +29,6 @@ import type {
   ResolvedRef,
   SessionCheckJson,
   SessionEndJson,
-  Situation,
   Status,
   TaskWithDerivedJson,
   ValidationJson,
@@ -300,30 +300,85 @@ function indentLines(text: string, indent: string): string[] {
   return text.split("\n").map((line) => `${indent}${line}`.trimEnd());
 }
 
-function colorSituation(situation: Situation, text: string): string {
-  switch (situation) {
-    case "done":
-      return out.green(text);
-    case "cancelled":
-      return out.dim(text);
-    case "working":
-      return out.yellow(text);
+/**
+ * What a row asks of its reader. `mine` waits on the caller, who is the one
+ * to move it; `act` is what someone can do next; `busy` is in someone's
+ * hands; `stuck` cannot move; `over` is finished; `faint` is off the plan
+ * or was given up; `plain` is someone else's to move.
+ */
+type Tone = "mine" | "act" | "busy" | "stuck" | "over" | "faint" | "plain";
+
+function toneOf(d: DerivedTask, actor: string | null | undefined): Tone {
+  const { derived } = d;
+  switch (derived.situation) {
+    case "waiting":
+      return actor != null && derived.waiting_for === actor ? "mine" : "plain";
+    case "assigned":
+      return actor != null && d.snapshot.task.frontmatter.assignee === actor
+        ? "mine"
+        : "plain";
     case "ready":
-      return out.cyan(text);
+    case "closable":
+      return "act";
+    case "working":
+      return "busy";
     case "blocked":
-      return out.red(text);
+      return "stuck";
+    case "done":
+      return "over";
+    case "cancelled":
+    case "backlog":
+    case "parked":
+      return "faint";
+    default:
+      return "plain";
+  }
+}
+
+/**
+ * A situation as an overview prints it: its words, in the colour of what
+ * the row asks of its reader. What waits on the caller is bold and keeps
+ * the colour of the text, since weight reads the same in every palette.
+ * `blocked` is bright red, not red, which a dark background leaves too dim
+ * to read. What is someone else's to move stays plain.
+ */
+function situationCell(
+  d: DerivedTask,
+  actor: string | null | undefined,
+): string {
+  const text = situationText(d);
+  switch (toneOf(d, actor)) {
+    case "mine":
+      return out.bold(text);
+    case "act":
+      return out.cyan(text);
+    case "busy":
+      return out.yellow(text);
+    case "stuck":
+      return out.redBright(text);
+    case "over":
+      return out.green(text);
+    case "faint":
+      return out.dim(text);
     default:
       return text;
   }
 }
 
-function situationCell(d: DerivedTask): string {
-  return colorSituation(d.derived.situation, situationText(d));
+/** The labels of a row, the one that reports trouble marked as a warning is. */
+function labelCells(d: DerivedTask, now: Date = new Date()): string[] {
+  const trouble = troubleLabel(d, now);
+  return labels(d, now).map((label) =>
+    label === trouble ? `${out.yellow("!")} ${label}` : label,
+  );
 }
 
 /** The situation followed by its secondary labels, as one line reads. */
-function situationLine(d: DerivedTask): string {
-  return [situationCell(d), ...labels(d)].join(" · ");
+function situationLine(
+  d: DerivedTask,
+  actor: string | null | undefined,
+): string {
+  return [situationCell(d, actor), ...labelCells(d)].join(" · ");
 }
 
 /** Qualified in aggregated output, so ids of two trees cannot collide. */
@@ -360,6 +415,8 @@ export interface OverviewOptions {
   order?: (a: DerivedTask, b: DerivedTask) => number;
   /** The width to fit, a terminal's; `null` or absent cuts nothing. */
   width?: number | null;
+  /** Who is looking: the rows that wait on this actor are emphasised. */
+  actor?: string | null;
   /** `--ids`: how a flat overview names a task (default: the id in full). */
   ids?: IdForm;
   /**
@@ -415,9 +472,16 @@ function timeCells(d: DerivedTask, options: OverviewOptions): string[] {
   return options.created ? [age(created), age(updated)] : [age(updated)];
 }
 
-/** The PRIORITY column: a level other than `normal`, marked when inherited. */
+/**
+ * The PRIORITY column: a level other than `normal`, marked when inherited.
+ * `urgent` and `high` are bold: they are what the column is read for.
+ */
 function priorityCell(d: DerivedTask): string {
-  return priorityLabel(d) ?? "";
+  const label = priorityLabel(d);
+  if (label === null) return "";
+  const level = d.derived.effective_priority;
+  if (level !== "urgent" && level !== "high") return label;
+  return `${out.bold(level)}${label.slice(level.length)}`;
 }
 
 /** The columns of one overview: its headings, and a task's cells beneath them. */
@@ -452,10 +516,10 @@ function overviewColumns(
       "TITLE",
     ],
     cells: (d) => [
-      situationCell(d),
+      situationCell(d, options.actor),
       ...timeCells(d, options),
       ...(priority ? [priorityCell(d)] : []),
-      ...(labelled ? [labels(d, now).join(" · ")] : []),
+      ...(labelled ? [labelCells(d, now).join(" · ")] : []),
       d.snapshot.task.title,
     ],
   };
@@ -867,7 +931,7 @@ export function renderActors(result: ActorsJson): string {
         : row.actor;
     const description = row.listed
       ? (row.description ?? "")
-      : out.yellow("not listed in this tree's config.yml");
+      : `${out.yellow("!")} not listed in this tree's config.yml`;
     const open = [
       ...(row.claimed > 0 ? [`${row.claimed} claimed`] : []),
       ...(row.assigned > 0 ? [`${row.assigned} assigned`] : []),
@@ -1020,6 +1084,8 @@ export interface ShowExtras {
   now?: Date;
   /** The terminal's width, which the last entry's line is cut to. */
   width?: number | null;
+  /** Who is looking: a situation that waits on this actor is emphasised. */
+  actor?: string | null;
 }
 
 /**
@@ -1052,7 +1118,7 @@ export function renderShow(d: DerivedTask, extras: ShowExtras): string {
     ...fieldLines(
       [
         ["status", json.status],
-        ["situation", situationLine(d)],
+        ["situation", situationLine(d, extras.actor)],
         ["priority", priorityField(d)],
         ["assignee", json.assignee],
         ["claimed by", claimField(d, now)],
@@ -1116,6 +1182,8 @@ export interface ResumeExtras {
   referenced_by: string[];
   /** The configured documentation locations; nothing is shown for none. */
   docs: DocsLocationJson[];
+  /** Who is looking: a situation that waits on this actor is emphasised. */
+  actor?: string | null;
 }
 
 /**
@@ -1132,7 +1200,7 @@ export function renderResume(d: DerivedTask, extras: ResumeExtras): string {
       headerLine(d),
       ...fieldLines([
         ["status", json.status],
-        ["situation", situationLine(d)],
+        ["situation", situationLine(d, extras.actor)],
         ["priority", priorityField(d)],
         ["assignee", json.assignee],
         ["claimed by", claimField(d, now)],
@@ -1182,7 +1250,7 @@ export function renderResume(d: DerivedTask, extras: ResumeExtras): string {
           extras.children.map((child) => [
             `  ${child.json.id}`,
             child.json.status,
-            situationLine(child),
+            situationLine(child, extras.actor),
             child.snapshot.task.title,
           ]),
         ),
@@ -1396,7 +1464,7 @@ export function renderDepList(refs: ResolvedRef[]): string {
   for (const ref of refs) {
     lines.push([
       qualifyId(ref.project, ref.id),
-      ref.satisfied ? out.green("yes") : out.red("no"),
+      ref.satisfied ? out.green("yes") : out.redBright("no"),
       ref.satisfied
         ? out.dim(ref.status ?? "")
         : blockedDetail({

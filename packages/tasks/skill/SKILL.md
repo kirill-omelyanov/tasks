@@ -139,7 +139,8 @@ again. Subagents use the same name and token.
   the pull request, write them as soon as they are known:
   `tasks set <task> branch=<branch> pr=12`; `tasks unset <task> pr` removes
   one. A hand edit of the frontmatter is only for a value `set` cannot express
-  (a list, a mapping, a number).
+  (a list, a mapping, a number). `tasks list --all --where branch=<branch>`
+  finds the task of a branch.
 - Write `state.md` through **`tasks state <task> < file`** (or a heredoc), so
   the write is fenced like a transition. Recommended sections: **Done** (with
   the commits that carry it), **Verified**, **Open**, **Next**. Keep it a short
@@ -253,9 +254,10 @@ with its syntax: `tasks <command> --help`.
 
 - **Read:** `mine [--local]`;
   `ready [--scope <path>] [--all] [--local] [--priority <level>]`;
-  `list [--<situation>…] [--active] [--priority <level>] [--updated-before <when>] [--created-since <when>] [--sort created|updated] [--reverse] [--all] [--top] [--depth <n>]`
+  `list [--<situation>…] [--active] [--priority <level>] [--updated-before <when>] [--created-since <when>] [--where <key>[=<value>]] [--sort created|updated] [--reverse] [--all] [--top] [--depth <n>]`
   (the situations: `--blocked`, `--waiting`, `--parked`, …; `--priority high`
-  is urgent and high; `--updated-before 2w` is untouched for two weeks);
+  is urgent and high; `--updated-before 2w` is untouched for two weeks;
+  `--where branch=feature-x` carries that key of the project's own);
   `tree [--sort created|updated] [--reverse] [--top] [--depth <n>]`;
   (`--ids short` on `mine`, `ready` and `list` prints each task's shortest
   name for a person; the JSON keeps the id whole);

@@ -368,3 +368,189 @@ describe("unset", () => {
     expect(bad.code).toBe(2);
   });
 });
+
+describe("list --where", () => {
+  const WHERE_TREE: TreeSpec = {
+    scope: "payments",
+    tasks: {
+      "payments/refund": { extra: { branch: "feature-x", pr: 12 } },
+      "payments/tax": { extra: { branch: "other", pr: "12" } },
+      "payments/tagged": {
+        extra: { tags: ["api"], draft: true, gone: null },
+      },
+      "payments/plain": {},
+      "payments/closed": { status: "DONE", extra: { branch: "feature-x" } },
+      "ops/elsewhere": { extra: { branch: "feature-x" } },
+    },
+  };
+
+  async function ids(s: Sandbox, ...args: string[]): Promise<string[]> {
+    const result = await s.run("list", ...args, "--json");
+    expect(result.code).toBe(0);
+    return result
+      .json<{ tasks: Array<{ id: string }> }>()
+      .tasks.map((task) => task.id)
+      .sort();
+  }
+
+  it("selects the tasks that carry a key, or carry it with a value", async () => {
+    const s = await box(WHERE_TREE);
+    expect(await ids(s, "--where", "branch=feature-x")).toEqual([
+      "payments/refund",
+    ]);
+    expect(await ids(s, "--where", "branch=nothing")).toEqual([]);
+    expect(await ids(s, "--where", "branch")).toEqual([
+      "payments/refund",
+      "payments/tax",
+    ]);
+  });
+
+  it("compares a value as text, so a written number and a string both match", async () => {
+    const s = await box(WHERE_TREE);
+    expect(await ids(s, "--where", "pr=12")).toEqual([
+      "payments/refund",
+      "payments/tax",
+    ]);
+    expect(await ids(s, "--where", "draft=true")).toEqual(["payments/tagged"]);
+    expect(await ids(s, "--where", "gone=null")).toEqual(["payments/tagged"]);
+    expect(await ids(s, "--where", "gone")).toEqual(["payments/tagged"]);
+  });
+
+  it("matches a list or a mapping only by the key", async () => {
+    const s = await box(WHERE_TREE);
+    expect(await ids(s, "--where", "tags")).toEqual(["payments/tagged"]);
+    expect(await ids(s, "--where", "tags=api")).toEqual([]);
+    expect(await ids(s, "--where", "tags=[api]")).toEqual([]);
+  });
+
+  it("combines with AND: with another --where, the situation flags and the scope", async () => {
+    const s = await box(WHERE_TREE);
+    expect(
+      await ids(s, "--where", "branch", "--where", "pr=12", "--where", "pr"),
+    ).toEqual(["payments/refund", "payments/tax"]);
+    expect(await ids(s, "--where", "branch=other", "--where", "pr=12")).toEqual(
+      ["payments/tax"],
+    );
+    expect(await ids(s, "--where", "branch=feature-x", "--done")).toEqual([
+      "payments/closed",
+    ]);
+    expect(
+      await ids(s, "--where", "branch=feature-x", "--ready", "--done"),
+    ).toEqual(["payments/closed", "payments/refund"]);
+    // The configured scope holds unless --all lifts it.
+    expect(await ids(s, "--where", "branch=feature-x", "--all")).toEqual([
+      "ops/elsewhere",
+      "payments/refund",
+    ]);
+  });
+
+  it("keeps the shape of the collection", async () => {
+    const s = await box(WHERE_TREE);
+    const plain = (await s.run("list", "--json")).json<object>();
+    const narrowed = (
+      await s.run("list", "--where", "branch", "--json")
+    ).json<object>();
+    expect(Object.keys(narrowed)).toEqual(Object.keys(plain));
+  });
+
+  it("refuses a name that cannot be a key of the project's own", async () => {
+    const s = await box(WHERE_TREE);
+    const field = await s.run("list", "--where", "status=DONE", "--json");
+    expect(field.code).toBe(2);
+    expect(errorOf(field).message).toContain(
+      "--where asks for the project's own keys",
+    );
+    const bad = await s.run("list", "--where", "9x=1", "--json");
+    expect(bad.code).toBe(2);
+    expect(errorOf(bad).message).toContain("not a key name");
+  });
+
+  it("is an option of list alone", async () => {
+    const s = await box(WHERE_TREE);
+    for (const command of ["tree", "ready", "mine"]) {
+      const result = await s.run(command, "--where", "branch", "--json");
+      expect({ command, code: result.code }).toEqual({ command, code: 2 });
+    }
+  });
+
+  it("completes the keys the tree's tasks carry", async () => {
+    const s = await box(WHERE_TREE);
+    const result = await s.run(
+      "completion",
+      "candidates",
+      "--",
+      "list",
+      "--where",
+      "",
+    );
+    expect(result.stdout.trim().split("\n")).toEqual([
+      "branch",
+      "draft",
+      "gone",
+      "pr",
+      "tags",
+    ]);
+  });
+});
+
+describe("a project's own keys, end to end", () => {
+  it("sets, lists, unsets, and refuses as the convention says", async () => {
+    const s = await box({
+      tasks: {
+        t: {},
+        other: {},
+        theirs: { assignee: "alice" },
+        listy: { extra: { links: ["a", "b"] } },
+        hand: { extra: { pr: 12 } },
+      },
+    });
+    const set = await s.run("set", "t", "branch=feature-x", "pr=12");
+    expect(set.code).toBe(0);
+    expect(await ownLines(s, "t")).toEqual(["branch: feature-x", 'pr: "12"']);
+    expect((await logOf(s, "t")).map((entry) => entry.text)).toEqual([
+      "set: branch=feature-x pr=12",
+    ]);
+    expect(
+      (await s.run("show", "t", "--json")).json<TaskWithDerivedJson>()
+        .custom_fields,
+    ).toEqual({ branch: "feature-x", pr: "12" });
+
+    expect((await s.run("unset", "t", "pr")).code).toBe(0);
+    expect(await ownLines(s, "t")).toEqual(["branch: feature-x"]);
+
+    const listed = async (...args: string[]) =>
+      (await s.run("list", ...args, "--json"))
+        .json<{ tasks: Array<{ id: string }> }>()
+        .tasks.map((task) => task.id);
+    expect(await listed("--where", "branch=feature-x")).toEqual(["t"]);
+    expect(await listed("--where", "branch=other")).toEqual([]);
+    expect(await listed("--where", "pr=12")).toEqual(["hand"]);
+
+    const status = await s.run("set", "t", "status=DONE", "--json");
+    expect(status.code).toBe(2);
+    expect(errorOf(status).message).toContain("transitions");
+    const updated = await s.run("set", "t", "updated=2026-01-01", "--json");
+    expect(updated.code).toBe(2);
+    expect(errorOf(updated).message).toContain("the CLI maintains it");
+    const assigned = await s.run("set", "theirs", "branch=x", "--json");
+    expect(assigned.code).toBe(4);
+    expect(errorOf(assigned).details).toMatchObject({
+      kind: "authorization",
+    });
+    const list = await s.run("set", "listy", "links=c", "--json");
+    expect(list.code).toBe(4);
+    expect(errorOf(list).details).toMatchObject({ kind: "collection" });
+
+    await s.tree({
+      custom_fields: ["branch"],
+      tasks: { hand: { extra: { pr: 12 } } },
+    });
+    const unlisted = await s.run("set", "t", "pr=12", "--json");
+    expect(unlisted.code).toBe(2);
+    expect(errorOf(unlisted).details).toMatchObject({
+      custom_fields: ["branch"],
+    });
+    expect((await s.run("unset", "hand", "pr")).code).toBe(0);
+    expect(await ownLines(s, "hand")).toEqual([]);
+  });
+});

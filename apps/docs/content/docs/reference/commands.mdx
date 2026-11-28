@@ -399,8 +399,8 @@ that names [owners](/docs/reference/configuration#owners), an owner's type reads
 
 ```sh
 tasks list [--scope <path>] [--all] [--local] [--depth <n> | --top] [--<situation>…] [--active] [--priority <level>]
-           [--updated-before <when>] [--created-since <when>] [--sort created|updated] [--reverse]
-           [--ids full|short] [--json]
+           [--updated-before <when>] [--created-since <when>] [--where <key>[=<value>]…]
+           [--sort created|updated] [--reverse] [--ids full|short] [--json]
 ```
 
 Every open task, in tree order unless `--sort` says otherwise, with its situation, the age
@@ -434,6 +434,22 @@ inherited level counting, and narrows what the situation filters select instead 
 them: `list --blocked --priority high` is the blocked tasks that are high or urgent, and
 `list --priority urgent` every urgent task whatever its situation. A level outside `urgent`,
 `high`, `normal` and `low` exits `2`.
+
+`--where <key>` keeps the tasks that carry that key of the project's own
+([`custom_fields`](/docs/reference/configuration#custom_fields)), and `--where <key>=<value>`
+those that carry it with that value. A value compares as text with a single value, so a
+hand-written `pr: 12` and `pr: "12"` as `tasks set` writes it both match `--where pr=12`, and
+`true`, `false` and `null` match by those words; a list or a mapping matches only
+`--where <key>`. The option repeats, and every one must hold; like `--priority` it narrows
+what the situation filters select. `list` keeps the configured `scope`, so a hook that asks
+which task belongs to the branch it is on passes `--all`:
+
+```sh
+tasks list --all --where branch=$(git branch --show-current) --json
+```
+
+A defined field (`--where status=DONE`) or a name that is not a key exits `2`; the JSON keeps
+its shape.
 
 The UPDATED column, in every overview, is the time since the task's manifest was last
 written by the tool, as a compact age: `3h`, `2d`, `5w`, `4mo`, `1y`. Transitions, `note`,

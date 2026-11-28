@@ -2,6 +2,7 @@ import { Command } from "commander";
 
 import type { DerivedTask, ListFilterName } from "../core/derive.js";
 import { hasOpenStatus, situationFilter } from "../core/derive.js";
+import { assertOwnKeyName, ownValueText } from "../core/own-keys.js";
 import { FIELDS_FLAG, FIELDS_HELP } from "./options.js";
 import type {
   DepthOptions,
@@ -31,8 +32,8 @@ import {
  * and cancelled together, and `--active` for the label (work in progress
  * beneath the task). The word `open` is the situation of a parent with open
  * children, not "every open task", which is what `list` shows without a
- * filter. `--priority <level>`, `--updated-before` and `--created-since` are
- * not among them: each narrows whatever the flags select.
+ * filter. `--priority <level>`, `--updated-before`, `--created-since` and
+ * `--where` are not among them: each narrows whatever the flags select.
  */
 export const LIST_FILTERS: ReadonlyArray<readonly [ListFilterName, string]> = [
   [
@@ -61,6 +62,7 @@ type ListOptions = SpanOptions &
   TimeFilterOptions &
   IdsOptions & {
     json?: boolean;
+    where?: string[];
   } & Partial<Record<ListFilterName, boolean>>;
 
 /**
@@ -76,11 +78,48 @@ function listSelection(options: ListOptions): (d: DerivedTask) => boolean {
   return (d) => filters.some((filter) => filter(d));
 }
 
+/** One `--where`: a key of the project's own, and the text it must hold. */
+interface Where {
+  key: string;
+  /** `null` for the form without a value: the key is carried at all. */
+  value: string | null;
+}
+
+function parseWhere(conditions: readonly string[]): Where[] {
+  return conditions.map((condition) => {
+    const at = condition.indexOf("=");
+    const key = at === -1 ? condition : condition.slice(0, at);
+    assertOwnKeyName(key, "--where");
+    return { key, value: at === -1 ? null : condition.slice(at + 1) };
+  });
+}
+
+/**
+ * The rows that carry every key `--where` names, with its value where one is
+ * given. A value compares as text with a scalar, so a hand-written `pr: 12`
+ * and a set `pr: "12"` both hold `12`; a list or a mapping has no text and
+ * matches only the form without a value.
+ */
+function carrying(rows: DerivedTask[], wheres: Where[]): DerivedTask[] {
+  if (wheres.length === 0) return rows;
+  return rows.filter((d) => {
+    const own = d.json.custom_fields ?? {};
+    return wheres.every(({ key, value }) => {
+      if (!Object.hasOwn(own, key)) return false;
+      return value === null || ownValueText(own[key]) === value;
+    });
+  });
+}
+
+function collect(value: string, previous: string[]): string[] {
+  return [...previous, value];
+}
+
 export function listCommand(): Command {
   const command = depthOptions(
     scopeOptions(
       new Command("list").description(
-        "open tasks by situation, in tree order or by a time (--sort); --<situation> flags filter and combine with OR, --priority and the time bounds narrow them; spans the listed projects",
+        "open tasks by situation, in tree order or by a time (--sort); --<situation> flags filter and combine with OR, --priority, the time bounds and --where narrow them; spans the listed projects",
       ),
     ),
   );
@@ -88,13 +127,23 @@ export function listCommand(): Command {
     command.option(`--${name}`, description);
   }
   return idsOption(sortOptions(timeFilterOptions(priorityOption(command))))
+    .option(
+      "--where <key[=value]>",
+      "only tasks that carry this key of the project's own (custom_fields), or carry it with this value; repeatable, every one must hold",
+      collect,
+      [],
+    )
     .option("--json", "emit machine-readable JSON")
     .option(FIELDS_FLAG, FIELDS_HELP)
     .action(async (options: ListOptions, cmd: Command) => {
+      const wheres = parseWhere(options.where ?? []);
       const span = await openSpan(cmd, options, true);
-      const rows = atPriority(
-        span,
-        withinTime(span, spanTasks(span).filter(listSelection(options))),
+      const rows = carrying(
+        atPriority(
+          span,
+          withinTime(span, spanTasks(span).filter(listSelection(options))),
+        ),
+        wheres,
       );
       const order = timeOrder(span);
       if (order !== null) rows.sort(order);

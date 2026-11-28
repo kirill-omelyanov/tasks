@@ -178,7 +178,8 @@ out. Say so once in your report and go on.
   for keys of its own (`custom_fields`) — the branch, the pull request — write them with
   `tasks set <task> branch=<branch>` as soon as they are known, and remove one with
   `tasks unset`. A hand edit of the frontmatter is left for a value `set` cannot express:
-  a list, a mapping, a number.
+  a list, a mapping, a number. `tasks list --all --where branch=<branch>` finds the task
+  a branch belongs to.
 - **Never move a task directory by hand.** Its id is its path; use `tasks move`, which
   rewrites the references.
 - **Write `state.md` through `tasks state`**, so the write is fenced like a transition: a

@@ -293,6 +293,8 @@ it preserves them on every other write and carries them in the task object as [`
   (`undeclared-key`): a typo, or a list that is behind. `tasks set` then refuses a key
   outside the list, naming it; `tasks unset` removes any key of the project's own.
 
+`tasks list --where <key>[=<value>]` selects the tasks by these keys, listed or not.
+
 A `config.yml` that lists it is read by this version and later only: 1.0.0 refuses a
 `config.yml` key it does not know.
 

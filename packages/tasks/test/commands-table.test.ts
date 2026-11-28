@@ -61,7 +61,7 @@ const LOG_ROW =
   'log <task> "<text>", log <task> [--since <when>] [--actor <actor>] [--archived] [--oneline], log --since <duration|timestamp> [--actor <actor>] [--scope <path>] [--local] [--archived] [--oneline]';
 const COMPLETION_ROW = "completion <zsh|bash|fish>";
 const OVERVIEW_ROW =
-  "list [--<situation>] [--active] [--priority <level>] [--updated-before <when>] [--created-since <when>] [--sort created|updated] [--reverse] [--depth <n> | --top] [--ids full|short], tree [--sort created|updated] [--reverse] [--depth <n> | --top]";
+  "list [--<situation>] [--active] [--priority <level>] [--updated-before <when>] [--created-since <when>] [--sort created|updated] [--reverse] [--depth <n> | --top] [--ids full|short] [--where <key>[=<value>] …], tree [--sort created|updated] [--reverse] [--depth <n> | --top]";
 
 /**
  * A transition that requires a message, `--force` on all twelve, and
@@ -161,6 +161,7 @@ const TABLE: Entry[] = [
       "--depth <n>",
       "--top",
       "--ids <form>",
+      "--where <condition>",
       "--fields <list>",
     ],
   },

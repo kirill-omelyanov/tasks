@@ -118,6 +118,7 @@ const OPTION_VALUES: Readonly<Record<string, Slot | readonly string[]>> = {
   "--priority": PRIORITIES,
   "--sort": ["created", "updated"],
   "--ids": ID_FORMS,
+  "--where": "key",
 };
 
 /* ------------------------------------------------------------------------ */

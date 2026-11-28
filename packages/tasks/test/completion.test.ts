@@ -446,7 +446,7 @@ describe("the table of what each command takes", () => {
 
     const taking = leaves
       .filter(({ first }) =>
-        ["task", "path", "source", "alias", "events"].includes(first ?? ""),
+        ["task", "path", "source", "alias", "event"].includes(first ?? ""),
       )
       .map(({ name }) => name)
       .sort();

@@ -502,7 +502,7 @@ not such a result for a task it was given means the check **failed**: the report
 with what the command wrote to standard error, and concludes nothing about its tasks.
 
 ```txt
-landing  ! check failed just now: the check of landing ended with exit code 1
+landing  ! check failed just now: exit code 1
   alice commits and opens the pull request; over when it is merged into main
     could not resolve host: api.github.com
   payments/refund-rounding  waiting   alice  3d       Round refunds to the cent
@@ -522,6 +522,9 @@ is exit `2`: an event the tree neither lists nor waits for, a malformed option.
 payments/refund-rounding: landing happened: merged as abc123 (#12)
 2 waits still open
 ```
+
+A check that failed adds a line of its own, with the last line of its standard error:
+`check of landing failed: exit code 1: could not resolve host: api.github.com`.
 
 What `--every` keeps is `.tasks/.locks/checks.json`, beside the session files: private to
 the working copy, never committed, safe to delete. It spares a run and decides nothing: a

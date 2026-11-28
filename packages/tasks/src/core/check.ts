@@ -238,6 +238,8 @@ function failed(
 
 interface Finished {
   code: number | null;
+  /** The signal that ended it, when one did. */
+  signal: NodeJS.Signals | null;
   stdout: string;
   stderr: string;
   /** The command ran past its time and was stopped. */
@@ -283,6 +285,7 @@ function runCommand(
     } catch (err) {
       resolve({
         code: null,
+        signal: null,
         stdout,
         stderr,
         timedOut,
@@ -313,13 +316,17 @@ function runCommand(
         process.removeListener(signal, onSignal);
       }
     };
-    const finish = (code: number | null, error: Error | null): void => {
+    const finish = (
+      code: number | null,
+      error: Error | null,
+      signal: NodeJS.Signals | null = null,
+    ): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       clearTimeout(grace);
       release();
-      resolve({ code, stdout, stderr, timedOut, overflowed, error });
+      resolve({ code, signal, stdout, stderr, timedOut, overflowed, error });
     };
     const giveUp = (): void => {
       stop();
@@ -353,7 +360,7 @@ function runCommand(
       stderr = (stderr + chunk).slice(-OUTPUT_LIMIT);
     });
     child.on("error", (error) => finish(null, error));
-    child.on("close", (code) => finish(code, null));
+    child.on("close", (code, signal) => finish(code, null, signal));
     // A command that reads nothing closes its end early: not an error.
     child.stdin?.on("error", () => undefined);
     child.stdin?.end(input);
@@ -377,28 +384,30 @@ async function runCheck(
   if (ran.error !== null) {
     return failed(
       "spawn",
-      `the check of ${event} could not be started: ${ran.error.message}`,
+      `could not be started: ${ran.error.message}`,
       ran.stderr,
     );
   }
   if (ran.timedOut) {
     return failed(
       "timeout",
-      `the check of ${event} ran past its ${timeoutSeconds} second${timeoutSeconds === 1 ? "" : "s"} and was stopped`,
+      `ran past its ${timeoutSeconds} second${timeoutSeconds === 1 ? "" : "s"} and was stopped`,
       ran.stderr,
     );
   }
   if (ran.overflowed) {
     return failed(
       "output",
-      `the check of ${event} wrote more than a megabyte and was stopped: a check prints one line for each task whose event has happened`,
+      "wrote more than a megabyte and was stopped: a check prints one line for each task whose event has happened",
       ran.stderr,
     );
   }
   if (ran.code !== 0) {
     return failed(
       "exit",
-      `the check of ${event} ended with exit code ${ran.code ?? "unknown"}`,
+      ran.code === null
+        ? `ended by ${ran.signal ?? "a signal"}`
+        : `exit code ${ran.code}`,
       ran.stderr,
       ran.code,
     );
@@ -422,14 +431,14 @@ async function runCheck(
     if (!waiting.has(id)) {
       return failed(
         "output",
-        `line ${index + 1} of the check of ${event} names "${id}", which is not a task that waits for ${event}`,
+        `line ${index + 1} of its output names "${id}", which is not a task that waits for ${event}`,
         ran.stderr,
       );
     }
     if (evidence === "") {
       return failed(
         "output",
-        `line ${index + 1} of the check of ${event} names ${id} without evidence: a result is the task id, a tab and the evidence`,
+        `line ${index + 1} of its output names ${id} without evidence: a result is the task id, a tab and the evidence`,
         ran.stderr,
       );
     }

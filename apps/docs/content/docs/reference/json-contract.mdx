@@ -539,7 +539,7 @@ said:
 | `check`                | The run the row rests on, or `null` when nothing checked the event: it has no `check`, or no task waits for it. |
 | `check.ran`            | When the command ran.                                                                      |
 | `check.fresh`          | `true` when it ran in this invocation, `false` when `--every` kept to an earlier run.      |
-| `check.failure`        | `null` when the check ran; else `{reason, exit, message, stderr}`: `reason` is `exit` (a code other than zero, in `exit`), `timeout`, `output` (a line that is no result of a task given, or too much output) or `spawn` (the command could not be started); `exit` is `null` for the last three; `message` says what went wrong; `stderr` is the end of what the command wrote to standard error. |
+| `check.failure`        | `null` when the check ran; else `{reason, exit, message, stderr}`: `reason` is `exit` (a code other than zero, in `exit`), `timeout`, `output` (a line that is no result of a task given, or too much output) or `spawn` (the command could not be started); `exit` is `null` for the last three; `message` says what went wrong in a few words (`exit code 3`, `ran past its 20 seconds and was stopped`); `stderr` is the end of what the command wrote to standard error. |
 | `waiting[].happened`   | `true`: the check printed the task; `false`: the check ran and did not; `null`: nothing was concluded, since the event has no check or its check failed. |
 | `waiting[].evidence`   | The text the check printed for the task, or `null`.                                        |
 | `happened`, `open`, `failed` | Counts: the waits whose event has happened, every other wait, the checks that failed. |

@@ -1157,7 +1157,7 @@ export function renderCheckBrief(result: CheckJson): string {
     if (failure === null) continue;
     const said = stderrLines(failure).at(-1);
     lines.push(
-      `check failed: ${failure.message}${said === undefined ? "" : `: ${said}`}`,
+      `check of ${row.event} failed: ${failure.message}${said === undefined ? "" : `: ${said}`}`,
     );
   }
   if (result.open > 0) lines.push(`${plural(result.open, "wait")} still open`);

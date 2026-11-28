@@ -611,7 +611,10 @@ export interface CheckFailureJson {
   reason: "exit" | "timeout" | "output" | "spawn";
   /** The exit code, for `exit`; else `null`. */
   exit: number | null;
-  /** What went wrong, in a sentence. */
+  /**
+   * What went wrong, in a few words that follow "the check failed:":
+   * `exit code 3`, `ran past its 20 seconds and was stopped`.
+   */
   message: string;
   /** What the command wrote to standard error, trimmed. */
   stderr: string;

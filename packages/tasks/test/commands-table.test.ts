@@ -153,7 +153,7 @@ const TABLE: Entry[] = [
   {
     row: "check [<event>…] [--every <age>] [--timeout <seconds>] [--brief]",
     path: ["check"],
-    args: ["[events...]"],
+    args: ["[event...]"],
     options: ["--every <age>", "--timeout <seconds>", "--brief"],
   },
   {

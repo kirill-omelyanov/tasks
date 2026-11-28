@@ -50,7 +50,7 @@ export function checkCommand(): Command {
       "the open waits of this tree by event, and whether each event has happened: runs the check of every event that has one and reports, changing nothing",
     )
     .argument(
-      "[events...]",
+      "[event...]",
       "only these events (default: every event a task waits for)",
     )
     .option(

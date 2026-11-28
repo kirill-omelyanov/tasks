@@ -555,7 +555,7 @@ process.exit(3);`,
       options: [],
       reason: "exit",
       exit: 3,
-      message: /^the check of landing ended with exit code 3$/,
+      message: /^exit code 3$/,
       stderr: "fatal: unable to reach the forge",
     },
     {
@@ -567,7 +567,7 @@ setTimeout(() => {}, 60_000);`,
       options: ["--timeout", "1"],
       reason: "timeout",
       exit: null,
-      message: /^the check of landing ran past its 1 second and was stopped$/,
+      message: /^ran past its 1 second and was stopped$/,
       stderr: "asking the forge…",
     },
     {
@@ -580,7 +580,7 @@ console.log("free\\tmerged as def456 (#13)");`,
       reason: "output",
       exit: null,
       message:
-        /^line 2 of the check of landing names "free", which is not a task that waits for landing$/,
+        /^line 2 of its output names "free", which is not a task that waits for landing$/,
       stderr: "",
     },
     {
@@ -590,7 +590,7 @@ console.log("free\\tmerged as def456 (#13)");`,
       reason: "output",
       exit: null,
       message:
-        /^line 1 of the check of landing names merged without evidence: a result is the task id, a tab and the evidence$/,
+        /^line 1 of its output names merged without evidence: a result is the task id, a tab and the evidence$/,
       stderr: "",
     },
   ];
@@ -731,7 +731,7 @@ process.exit(3);`,
     expect(printed.code).toBe(0);
     const lines = printed.stdout.trimEnd().split("\n");
     expect(lines.slice(0, 4)).toEqual([
-      "landing  ! check failed just now: the check of landing ended with exit code 3",
+      "landing  ! check failed just now: exit code 3",
       "  a person merges the change",
       "    fatal: unable to reach the forge",
       "    hint: check the network",
@@ -756,7 +756,7 @@ process.exit(3);`),
     const failed = await plain(sandbox, "check", "--brief");
     expect(failed.code).toBe(0);
     expect(failed.stdout).toBe(
-      "check failed: the check of landing ended with exit code 3: fatal: unable to reach the forge\n3 waits still open\n",
+      "check of landing failed: exit code 3: fatal: unable to reach the forge\n3 waits still open\n",
     );
   });
 

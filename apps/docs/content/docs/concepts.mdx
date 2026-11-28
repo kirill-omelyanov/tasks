@@ -255,8 +255,18 @@ tasks unwait partner-feed -m "answered on the 26th: the format is confirmed"
 tasks done refund-rounding -m "merged as abc123 (#12); docs: none needed"
 ```
 
-The CLI knows nothing of commits, pull requests or deploys, and never ends a wait or closes
-a task by itself: when an event counts as happened is the rule of each project.
+An event may carry a **check**: a command of the project that tells whether it has
+happened. [`tasks check`](/docs/reference/commands#tasks-check) runs the checks and reports
+which waiting tasks' event has happened, with the evidence each check gave:
+
+```txt
+payments/refund-rounding: landing happened: merged as abc123 (#12)
+2 waits still open
+```
+
+A check only reports. The CLI knows nothing of commits, pull requests or deploys, and never
+ends a wait or closes a task by itself: when an event counts as happened is the rule of
+each project, and whoever reads the report ends the wait, with the evidence.
 
 ## The resume point
 

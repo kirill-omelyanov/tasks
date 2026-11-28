@@ -23,6 +23,9 @@ import type {
   BlockedByJson,
   CollectionJson,
   AwaitedEventJson,
+  CheckEventJson,
+  CheckFailureJson,
+  CheckJson,
   DocsLocationJson,
   EventsJson,
   ExtraKeys,
@@ -1030,6 +1033,135 @@ export function renderEvents(
     ),
   );
   return aligned(lines);
+}
+
+/**
+ * A line a project's command wrote, as a terminal may print it: colour
+ * codes and control characters left out, so that what a check prints cannot
+ * move the cursor or repaint the screen.
+ */
+function printable(text: string): string {
+  return stripVTControlCharacters(text)
+    .replace(/\p{Cc}/gu, " ")
+    .trimEnd();
+}
+
+/** The lines of a failed check's standard error, without the empty ones. */
+function stderrLines(failure: CheckFailureJson): string[] {
+  return failure.stderr
+    .split("\n")
+    .map(printable)
+    .filter((line) => line.trim() !== "");
+}
+
+/** What the report of `check` says of an event beside its name. */
+function checkNotes(row: CheckEventJson, now: Date): string {
+  if (!row.listed) {
+    return `${out.yellow("!")} not listed in this tree's config.yml, so nothing checks it`;
+  }
+  const rule =
+    row.rule === null
+      ? []
+      : [`rule: ${row.rule.path}${row.rule.present ? "" : " (absent here)"}`];
+  if (!row.checked) {
+    return out.dim(["no check: the waits as recorded", ...rule].join(" · "));
+  }
+  if (row.check === null) return out.dim(["not run", ...rule].join(" · "));
+  const when = agoText(row.check.ran, now);
+  // A kept run is said to be one: `--every` spared the command.
+  const kept = row.check.fresh ? "" : ", not run again";
+  if (row.check.failure !== null) {
+    return `${out.yellow("!")} check failed ${when}${kept}: ${row.check.failure.message}`;
+  }
+  return out.dim([`checked ${when}${kept}`, ...rule].join(" · "));
+}
+
+/**
+ * The report of `check`: every open wait by event, as `events` lists them,
+ * with what the project's check said. A task whose event has happened says
+ * so, with the evidence on a line of its own; the others are waiting, which
+ * for an event without a check, or with one that failed, is all that is
+ * known.
+ */
+export function renderCheck(result: CheckJson, now: Date = new Date()): string {
+  if (result.events.length === 0) {
+    return ui.dim(
+      result.declared
+        ? "No task waits for an outside event: nothing to check."
+        : "This tree declares no events, so no task of it waits for one: nothing to check.",
+    );
+  }
+  const lines: Array<string[] | string> = [];
+  result.events.forEach((row, index) => {
+    if (index > 0) lines.push("");
+    lines.push(`${out.bold(row.event)}  ${checkNotes(row, now)}`);
+    if (row.description !== null) lines.push(`  ${row.description}`);
+    const failure = row.check?.failure ?? null;
+    if (failure !== null) {
+      for (const line of stderrLines(failure)) {
+        lines.push(`    ${out.dim(line)}`);
+      }
+    }
+    if (row.waiting.length === 0) {
+      lines.push(`  ${out.dim("no task waits for it")}`);
+    }
+    for (const wait of row.waiting) {
+      lines.push([
+        `  ${wait.id}`,
+        wait.happened === true ? out.green("happened") : "waiting",
+        wait.by ?? out.dim("—"),
+        out.dim(compactAge(wait.since, now)),
+        // The wait is a label where another situation comes first.
+        wait.situation === "awaiting" ? "" : out.dim(wait.situation),
+        wait.title,
+      ]);
+      if (wait.happened === true && wait.evidence !== null) {
+        lines.push(`    ${printable(wait.evidence)}`);
+      }
+    }
+  });
+  const parts = [
+    ...(result.happened > 0 ? [`${result.happened} happened`] : []),
+    result.open === 0 ? "none still waiting" : `${result.open} still waiting`,
+    ...(result.failed > 0 ? [plural(result.failed, "check") + " failed"] : []),
+  ];
+  lines.push("", out.dim(parts.join(" · ")));
+  if (result.happened > 0) {
+    lines.push(
+      out.dim(
+        'A wait ends on its evidence, by the event\'s rule: tasks done <task> -m "…" when the task is finished, tasks claim <task> -m "…" when work remains.',
+      ),
+    );
+  }
+  return aligned(lines);
+}
+
+/**
+ * The short form of `check`, which a session start prints: what needs
+ * action and nothing else. A line for each wait whose event has happened,
+ * with the evidence; one for each check that failed; the number of waits
+ * still open; and nothing at all where no task waits.
+ */
+export function renderCheckBrief(result: CheckJson): string {
+  const lines: string[] = [];
+  for (const row of result.events) {
+    for (const wait of row.waiting) {
+      if (wait.happened !== true) continue;
+      lines.push(
+        `${wait.id}: ${row.event} happened: ${printable(wait.evidence ?? "")}`,
+      );
+    }
+  }
+  for (const row of result.events) {
+    const failure = row.check?.failure ?? null;
+    if (failure === null) continue;
+    const said = stderrLines(failure).at(-1);
+    lines.push(
+      `check failed: ${failure.message}${said === undefined ? "" : `: ${said}`}`,
+    );
+  }
+  if (result.open > 0) lines.push(`${plural(result.open, "wait")} still open`);
+  return lines.join("\n");
 }
 
 /** A field of a card: its label, its value (`null` leaves it out). */

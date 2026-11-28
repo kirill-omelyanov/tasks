@@ -27,6 +27,7 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
       ["log", "a task's history, or everything since a time"],
       ["actors", "who is around, and what each has"],
       ["events", "what the tree waits for outside it, and which tasks wait"],
+      ["check", "which awaited events have happened, by the project's checks"],
     ],
   },
   {

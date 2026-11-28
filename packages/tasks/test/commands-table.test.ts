@@ -151,6 +151,12 @@ const TABLE: Entry[] = [
   },
   { row: "events", path: ["events"], args: [], options: [] },
   {
+    row: "check [<event>…] [--every <age>] [--timeout <seconds>] [--brief]",
+    path: ["check"],
+    args: ["[events...]"],
+    options: ["--every <age>", "--timeout <seconds>", "--brief"],
+  },
+  {
     row: OVERVIEW_ROW,
     path: ["list"],
     args: [],
@@ -605,6 +611,32 @@ const RUNS: Run[] = [
       expect(json).toMatchObject({
         declared: true,
         events: [{ event: "landing", waiting: [{ id: "todo" }] }],
+      }),
+  },
+  {
+    // No event of this tree has a check: the waits are reported as recorded.
+    argv: ["check", "landing", "--every", "12h"],
+    setup: (s) =>
+      s.tree({
+        events: { landing: "the change is merged" },
+        tasks: {
+          todo: { created: "2026-01-01T00:00:00Z", waits: { for: "landing" } },
+        },
+      }),
+    check: (json) =>
+      expect(json).toMatchObject({
+        declared: true,
+        events: [
+          {
+            event: "landing",
+            checked: false,
+            check: null,
+            waiting: [{ id: "todo", happened: null, evidence: null }],
+          },
+        ],
+        happened: 0,
+        open: 1,
+        failed: 0,
       }),
   },
   { argv: ["list"], check: readyForAgent },

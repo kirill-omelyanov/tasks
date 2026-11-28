@@ -218,7 +218,8 @@ A command that ends a wait MUST record in its log entry the wait it ended: the e
 actor it named, and since when. A missing required message is a usage error, and `--force`
 does not lift it. `handoff`, `assign`, `unassign`, `priority`, `schedule`, `defer`, a
 relocation and the dependency edits leave a wait as it is. An implementation MUST NOT end a
-wait, or close a waiting task, by itself.
+wait, or close a waiting task, by itself: whether an awaited event has happened is asked with
+`check` ([Checks](/docs/spec/cli#checks)), which reports and changes nothing.
 
 <Callout type="info" title="Non-normative">
   `assignee` says who must act next and, by the same field, who alone may write to the task.

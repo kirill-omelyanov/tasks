@@ -324,6 +324,10 @@ describe("completion candidates: the project's own keys", () => {
     expect(await offered("wait", "a", "")).toEqual(events);
     expect(await offered("pause", "a", "--until", "")).toEqual(events);
     expect(await offered("wait", "a", "p")).toEqual(["partner-answer"]);
+    // `check` takes any number of them.
+    expect(await offered("check", "")).toEqual(events);
+    expect(await offered("check", "landing", "p")).toEqual(["partner-answer"]);
+    expect(await offered("list", "--event", "")).toEqual(events);
     // The actor a wait expects is one of the roster.
     expect(await offered("wait", "a", "landing", "--by", "")).toEqual([
       "alice",
@@ -423,7 +427,7 @@ describe("completion candidates: what it reads and writes", () => {
 });
 
 describe("the table of what each command takes", () => {
-  it("names every command whose first argument is a task or a path, and no command that is gone", () => {
+  it("names every command whose first argument is a task, a path or an event, and no command that is gone", () => {
     const program = buildCli();
     const leaves: Array<{ name: string; first: string | undefined }> = [];
     const walk = (
@@ -442,7 +446,7 @@ describe("the table of what each command takes", () => {
 
     const taking = leaves
       .filter(({ first }) =>
-        ["task", "path", "source", "alias"].includes(first ?? ""),
+        ["task", "path", "source", "alias", "events"].includes(first ?? ""),
       )
       .map(({ name }) => name)
       .sort();

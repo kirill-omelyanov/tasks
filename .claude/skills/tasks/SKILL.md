@@ -103,7 +103,15 @@ again. Subagents use the same name and token.
    names its case: `this-session`, `orphaned`, `elsewhere` (another live
    session, or unknown liveness), `inbox`, `awaited`; `ready --json` carries
    it too. An `awaited` row is a task whose wait names you: the step it waits
-   for is yours to take, as the event's description says, before new work. What
+   for is yours to take, as the event's description says, before new work.
+   After your claims and your inbox, read the report of `tasks check`, or run
+   it: it runs the project's own checks and says which waiting tasks' event has
+   happened, with the evidence. For each, act as the event's description and
+   rule say: when that finishes the task, finish it as any task (the
+   documentation, then `tasks done <task> -m "<what landed where>"`); when work
+   remains, `tasks claim <task> -m "<the reason>"`. A check that failed
+   concludes nothing: tell the person. For an event without a check the
+   evidence is a person's word or what you observed yourself. What
    was left for you is in a task's files: `## Notes` of `task.md`, `design.md`,
    `state.md`.
 2. **Claim before working, read before changing.** Your own orphan: `claim` it

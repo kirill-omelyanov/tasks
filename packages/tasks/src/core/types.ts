@@ -601,6 +601,74 @@ export interface EventsJson {
   events: EventJson[];
 }
 
+/** Why a check concluded nothing: how the project's command failed. */
+export interface CheckFailureJson {
+  /**
+   * `exit`: the command ended with a code other than zero; `timeout`: it ran
+   * past its time; `output`: a line of its output is no result of a waiting
+   * task; `spawn`: it could not be started.
+   */
+  reason: "exit" | "timeout" | "output" | "spawn";
+  /** The exit code, for `exit`; else `null`. */
+  exit: number | null;
+  /** What went wrong, in a sentence. */
+  message: string;
+  /** What the command wrote to standard error, trimmed. */
+  stderr: string;
+}
+
+/** One run of an event's check: when, and whether it concluded anything. */
+export interface CheckRunJson {
+  /** When the command ran. */
+  ran: string;
+  /** `false` when this is the result kept from an earlier run (`--every`). */
+  fresh: boolean;
+  /** `null` when the check ran to its end and its output was understood. */
+  failure: CheckFailureJson | null;
+}
+
+/** One open wait in the report of `check`. */
+export interface CheckWaitJson extends EventWaitJson {
+  /**
+   * `true`: the check reported that the event has happened for this task;
+   * `false`: the check ran and did not report it; `null`: nothing was
+   * concluded, the event has no check or its check failed.
+   */
+  happened: boolean | null;
+  /** What the check printed for the task, or `null`. */
+  evidence: string | null;
+}
+
+/**
+ * One event of the report of `check`: a row of the events object, with the
+ * run its report rests on and, for each waiting task, what that run said.
+ */
+export interface CheckEventJson extends Omit<EventJson, "waiting"> {
+  /**
+   * The run of the event's check this report rests on; `null` when nothing
+   * checked the event: it has no check, or no task waits for it.
+   */
+  check: CheckRunJson | null;
+  /** The open tasks that wait for the event, oldest wait first. */
+  waiting: CheckWaitJson[];
+}
+
+export interface CheckJson {
+  /** Whether the tree's `config.yml` has the `events:` key at all. */
+  declared: boolean;
+  /**
+   * The events open tasks wait for, declared ones first in their order; the
+   * events the command line named, when it named any.
+   */
+  events: CheckEventJson[];
+  /** Waits whose event a check reported as happened. */
+  happened: number;
+  /** Waits still open: every other one. */
+  open: number;
+  /** Checks that failed and concluded nothing. */
+  failed: number;
+}
+
 /* ------------------------------------------------------------------------ */
 /* Validation, session-check, session-end                                   */
 /* ------------------------------------------------------------------------ */

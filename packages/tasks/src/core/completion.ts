@@ -110,6 +110,7 @@ export const COMMAND_ARGUMENTS: Readonly<Record<string, Arguments>> = {
   unset: { slots: ["open"], rest: "key" },
   wait: { slots: ["open", "event"] },
   unwait: ONE_OPEN,
+  check: { slots: [], rest: "event" },
   migrate: { slots: ["alias"] },
 };
 

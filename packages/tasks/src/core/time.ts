@@ -84,6 +84,23 @@ export function parseSince(
   );
 }
 
+/**
+ * A duration as milliseconds: `<n>m`, `<n>h`, `<n>d` or `<n>w`, the grammar
+ * of `--since`. `flag` names the option in the usage error.
+ */
+export function parseDuration(arg: string, flag: string): number {
+  const duration = DURATION_PATTERN.exec(arg);
+  const amount = duration === null ? Number.NaN : Number(duration[1]);
+  const span = duration === null ? Number.NaN : amount * UNIT_MS[duration[2]!]!;
+  if (!Number.isSafeInteger(span)) {
+    throw TaskError.usage(
+      `Invalid ${flag} "${arg}": expected a duration such as 30m, 12h, 7d or 2w.`,
+      { option: flag, value: arg },
+    );
+  }
+  return span;
+}
+
 /** The canonical timestamp `days` days before `now`. */
 export function daysBefore(days: number, now: Date = new Date()): string {
   return formatIso(new Date(now.getTime() - days * UNIT_MS["d"]!));

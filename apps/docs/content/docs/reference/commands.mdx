@@ -442,8 +442,96 @@ partner-answer
 A task that waits while another situation comes first (`parked`, `backlog`, `held`) is listed
 with that word. An event a task still waits for although the list no longer has it is shown
 after the others, flagged as not listed. The command reads this tree alone, since each tree
-declares its own events, and it runs nothing: whether an event has happened is not its
-question. In a tree that declares no events it says so and exits `0`.
+declares its own events, and it runs nothing: whether an event has happened is the question
+of [`tasks check`](#tasks-check). In a tree that declares no events it says so and exits `0`.
+
+### `tasks check`
+
+```sh
+tasks check [<event>…] [--every <age>] [--timeout <seconds>] [--brief] [--json]
+```
+
+Whether what the tree waits for has happened. It lists every open wait by event, as
+`tasks events` does, and for an event that has a
+[`check`](/docs/reference/configuration#events) it asks the project first: it runs the
+event's command once and says, for each task that waits for the event, whether it has
+happened, with the evidence the command gave.
+
+```txt
+landing  checked just now · rule: docs/tasks-rules.md
+  alice commits and opens the pull request; over when it is merged into main
+  payments/refund-rounding  happened  alice  3d       Round refunds to the cent
+    merged as abc123 (#12)
+  payments/tax-report       waiting   alice  4d       Tax report
+
+partner-answer  no check: the waits as recorded
+  the partner owes a reply
+  imports/partner-feed      waiting   —      9d       Import the partner feed
+
+1 happened · 2 still waiting
+```
+
+It reports and changes nothing: no transition, no log entry, no field. A task whose event
+has happened still waits until someone ends the wait with the evidence — `tasks done` when
+that finishes the task, `tasks claim -m` when work remains, `tasks unwait` otherwise — so
+the report repeats until someone acts.
+
+**The check command.** A check is a command of the repository, written by the project: the
+CLI knows nothing of commits, pull requests or deploys. `tasks check` runs it through the
+shell, from the project root, once for the event, with the tasks that wait for it on
+standard input as a JSON array of [task objects](/docs/reference/json-contract#the-task-object),
+so it reads each task's `waits` and the project's own keys under `custom_fields`. It prints
+one line for each task whose event has happened: the task id, a tab, the evidence in one
+line. A task it does not print is still waiting. A project that works through pull requests
+and records each one with `tasks set <task> pr=12` might check `landing` like this:
+
+```sh
+#!/bin/sh
+# .tasks/rules/landing.sh: the waiting tasks whose pull request is merged.
+jq -r '.[] | select(.custom_fields.pr != null) | "\(.id)\t\(.custom_fields.pr)"' |
+  while IFS="$(printf '\t')" read -r id pr; do
+    sha=$(gh pr view "$pr" --json mergeCommit --jq '.mergeCommit.oid // ""') || exit 1
+    if [ -n "$sha" ]; then
+      printf '%s\tmerged as %s (#%s)\n' "$id" "$sha" "$pr"
+    fi
+  done
+```
+
+Exit `0` means the check ran. Any other exit, a run past the time limit, or a line that is
+not such a result for a task it was given means the check **failed**: the report says so,
+with what the command wrote to standard error, and concludes nothing about its tasks.
+
+```txt
+landing  ! check failed just now: the check of landing ended with exit code 1
+  alice commits and opens the pull request; over when it is merged into main
+    could not resolve host: api.github.com
+  payments/refund-rounding  waiting   alice  3d       Round refunds to the cent
+```
+
+A failed check is part of the report and the exit code stays `0`. Only a wrong command line
+is exit `2`: an event the tree neither lists nor waits for, a malformed option.
+
+| Option                | Effect                                                                                    |
+| --------------------- | ----------------------------------------------------------------------------------------- |
+| `<event>…`            | Only these events: their waits, and their checks alone.                                   |
+| `--every <age>`       | Keep to a check's last run in this working copy while it is younger than `<age>` (`12h`, `30m`, `2d`) and covered every task that waits for the event now: report what it said instead of running it again. A wait set since that run, or ended and set again, runs the check. A failed run is kept too, so a check that hangs or cannot reach its source costs its time once in the interval. Without the option every check runs. |
+| `--timeout <seconds>` | How long each command may run before it is stopped, with whatever it started, and reported as failed: `20` by default, at most `3600`. |
+| `--brief`             | The short text form a session start prints: one line for each wait whose event has happened, one for each failed check, the number of waits still open, and nothing at all where no task waits. `--json` carries the whole report either way. |
+
+```txt
+payments/refund-rounding: landing happened: merged as abc123 (#12)
+2 waits still open
+```
+
+What `--every` keeps is `.tasks/.locks/checks.json`, beside the session files: private to
+the working copy, never committed, safe to delete. It spares a run and decides nothing: a
+task waits until someone ends its wait, whatever a kept result says.
+
+**Only `tasks check` runs a check.** No other command executes anything from the tree:
+`mine`, `events`, `list`, `show`, `resume` and `validate` read it and run nothing. A check is
+code of the repository, trusted as its hooks are: read it before the first run in a
+repository you do not know. The command reads this tree alone, and in a tree that declares
+no events it reports nothing and exits `0`.
 
 ### `tasks list`
 

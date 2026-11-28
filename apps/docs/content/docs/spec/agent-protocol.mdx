@@ -43,7 +43,14 @@ everyone else and may be taken over.
    given only in a transition's message is preserved under `## Notes` before the claim, where a
    note already is; only then new work. A task whose `yours` is `awaited` waits for a step of
    the agent's own ([Waits](/docs/spec/lifecycle#waits)): the agent takes that step as the
-   event's description and rule say, before new work. An orphan is
+   event's description and rule say, before new work. After the claims and the inbox, and
+   before new work, the agent reads the report of `check` ([Checks](/docs/spec/cli#checks)):
+   the one a session start printed, or its own run. For a wait whose event has happened it
+   acts as the event's description and rule say: when that finishes the task, it finishes it
+   as any task, documentation first and then `done` naming what landed where; when work
+   remains, it claims the task with the reason. A failed check concludes nothing and is
+   reported to the person; for an event without a check the evidence is a person's word or
+   what the agent observed itself. An orphan is
    taken over one at a time, only what the agent
    will work on now; a task held by another live session is not the agent's, a claim of unknown
    liveness is reported to the person, never forced, and another actor's orphaned claim is taken

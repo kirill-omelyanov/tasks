@@ -43,7 +43,9 @@ assignees and the tree's owners, the start gate, session recording, the liveness
 cascade liveness rule;
 implement `handoff`, `session-check`, `heartbeat` and `session-end`; in a tree that declares
 `events`, set and end [waits](/docs/spec/lifecycle#waits) with their refusals, their required
-messages and the record of the wait a command ended, and never end one by itself; detect at
+messages and the record of the wait a command ended, and never end one by itself; execute
+nothing a tree names except, where it runs them, the [checks](/docs/spec/cli#checks) of its
+events, which is OPTIONAL, and those only on `check`, which changes nothing in the tree; detect at
 least the [validation](/docs/spec/task-file#validation) findings at the given severities and confine repair to
 `index.md`; archive subtrees with path reservation, merge and dependent checks, and purge them;
 migrate v1 trees. A Manager that exposes a command line MUST satisfy the
@@ -79,7 +81,9 @@ once; that a parent with an open child and a child of a `BACKLOG` epic are both 
 that a waiting task is absent from `ready`, is not taken by `claim --next`, holds its subtree,
 is claimed only with a message and stays writable by whoever could write to it; that the
 commands of a wait are refused in a tree that does not declare `events`, and that a `waits`
-key there survives a round trip as a key of the project's own;
+key there survives a round trip as a key of the project's own; that `check`, where it runs a
+project's commands, changes no file of the tree; that a failed check concludes nothing about
+its tasks and leaves the exit code at `0`; that no command but `check` runs a check;
 that `claim --next` under contention hands every agent a different task; that a `state` write by a
 superseded session is refused; that a heartbeat written in a
 listing tree keeps a claim in a listed tree live; that `cancel` lists the dependents it stranded;

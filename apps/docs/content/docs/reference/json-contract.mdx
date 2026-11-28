@@ -524,6 +524,30 @@ oldest wait first, each with `id`, `title`, `situation`, `by` (the actor the wai
 follows, by name, with `listed: false`. The document describes this tree alone; in a tree
 that declares no events it is `{ "declared": false, "events": [] }`.
 
+### `check`
+
+```json
+{ "declared": true, "events": [ { "event": "landing", "listed": true, "description": "alice commits and opens the pull request; over when it is merged", "rule": { "path": "docs/tasks-rules.md", "present": true }, "checked": true, "check": { "ran": "2026-11-28T09:14:00Z", "fresh": true, "failure": null }, "waiting": [ { "id": "payments/refund-rounding", "title": "Round refunds to the cent", "situation": "awaiting", "by": "alice", "since": "2026-11-25T23:48:15Z", "happened": true, "evidence": "merged as abc123 (#12)" } ] } ], "happened": 1, "open": 0, "failed": 0 }
+```
+
+The rows of [`events`](#events) for the events that open tasks wait for, in the same order
+(or for the events named on the command line, in the order given), each with what its check
+said:
+
+| Field                  | Notes                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------ |
+| `check`                | The run the row rests on, or `null` when nothing checked the event: it has no `check`, or no task waits for it. |
+| `check.ran`            | When the command ran.                                                                      |
+| `check.fresh`          | `true` when it ran in this invocation, `false` when `--every` kept to an earlier run.      |
+| `check.failure`        | `null` when the check ran; else `{reason, exit, message, stderr}`: `reason` is `exit` (a code other than zero, in `exit`), `timeout`, `output` (a line that is no result of a task given, or too much output) or `spawn` (the command could not be started); `exit` is `null` for the last three; `message` says what went wrong; `stderr` is the end of what the command wrote to standard error. |
+| `waiting[].happened`   | `true`: the check printed the task; `false`: the check ran and did not; `null`: nothing was concluded, since the event has no check or its check failed. |
+| `waiting[].evidence`   | The text the check printed for the task, or `null`.                                        |
+| `happened`, `open`, `failed` | Counts: the waits whose event has happened, every other wait, the checks that failed. |
+
+A failed check does not change the exit code, which is `0`. `--brief` shapes the text form
+only: the document is the same. In a tree that declares no events it is
+`{ "declared": false, "events": [], "happened": 0, "open": 0, "failed": 0 }`.
+
 ### `state`
 
 ```json

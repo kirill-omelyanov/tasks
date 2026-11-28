@@ -22,7 +22,7 @@ enough. The normative text is at https://agenttasks.dev/docs/spec.
     <anything else>   workspace content, never parsed
     <segment>/        a child task, a group, or workspace content
   .archive/           archived tasks at their former paths; the paths stay reserved; read with --archived
-  .locks/             tree.lock and sessions/<token>; never committed
+  .locks/             tree.lock, sessions/<token>, checks.json; never committed
 ```
 
 - Directory names that take part in the tree match `^[a-z0-9][a-z0-9-]*$`; the
@@ -255,6 +255,19 @@ its rule in one line, or as `{ description, rule, check }`: `rule` is where the
 rule is written, `check` a command of the project that tells whether the event
 has happened. The key declares by being there, even empty; without it no task
 waits and the commands of a wait are usage errors.
+
+Only `tasks check` runs a check, once for an event with a waiting task:
+through the shell, from the project root, the event's waiting tasks on stdin
+as a JSON array of task objects (`waits`, `custom_fields`). The command prints
+`<task id><tab><evidence>` for each task whose event has happened; exit `0`
+means it ran, and any other exit, a run past the time limit (`--timeout`, 20
+seconds by default) or a line that is no such result means it failed: the
+report says so, with its stderr, and concludes nothing. `check` changes
+nothing in the tree and exits `0` either way; whoever reads the report ends
+the wait with the evidence. `--every 12h` keeps to a recent run
+(`.locks/checks.json`, transient, holds no truth) unless a wait was set since;
+a failed run is kept for the interval too. A check is code of the repository,
+trusted as its hooks are: no other command executes anything from the tree.
 
 `custom_fields` lists the project's own frontmatter keys: once any is listed,
 `validate` reports a key outside the list as an error (`undeclared-key`) and a

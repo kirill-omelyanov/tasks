@@ -215,6 +215,78 @@ An event that a task still waits for although the configuration no longer lists 
 listed ones, by name, with `listed: false`. The object describes the local tree: each tree
 declares its events for itself.
 
+## Checks
+
+An event's `check` ([Events](/docs/spec/configuration#events)) is a command of the project that
+tells, for the tasks that wait for the event, whether it has happened. Running checks is
+OPTIONAL: an implementation that will not execute a project's commands MUST still accept the
+key and report the waits. An implementation that runs them MUST run them only for `check`: no
+other command executes anything a tree names, so reading a tree never runs code from it. A
+check is code of the repository, trusted as its hooks are.
+
+For each checked event that at least one open task waits for, `check` runs the event's command
+once:
+
+- through the shell, with the project root as the working directory;
+- with those tasks on standard input, as a JSON array of
+  [task objects](/docs/spec/cli#task-object) with derived conditions, oldest wait first, so that
+  the command reads each task's `waits` and the project's own keys in `custom_fields`;
+- for no longer than a time limit that applies to each command: a few tens of seconds at most
+  by default, which the caller MAY change (`--timeout <seconds>`), so that a check that hangs
+  cannot hold up a session start.
+
+The command prints one line for each task whose event has happened: the task's id, a tab, and
+the evidence as one line of text. A task it does not print is still waiting. Exit code `0`
+means the check ran. Any other exit code, a run past the time limit, or a line that is not such
+a result for one of the tasks given means the check **failed**: the report MUST say so, with
+what the command wrote to standard error, and MUST conclude nothing about the event's tasks. A
+failed check is part of the report: the exit code of `check` is `0` unless the invocation
+itself is invalid.
+
+A check reports and nothing more. `check` MUST NOT change the tree: no transition, no log
+entry, no field. Whoever reads the report ends the wait, with the evidence in the message
+([Waits](/docs/spec/lifecycle#waits)).
+
+`--every <age>` takes a duration in the grammar of `--since` (`12h`) and spares a command a
+run when its last run in this working copy is younger than that and covered every task that
+waits for its event now; the results kept from that run are then reported. An implementation
+that offers it keeps under `.locks/` ([Directory layout](/docs/spec/layout)) the last run of
+each event's command: when it ran, whether it failed, and its result for each task, by the
+task's id and the `since` of its wait. A wait set after that run, or ended and set again, is
+not covered and forces a run. A failed run is kept too and reported as failed until the
+interval has passed, so that a check that hangs or cannot reach its source costs its time once
+in an interval and not at every session start. Without the option every command runs. What is
+kept spares a run and holds no truth, as nothing outside the committed tree does
+([Overview](/docs/spec)): a task waits until an actor ends its wait, whatever a kept result
+says.
+
+## Check report
+
+```json
+{ "declared": true, "events": [ { "event": "landing", "listed": true, "description": "alice commits and opens the pull request; over when it is merged", "rule": { "path": "docs/tasks-rules.md", "present": true }, "checked": true, "check": { "ran": "2026-11-28T09:14:00Z", "fresh": true, "failure": null }, "waiting": [ { "id": "payments/refund-rounding", "title": "Round refunds to the cent", "situation": "awaiting", "by": "alice", "since": "2026-11-25T23:48:15Z", "happened": true, "evidence": "merged as abc123 (#12)" } ] } ], "happened": 1, "open": 0, "failed": 0 }
+```
+
+`declared` is as in the [events object](/docs/spec/cli#events-object). `events` lists the events
+that open tasks wait for, in that object's order, or the events the invocation named, in the
+order given; each is a row of that object with two additions. `check` is the run the row rests
+on: `ran`, when the command ran; `fresh`, `false` when the result is one kept from an earlier
+run; and `failure`, `null` when the check ran, else `{ reason, exit, message, stderr }`, where
+`reason` is `exit` (with the code in `exit`, which is otherwise `null`), `timeout`, `output` or
+`spawn` (the command could not be started), `message` says what went wrong and `stderr` is the
+end of what the command wrote to standard error. `check` is `null` when nothing checked the
+event: it has no check, no task waits for it, or the implementation runs none. Each task under
+`waiting` adds `happened` — `true` when the check printed it, `false` when the check ran and
+did not, `null` when nothing was concluded — and `evidence`, the text the check printed for
+it, or `null`. `happened`, `open` and `failed` count the waits whose event has happened, every
+other wait, and the checks that failed. Like the events object, the report describes the local
+tree.
+
+`--brief` is the short text form a session start prints
+([Harness integration](/docs/spec/harness)): one line for each wait whose event has happened,
+with the task's id and the evidence; one for each failed check; the number of waits still
+open; and no output at all where no task waits. It shapes the output for a person or an agent,
+which is not contract; `--json` carries the whole report whatever the form.
+
 ## Commands
 
 Command names are not contract — only the JSON shapes and exit codes are — but an implementation
@@ -234,6 +306,7 @@ directory for [discovery](/docs/spec/layout#discovery).
 | `mine [--as <actor>] [--local] [--ids full\|short]` | What is on the actor: the open tasks whose assignee or claimant they are and, in a tree that declares `events`, the ones whose wait names them (the tasks whose `yours` is not `null`), each with its situation and liveness; a wait that names nobody is in nobody's `mine`; its JSON carries each task's last log entry as `last_entry`; `--ids` as for `ready`. |
 | `actors [--local]` | OPTIONAL, RECOMMENDED: the actors `config.yml` lists, each with its description and its open tasks, then every other actor an open task names, and the caller: the [actors object](/docs/spec/cli#actors-object). |
 | `events` | OPTIONAL, RECOMMENDED: the outside events `config.yml` declares, each with its description, its rule and whether it has a check, and the open tasks that wait for it, oldest first: the [events object](/docs/spec/cli#events-object). It reads the local tree and executes nothing; in a tree that declares no `events` it lists none and succeeds. |
+| `check [<event>…] [--every <age>] [--timeout <seconds>] [--brief]` | OPTIONAL: every open wait of the local tree by event and, for an event that has a `check`, whether the event has happened for each task that waits for it: the [check report](/docs/spec/cli#check-report). It runs the command of each checked event that a task waits for, as [Checks](/docs/spec/cli#checks) defines, and changes nothing in the tree; an event without a check is reported with its waits as recorded. `<event>…` keeps the report to the events named, each one the tree lists or a task waits for; `--every <age>` keeps to a command's last run while it is younger than that and covers every task waiting now; `--timeout <seconds>` sets how long each command may run; `--brief` prints the short text form. A failed check is part of the report and the exit code is `0`; in a tree that declares no `events` it reports nothing and succeeds. |
 | `list [--<situation>] [--active] [--priority <level>] [--updated-before <when>] [--created-since <when>] [--where <key>[=<value>] …] [--event <name>] [--sort created\|updated] [--reverse] [--depth <n> \| --top] [--ids full\|short]`, `tree [--sort created\|updated] [--reverse] [--depth <n> \| --top]` | Overviews by [situation](/docs/spec/lifecycle#situation); `list` filters by situation (`--parked`, `--blocked`, `--waiting`, …), by the `active` label (`--active`: an `IN_PROGRESS` task beneath), by effective priority (`--priority <level>`: that level or above, narrowing what the other filters select) and by time (`--updated-before`, `--created-since`: bounds in the grammar of `--since`, narrowing likewise) and by the project's own keys (`--where <key>`: the tasks that carry the key; `--where <key>=<value>`: that carry it with a scalar whose text is the value, so `pr: 12` and `pr: "12"` both match `pr=12` and a list or a mapping matches only the form without a value; repeatable, each narrowing likewise; a name that is not a possible key of the project's own, a defined field among them, is a usage error) and by the wait (`--event <name>`: the tasks whose [wait](/docs/spec/lifecycle#waits) names that event, whatever their situation, a deferred one included, where `--awaiting` selects the situation alone; narrowing likewise; a name the tree does not list is no error, since a wait may outlive its entry); `--sort created\|updated` orders by that timestamp, newest first, `--reverse` oldest first, among siblings in `tree`; `tree` nests by containment in its human output, gathers two or more siblings that share a group directory or a project alias under one line naming it (`ops/`, `api:`), and renders `finishes_after` entries under their task, tagged with their project; its JSON is the flat [collection object](/docs/spec/cli#collection-object). `--depth <n>` keeps the tasks whose containment depth is at most *n*, a task's depth being one more than the number of task ancestors it has within the scope (a listed tree counts from its root); `--top` is `--depth 1`: the tasks with no task ancestor there. `--ids` on `list` as for `ready`. |
 | `schedule [--dry-run]`, `defer [--dry-run]`, `claim [--next [--scope <path>]]`, `pause -m [--until <event> [--by <actor>]]`, `release`, `done -m`, `cancel -m [--dry-run]`, `reopen -m`, `handoff <actor> -m`, `assign <actor>`, `unassign`, `priority <level>`, `wait <event> [--by <actor>]`, `unwait -m` | The [transitions](/docs/spec/lifecycle#transitions); `--force` as defined under [Force](/docs/spec/lifecycle#force); `--dry-run`, on the three that cascade, performs every check, writes nothing and exits with the code the real run would have. `wait`, `unwait` and `pause --until` set and end a [wait](/docs/spec/lifecycle#waits), in a tree that declares `events`; `--by` names the actor expected to make the event happen. |
 | `dep add\|rm\|list <task> [<ref>…]` and `after add\|rm\|list <task> [<ref>…]` | Edit and inspect `depends_on` and `finishes_after` with the [mutation constraints](/docs/spec/dependencies#cycles); `<ref>` resolves like `<task>` ([addressing](/docs/spec/identity#command-line-addressing)) and is stored in full. |

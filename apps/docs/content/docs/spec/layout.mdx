@@ -35,7 +35,7 @@ tasks about it do not.
     <anything else>     workspace content, ignored by the scanner
     <segment>/          a child task, or a group, or workspace content
   .archive/             OPTIONAL archived tasks, mirroring live paths
-  .locks/               OPTIONAL transient lock and session files
+  .locks/               OPTIONAL transient lock, session and check-result files
 ```
 
 ## Segments, groups and tasks
@@ -118,7 +118,10 @@ An implementation:
 ## `.locks/`
 
 `.tasks/.locks/` holds the tree lock and the session registry (see
-[Concurrency](/docs/spec/layout#concurrency) and [Sessions and liveness](/docs/spec/sessions)). It MUST NOT be
+[Concurrency](/docs/spec/layout#concurrency) and [Sessions and liveness](/docs/spec/sessions)) and, where an
+implementation runs the checks of events, what their last runs said
+([Checks](/docs/spec/cli#checks)). None of it is truth: a kept check result spares a run, and a
+task waits until an actor ends its wait whatever that result says. It MUST NOT be
 committed to version control; an implementation that scaffolds a tree SHOULD write a
 `.tasks/.gitignore` containing `.locks/`.
 

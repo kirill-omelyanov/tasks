@@ -17,6 +17,7 @@ import type {
 import { applyTransition, claimNext } from "../src/core/transitions.js";
 import type {
   BlockedByJson,
+  CheckJson,
   CollectionJson,
   SessionCheckJson,
   SessionEndJson,
@@ -1722,6 +1723,141 @@ describe("Self-checking", () => {
       expect((await s.session("s1")("claim", "a")).code).toBe(0);
     },
   );
+
+  /**
+   * A tree with a checked event and two tasks that wait for it. The check is
+   * a script of the repository: it leaves a mark of its run, and then does
+   * what `body` says with `tasks`, the waiting tasks as it read them.
+   */
+  async function checkedBox(body: string): Promise<Sandbox> {
+    const s = await box({
+      events: {
+        landing: {
+          description: "the change is merged",
+          check: "node .tasks/checks/landing.mjs",
+        },
+      },
+      tasks: {
+        merged: { waits: { for: "landing" }, extra: { pr: 12 } },
+        pending: { status: "PAUSED", state: true, waits: { for: "landing" } },
+        free: {},
+      },
+    });
+    await s.write(
+      ".tasks/checks/landing.mjs",
+      `import fs from "node:fs";
+const tasks = JSON.parse(fs.readFileSync(0, "utf8"));
+fs.appendFileSync("check-ran.log", "ran\\n");
+${body}
+`,
+    );
+    return s;
+  }
+
+  /** Every file of the tree with its content, the transient `.locks/` aside. */
+  async function committedFiles(s: Sandbox): Promise<Record<string, string>> {
+    const out: Record<string, string> = {};
+    const walk = async (dir: string): Promise<void> => {
+      for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+        if (entry.name === ".locks") continue;
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) await walk(full);
+        else
+          out[path.relative(s.tasksDir, full)] = await fs.readFile(
+            full,
+            "utf8",
+          );
+      }
+    };
+    await walk(s.tasksDir);
+    return out;
+  }
+
+  const PRINTS_THE_MERGED = `for (const task of tasks) {
+  if (task.custom_fields?.pr !== undefined) console.log(task.id + "\\tmerged as abc123");
+}`;
+
+  clause(
+    "check, where it runs a project's commands, changes no file of the tree",
+    async () => {
+      const s = await checkedBox(PRINTS_THE_MERGED);
+      const before = await committedFiles(s);
+      const report = success<CheckJson>(
+        await s.session("s1")("check", "--json"),
+      );
+      expect(
+        report.events[0]!.waiting.map((wait) => [
+          wait.id,
+          wait.happened,
+          wait.evidence,
+        ]),
+      ).toEqual([
+        ["merged", true, "merged as abc123"],
+        ["pending", false, null],
+      ]);
+      // The event has happened, and the task still waits: an actor ends it.
+      expect(await committedFiles(s)).toEqual(before);
+      expect(
+        success<ShowJson>(await s.run("show", "merged", "--json")).situation,
+      ).toBe("awaiting");
+    },
+  );
+
+  clause(
+    "a failed check concludes nothing about its tasks and leaves the exit code at 0",
+    async () => {
+      for (const body of [
+        // It printed a result, and then failed.
+        `${PRINTS_THE_MERGED}\nprocess.exit(3);`,
+        // A line that is no result of a task that waits for the event.
+        `${PRINTS_THE_MERGED}\nconsole.log("free\\tmerged as def456");`,
+      ]) {
+        const s = await checkedBox(body);
+        const result = await s.run("check", "--json");
+        expect({ body, code: result.code }).toEqual({ body, code: 0 });
+        const report = success<CheckJson>(result);
+        expect(report).toMatchObject({ happened: 0, open: 2, failed: 1 });
+        expect(report.events[0]!.check!.failure).not.toBeNull();
+        expect(
+          report.events[0]!.waiting.map((wait) => [
+            wait.happened,
+            wait.evidence,
+          ]),
+        ).toEqual([
+          [null, null],
+          [null, null],
+        ]);
+        await s.cleanup();
+      }
+    },
+  );
+
+  clause("no command but check runs a check", async () => {
+    const s = await checkedBox(PRINTS_THE_MERGED);
+    const s1 = s.session("s1");
+    for (const argv of [
+      ["mine"],
+      ["events"],
+      ["list"],
+      ["list", "--event", "landing"],
+      ["tree"],
+      ["ready"],
+      ["show", "merged"],
+      ["resume", "pending"],
+      ["validate"],
+      ["wait", "free", "landing"],
+      ["unwait", "free", "-m", "merged as def456"],
+      ["claim", "pending", "-m", "review comments to address"],
+      ["pause", "pending", "--until", "landing", "-m", "ready again"],
+      ["done", "merged", "-m", "merged as abc123"],
+    ]) {
+      const result = await s1(...argv, "--json");
+      expect({ argv, code: result.code }).toEqual({ argv, code: 0 });
+    }
+    expect(await s.exists("check-ran.log")).toBe(false);
+    expect((await s1("check", "--json")).code).toBe(0);
+    expect(await s.exists("check-ran.log")).toBe(true);
+  });
 
   clause(
     "a move rewrites every reference in the local tree and in listed trees and reports the ones in trees it cannot write",

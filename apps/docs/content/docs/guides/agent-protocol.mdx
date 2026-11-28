@@ -111,6 +111,14 @@ left for you is in the task's files: `## Notes` of `task.md`, `design.md`, `stat
 - A claim of **unknown** liveness (`elsewhere` as well, with `liveness: "unknown"`) is
   reported to the person, never forced.
 - Another actor's orphaned claim is taken over only on the person's instruction.
+- **Then the waits whose event has happened.** After your claims and your inbox, read the
+  report of [`tasks check`](/docs/reference/commands#tasks-check), or run it: it says which
+  waiting tasks' event has happened, with the evidence. For each, act as the event's
+  description and rule say. When that finishes the task, finish it as any task: the
+  documentation, then `tasks done <task> -m "merged as abc123 (#12); docs: none needed"`.
+  When work remains, `tasks claim <task> -m "<the reason>"`. A check that failed concludes
+  nothing: tell the person. For an event without a check, the evidence is a person's word
+  or what you observed yourself.
 - **New work** comes last: `tasks claim --next`.
 
 </Step>

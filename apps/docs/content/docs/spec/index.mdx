@@ -61,6 +61,10 @@ Paragraphs marked **Non-normative** are explanation, not requirement.
   transitioned only by the assignee, the assignee of an ancestor, or an owner of the tree
   ([Authorization](/docs/spec/lifecycle#authorization)). **Owner** — a person the tree's
   configuration names among its `owners`.
+- **Event** — something that happens outside the tree and that a task may wait for: a merge, an
+  answer given elsewhere, a third party's reply. A tree declares its events in its
+  configuration ([Events](/docs/spec/configuration#events)). **Wait** — the record, on a task,
+  that it waits for one of them ([Waits](/docs/spec/lifecycle#waits)).
 - **Start gate** — the conditions under which a task may be claimed. **Finish gate** — the
   conditions under which a task may be done. **Situation** — the one word an overview says about
   a task, computed from its status and its surroundings (see [Situation](/docs/spec/lifecycle#situation)).
@@ -95,6 +99,16 @@ The `owners` key of [Configuration](/docs/spec/configuration#owners) is such a r
 names owners lets them write to the task as well, and a tree without the key is authorized as
 before.
 
+The `events` key of [Configuration](/docs/spec/configuration#events) is an addition. A tree
+that declares it gains the field `waits` ([Fields](/docs/spec/task-file#fields)), the situation
+`awaiting` and the rules under [Waits](/docs/spec/lifecycle#waits): a waiting task is not
+ready, holds its subtree, and is claimed only with a message. None of this tightens a
+constraint on anything that existed. The rules bind only a task that carries the new field;
+the field is defined only in a tree that declares the key; and an implementation that does
+not know the key refuses the tree, as the paragraph above requires, rather than show a waiting
+task as ready. A tree without the key is read and written exactly as before, and the name
+`waits` is there one more key of the project's own.
+
 ## Design constraints
 
 These are the properties the rest of the specification exists to preserve.
@@ -120,8 +134,9 @@ These are the properties the rest of the specification exists to preserve.
 <Callout type="info" title="Non-normative">
   v1 made statuses configurable and bound commands to "roles" because it had no
   hierarchy: every workflow stage had to be a status. v2 has children for stages that are work,
-  `PAUSED` + `assignee` for stages that are waiting on a person, and `state.md` for narrative
-  sub-state, so the lifecycle can be fixed. A fixed vocabulary reads the same in every project,
+  `PAUSED` + `assignee` for stages that are waiting on a person, a wait for stages that depend
+  on something outside the tree, and `state.md` for narrative sub-state, so the lifecycle can
+  be fixed. A fixed vocabulary reads the same in every project,
   greps without configuration, needs no foreign configuration to judge a cross-repository
   dependency, and lets an agent skill skip reading configuration altogether.
 </Callout>

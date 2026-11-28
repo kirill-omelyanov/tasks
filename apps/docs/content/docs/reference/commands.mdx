@@ -341,8 +341,8 @@ tasks ready [--scope <path>] [--all] [--local] [--priority <level>] [--ids full|
 
 The tasks free for you — the calling actor — to take, best first: effective priority,
 then `PAUSED` before `TODO`, then oldest. A task is ready when it is `TODO` or `PAUSED`,
-its start gate is satisfied, it is assigned to nobody or to you, it has no open child,
-and no ancestor is claimed or assigned. With `projects:` configured and no scope in force,
+its start gate is satisfied, it is assigned to nobody or to you, it waits for no outside
+event, it has no open child, and no ancestor is claimed, assigned or waiting. With `projects:` configured and no scope in force,
 listed trees are included, their ids carry the alias and the footer says how many rows came
 from them (`41 tasks · 38 from projects api`). A scope, given or configured, is a path of the
 local tree and keeps the set to it; `--all` lifts a configured scope and spans again.
@@ -413,7 +413,8 @@ word, or by the `active` label, and combine with OR:
 | `--blocked`   | blocked by a dependency                         |
 | `--waiting`   | paused, waiting for their assignee              |
 | `--assigned`  | assigned to someone and not paused              |
-| `--held`      | held by a claimed or assigned ancestor          |
+| `--held`      | held by a claimed, assigned or waiting ancestor |
+| `--awaiting`  | waiting for an outside event the tree declares  |
 | `--working`   | claimed                                         |
 | `--active`    | a claimed task beneath them (the label, not a situation) |
 | `--parked`    | `BACKLOG` with started work                     |
@@ -634,7 +635,7 @@ an ancestor, or an [owner](/docs/reference/configuration#owners) of the tree whe
 | --------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------- |
 | `schedule`            | `BACKLOG` → `PAUSED` with a `state.md`, else `TODO`                      | no `BACKLOG` ancestor                                                         | authorization                                         |
 | `defer`               | `TODO`, `PAUSED` → `BACKLOG`                                             | no live or unknown claim beneath that is not yours                            | authorization, claims beneath                         |
-| `claim`               | `BACKLOG`, `TODO`, `PAUSED` → `IN_PROGRESS`                              | start gate; parent open; no `BACKLOG` ancestor; no claimed or assigned ancestor (a takeover skips these) | authorization, a live or unknown claim, start gate, hold |
+| `claim`               | `BACKLOG`, `TODO`, `PAUSED` → `IN_PROGRESS`                              | start gate; parent open; no `BACKLOG` ancestor; no claimed, assigned or waiting ancestor (a takeover skips these) | authorization, a live or unknown claim, start gate, hold |
 | `pause`               | `IN_PROGRESS` → `PAUSED`                                                 | `state.md` exists; message                                                    | authorization                                         |
 | `release`             | `IN_PROGRESS` → `TODO`                                                   | no `state.md`                                                                 | authorization                                         |
 | `done`                | any open → `DONE`                                                        | start gate; finish gate; message                                              | authorization, start gate                             |
@@ -730,7 +731,7 @@ task or group of the local tree: a mistyped scope claims nothing, in no tree. Wh
 claimed task has open descendants, the result reports how many it now holds (`holds`).
 
 **Fails** with exit `4` for an unsatisfied start gate (`start-gate`, with `blocked_by`),
-a claimed or assigned ancestor (`held`), a `BACKLOG` ancestor (`backlog-ancestor`), a
+a claimed, assigned or waiting ancestor (`held`), a `BACKLOG` ancestor (`backlog-ancestor`), a
 resolved ancestor (`resolved-ancestor`), and an illegal status (`illegal-transition`).
 
 ### `tasks pause`

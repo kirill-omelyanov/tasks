@@ -86,6 +86,7 @@ number). The markdown body is **yours** — edit it freely.
 | `claimed_session` | session token or `null`              | `null`   | The claimant's session; `null` for a claim taken without one.                                 |
 | `created`         | timestamp                            | required | Creation time; never modified.                                                                |
 | `updated`         | timestamp                            | required | The last change to the frontmatter by the CLI.                                                |
+| `waits`           | `{for, by, since}`                   | absent   | In a tree that declares [`events`](/docs/reference/configuration#events) only: what the task waits for outside the tree. |
 
 The three claim fields are set and cleared together: all non-null while the task is
 `IN_PROGRESS` (except `claimed_session`, which may stay `null`), all `null` otherwise.
@@ -99,8 +100,10 @@ segment of its path. There is no `id` and no `phase` field: identity is the path
 Every write emits the frontmatter the same way, so repeated writes of unchanged state
 produce identical bytes and a diff shows only a change of meaning:
 
-1. The ten fields in the order of the table, then any key the file carried that the
-   convention does not define, in the order read, its value unchanged (a key that looks
+1. The ten fields in the order of the table; then `waits`, where the tree declares
+   `events` and the task has a wait, on one line:
+   `waits: {for: landing, by: alice, since: "2026-11-25T23:48:15Z"}`; then any key the file
+   carried that the convention does not define, in the order read, its value unchanged (a key that looks
    like an integer comes first among them, in JavaScript object order).
 2. Lists as flow sequences: `[a, b]`, or `[]`.
 3. Timestamps double-quoted, ISO 8601 UTC at second precision with `Z`; `null` for an

@@ -59,6 +59,7 @@ into date objects.
 | `claimed_session` | string \| null | default `null` | The session token of the claimant, when known. |
 | `created` | timestamp | yes | Creation time; never modified. |
 | `updated` | timestamp | yes | Time of the last mutation of the frontmatter by an implementation. |
+| `waits` | mapping | no | In a tree that declares `events` only ([Configuration](/docs/spec/configuration#events)): what the task waits for outside the tree. `for` is the event; `by`, OPTIONAL, the actor expected to make it happen; `since`, a timestamp, when the wait was set. Absent when the task waits for nothing. See [Waits](/docs/spec/lifecycle#waits). |
 
 Constraints:
 
@@ -68,6 +69,11 @@ Constraints:
   together by the transitions that enter and leave `IN_PROGRESS`.
 - `assignee` MAY be set in any status and is not cleared by transitions.
 - Timestamps are ISO 8601 UTC, second precision, `Z`-suffixed, serialized as quoted scalars.
+- `waits` is a field only in a tree whose configuration declares `events`. There its value MUST
+  be a mapping with `for` (a name matching `^[a-z0-9][a-z0-9-]*$`), `since` (a timestamp) and,
+  optionally, `by` (an actor), and no other key; a value that is anything else fails this
+  constraint, and the manifest is malformed. In a tree that does not declare the key the name
+  is not a field: a manifest that carries it carries one more key of the project's own.
 - `claimed_by`, `assignee` and `claimed_session` are opaque strings matching the pattern under
   [Actors](/docs/spec/sessions#actors); implementations MUST NOT interpret them.
 
@@ -105,7 +111,8 @@ and `## Notes`. The intended split, RECOMMENDED for authors and for agent skills
 
 When an implementation writes a manifest, the frontmatter MUST be emitted in canonical form:
 
-1. The ten fields above, in that order, followed by any keys present on read but not defined
+1. The ten fields above, in that order; then `waits`, in a tree that defines it and on a task
+   that has a wait; followed by any keys present on read but not defined
    here, in the order read (an implementation MAY place a key YAML reads as an integer first,
    quoted) and with their values re-emitted unchanged. An implementation MUST NOT
    interpret such keys, and MUST NOT add, change or remove one except when a caller names that
@@ -113,7 +120,9 @@ When an implementation writes a manifest, the frontmatter MUST be emitted in can
    command writes a string value as rule 4 says, keeps a replaced key in its place and appends a
    new one after the others. They are the project's own, and a task
    object carries them as `custom_fields` ([Task object](/docs/spec/cli#task-object)).
-2. Lists as flow sequences: `[a, b]`, or `[]` when empty.
+2. Lists as flow sequences: `[a, b]`, or `[]` when empty. The `waits` mapping likewise on one
+   line, as a flow mapping with its keys in the order `for`, `by`, `since` and without `by`
+   when the wait names nobody: `{for: landing, by: alice, since: "2026-11-25T23:48:15Z"}`.
 3. Timestamps always double-quoted; `null` for absent nullable values.
 4. Other scalars unquoted when they are unambiguous plain YAML, quoted otherwise.
 5. Comments are not preserved; the block is rewritten whole on every write.

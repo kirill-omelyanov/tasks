@@ -156,6 +156,7 @@ export function toTaskJson(
     claimed_session: fm.claimed_session,
     created: fm.created,
     updated: fm.updated,
+    ...(fm.waits ? { waits: { ...fm.waits } } : {}),
     ...customFields(task.extra),
     path: task.dir,
   };

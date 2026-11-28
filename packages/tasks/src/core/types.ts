@@ -162,13 +162,41 @@ export interface ActorEntry {
   description: string | null;
 }
 
+/** One entry of the events a tree declares under `events:`. */
+export interface EventEntry {
+  /** The one-line description, or `null` for a bare name. */
+  description: string | null;
+  /** Where the local rule is written, relative to the project root. */
+  rule: string | null;
+  /**
+   * The project's command that tells whether the event has happened; an
+   * event that has one is a checked event. Only `tasks check` runs it.
+   */
+  check: string | null;
+}
+
 /* ------------------------------------------------------------------------ */
 /* The manifest                                                             */
 /* ------------------------------------------------------------------------ */
 
 /**
- * The ten fields of `task.md`, in canonical order. Timestamps are ISO 8601
- * UTC at second precision with a `Z` suffix, kept as strings end to end.
+ * What a task waits for outside the tree: `waits` of `task.md`, a field of
+ * a tree that declares `events:` only. The wait says nothing about who may
+ * write to the task.
+ */
+export interface Wait {
+  /** The event, by the name the tree declares it under. */
+  for: string;
+  /** The actor expected to make the event happen, or `null`. */
+  by: string | null;
+  /** When the wait was set. */
+  since: string;
+}
+
+/**
+ * The fields of `task.md`, in canonical order: the ten every tree has, and
+ * `waits` where the tree declares `events:`. Timestamps are ISO 8601 UTC at
+ * second precision with a `Z` suffix, kept as strings end to end.
  */
 export interface Frontmatter {
   status: Status;
@@ -181,8 +209,21 @@ export interface Frontmatter {
   claimed_session: string | null;
   created: string;
   updated: string;
+  /**
+   * The eleventh field, defined only in a tree that declares `events:`:
+   * `null` there when the task waits for nothing, and `undefined` in a tree
+   * without the key, where the name `waits` is one of the project's own.
+   */
+  waits?: Wait | null;
 }
 
+/** The name of the field a tree that declares `events:` adds. */
+export const WAITS_KEY = "waits";
+
+/**
+ * The ten fields every tree has, in canonical order. `waits` is not among
+ * them: it is a field only where the tree declares `events:`.
+ */
 export const FRONTMATTER_KEYS: readonly (keyof Frontmatter)[] = [
   "status",
   "priority",
@@ -297,8 +338,9 @@ export interface Identity {
 /* ------------------------------------------------------------------------ */
 
 /**
- * The one word an overview says, in precedence order. `held`, `waiting`,
- * `assigned`, `blocked` and `open` carry their object in a separate field.
+ * The one word an overview says, in precedence order. `held`, `awaiting`,
+ * `waiting`, `assigned`, `blocked` and `open` carry their object in a
+ * separate field.
  */
 export const SITUATIONS = [
   "done",
@@ -307,6 +349,7 @@ export const SITUATIONS = [
   "parked",
   "backlog",
   "held",
+  "awaiting",
   "waiting",
   "assigned",
   "blocked",
@@ -386,6 +429,11 @@ export interface TaskJson extends Frontmatter {
   project: string | null;
   title: string;
   /**
+   * The wait of a task that has one, in a tree that declares `events:`.
+   * Absent otherwise, so a tree without waits keeps the shape it had.
+   */
+  waits?: Wait;
+  /**
    * The manifest's keys the convention does not define — the project's own —
    * as read, in read order. Absent when there are none, so a tree without
    * keys of its own keeps the shape it had.
@@ -399,7 +447,8 @@ export type TaskWithDerivedJson = TaskJson & Derived;
 
 /**
  * The keys of a task object, in the order `toTaskJson` writes them;
- * `custom_fields` only when the manifest has keys of its own.
+ * `waits` only on a task that has a wait, `custom_fields` only when the
+ * manifest has keys of its own.
  */
 export const TASK_JSON_KEYS: readonly (keyof TaskJson)[] = [
   "id",
@@ -408,6 +457,7 @@ export const TASK_JSON_KEYS: readonly (keyof TaskJson)[] = [
   "project",
   "title",
   ...FRONTMATTER_KEYS,
+  "waits",
   "custom_fields",
   "path",
 ];

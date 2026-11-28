@@ -101,6 +101,12 @@ version: 2
       type: "map of name → relative path",
       default: "{}",
     },
+    events: {
+      description:
+        "The outside events the tree's tasks may wait for, each with its rule in plain words and, optionally, where the rule is written and a command that checks it. The key declares by being present: without it no task waits.",
+      type: "map of event → line or null, or { description, rule, check }",
+      default: "absent",
+    },
     custom_fields: {
       description:
         "The project's own frontmatter keys, beside the ten the convention defines. Once any is listed, validate reports a key outside the list as an error and a listed one not at all, and set refuses one outside it; without the list an undefined key is a warning. A task object carries them as custom_fields; set and unset write them.",
@@ -272,6 +278,44 @@ clone. The key changes what an agent owes before `done`, not what the CLI allows
 
 Without the key, the protocol's general rule still applies: knowledge that must outlive the
 task goes into the project's documentation, wherever that is.
+
+### `events`
+
+```yaml
+events:
+  landing:
+    description: alice commits and opens the pull request; over when it is merged into main
+    rule: docs/tasks-rules.md
+    check: .tasks/rules/landing.sh
+  answer: alice answers in chat; quoted in the message
+  partner-answer: the partner owes a reply
+```
+
+The outside events this tree's tasks may wait for: a commit, a merge, a deploy, an answer
+given in chat, a third party's reply. The CLI knows none of them. The tree names its own and
+says, in one line each, what counts as the event having happened. Names match
+`^[a-z0-9][a-z0-9-]*$`. An entry is that line, or a mapping:
+
+- `description`: the rule in plain words — who makes the event happen, how it is
+  recognised, what follows.
+- `rule`: where the rule is written at length, as a path relative to the project root; an
+  absolute path is rejected. The CLI shows the path and never reads the file.
+- `check`: a command of the project that tells whether the event has happened. An event
+  that has one is a checked event; one without is reported by a person or an agent.
+
+Declaring the key is what lets a task wait. A task whose
+[`waits`](/docs/reference/file-format#taskmd) names an event reads
+`awaiting landing (alice)`, is in nobody's `ready`, and holds its subtree, while everyone
+who could write to it still can: a wait hands the task to nobody.
+
+The key declares by being there. `events:` with every entry commented out is still declared,
+so emptying the list releases no waiting task: a task that waits for an event the list no
+longer has goes on waiting. Removing the key switches waits off, and a `waits` line in a task
+file is then one more key of the project's own. Where the key is declared, `custom_fields`
+may not list `waits`.
+
+A `config.yml` that declares it is read by this version and later only: an earlier one
+refuses a `config.yml` key it does not know, rather than show a waiting task as ready.
 
 ### `custom_fields`
 

@@ -1365,12 +1365,15 @@ function holdRefusal(run: Run, task: Task, holder: Task): TaskError {
   const shown = run.shown(task.id);
   const ancestor = run.shown(holder.id);
   const fm = holder.frontmatter;
+  // A claim or an assignee first: a waiting holder is one that has neither.
   const why =
     fm.claimed_by !== null || fm.status === "IN_PROGRESS"
-      ? `claimed by ${fm.claimed_by ?? "nobody"}`
-      : `assigned to ${fm.assignee}`;
+      ? `is claimed by ${fm.claimed_by ?? "nobody"}: its work or decision comes first`
+      : fm.assignee !== null
+        ? `is assigned to ${fm.assignee}: its work or decision comes first`
+        : `waits for ${fm.waits?.for ?? "an outside event"}: what it waits for comes first`;
   return TaskError.conflict(
-    `${shown} is held by ${ancestor}, which is ${why}: its work or decision comes first. Pass --force to claim it anyway.`,
+    `${shown} is held by ${ancestor}, which ${why}. Pass --force to claim it anyway.`,
     { ...ancestorDetails(run, task, holder.id), kind: "held" },
   );
 }

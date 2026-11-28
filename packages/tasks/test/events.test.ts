@@ -1,0 +1,604 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { Config } from "../src/core/config.js";
+import { parseConfigText, renderConfig } from "../src/core/config.js";
+import { renderTaskFile, safeParseTaskFile } from "../src/core/frontmatter.js";
+import type { CollectionJson, TaskWithDerivedJson } from "../src/core/types.js";
+import { ACTOR_ENV } from "../src/core/types.js";
+import type { TaskError } from "../src/errors.js";
+import { isTaskError } from "../src/errors.js";
+import { FIXTURE_TIME, specFrontmatter } from "./fixtures.js";
+import type { TreeSpec } from "./fixtures.js";
+import type { CliResult, Sandbox } from "./helpers.js";
+import { PLAIN_TERMINAL_ENV, asTerminal, treeSandbox } from "./helpers.js";
+
+/**
+ * The reading side of waits on outside events: the `events` key of
+ * `config.yml`, the `waits` field it defines, and what a wait does to how a
+ * task reads. The commands that set and end a wait have their own file.
+ */
+
+let sandbox: Sandbox | undefined;
+
+afterEach(async () => {
+  await sandbox?.cleanup();
+  sandbox = undefined;
+});
+
+const FILE = "/repo/.tasks/config.yml";
+
+function v2(source: string): Config {
+  const detected = parseConfigText(source, FILE);
+  if (detected.kind !== "v2")
+    throw new Error(`expected v2, got ${detected.kind}`);
+  return detected.config;
+}
+
+function usage(fn: () => unknown): TaskError {
+  try {
+    fn();
+  } catch (err) {
+    if (isTaskError(err)) {
+      expect(err.exitCode).toBe(2);
+      return err;
+    }
+    throw err;
+  }
+  throw new Error("expected a usage error");
+}
+
+/* ------------------------------------------------------------------------ */
+/* The configuration key                                                    */
+/* ------------------------------------------------------------------------ */
+
+describe("events in config.yml", () => {
+  it("reads the events a tree declares: a description, nothing, or the long form", () => {
+    const config = v2(`version: 2
+events:
+  landing:
+    description: a person commits and merges the change; over when it is on the main branch
+    rule: docs/tasks-rules.md
+    check: .tasks/rules/landing.sh
+  answer: a person owes an answer outside the tree
+  partner-answer:
+`);
+    expect(Object.entries(config.events ?? {})).toEqual([
+      [
+        "landing",
+        {
+          description:
+            "a person commits and merges the change; over when it is on the main branch",
+          rule: "docs/tasks-rules.md",
+          check: ".tasks/rules/landing.sh",
+        },
+      ],
+      [
+        "answer",
+        {
+          description: "a person owes an answer outside the tree",
+          rule: null,
+          check: null,
+        },
+      ],
+      ["partner-answer", { description: null, rule: null, check: null }],
+    ]);
+  });
+
+  it("declares by being there: a key with no entry is not an absent key", () => {
+    expect(v2("version: 2\n").events).toBeNull();
+    // Every entry commented out leaves a null value; the key still declares.
+    expect(v2("version: 2\nevents:\n").events).toEqual({});
+    expect(v2("version: 2\nevents: {}\n").events).toEqual({});
+  });
+
+  it("refuses what is not a mapping of events", () => {
+    const error = usage(() => v2("version: 2\nevents: [landing]\n"));
+    expect(error.message).toContain("events must be a mapping");
+    expect(error.details).toMatchObject({ file: FILE, key: "events" });
+  });
+
+  it("refuses an event name outside the pattern", () => {
+    for (const name of ["Landing", "-landing", "the landing", "landing_2"]) {
+      const error = usage(() =>
+        v2(`version: 2\nevents:\n  "${name}": merged\n`),
+      );
+      expect(error.message, name).toContain(`event "${name}" must match`);
+    }
+  });
+
+  it("refuses an entry it cannot read", () => {
+    const cases: Array<[string, string]> = [
+      ["  landing: 12\n", "a one-line description or nothing"],
+      ['  landing: "one\\ntwo"\n', "got several lines"],
+      ["  landing: { type: checked }\n", 'an unknown key "type"'],
+      ["  landing: { rule: /etc/rules.md }\n", "absolute path"],
+      ["  landing: { rule: 12 }\n", "by a relative path"],
+      ["  landing: { check: [a, b] }\n", "a command on one line"],
+    ];
+    for (const [entry, expected] of cases) {
+      const error = usage(() => v2(`version: 2\nevents:\n${entry}`));
+      expect(error.message, entry).toContain(expected);
+      expect(error.details, entry).toMatchObject({ key: "events" });
+    }
+  });
+
+  it("keeps the name waits for the convention where events are declared, and only there", () => {
+    const error = usage(() =>
+      v2("version: 2\nevents:\n  landing: merged\ncustom_fields: [waits]\n"),
+    );
+    expect(error.message).toContain(
+      'custom_fields names "waits", which is a field of the convention in a tree that declares events',
+    );
+    // Without the key the name is the project's own, as before.
+    expect(v2("version: 2\ncustom_fields: [waits]\n").customFields).toEqual([
+      "waits",
+    ]);
+  });
+
+  it("renders the events back, the empty key included", () => {
+    const config = v2(`version: 2
+events:
+  landing:
+    description: merged into main
+    rule: docs/tasks-rules.md
+    check: .tasks/rules/landing.sh
+  answer: a person answers in chat
+  partner-answer:
+`);
+    // Canonical: text with spaces is quoted, as an actor's description is.
+    expect(renderConfig(config)).toBe(`version: 2
+events:
+  landing:
+    description: "merged into main"
+    rule: docs/tasks-rules.md
+    check: .tasks/rules/landing.sh
+  answer: "a person answers in chat"
+  partner-answer:
+`);
+    expect(v2(renderConfig(config))).toEqual(config);
+
+    const empty = v2("version: 2\nevents:\n");
+    expect(renderConfig(empty)).toBe("version: 2\nevents: {}\n");
+    expect(v2(renderConfig(empty)).events).toEqual({});
+  });
+});
+
+/* ------------------------------------------------------------------------ */
+/* The field                                                                */
+/* ------------------------------------------------------------------------ */
+
+const WAITING = `---
+status: PAUSED
+priority: normal
+depends_on: []
+finishes_after: []
+assignee: null
+claimed_by: null
+claimed_at: null
+claimed_session: null
+created: "${FIXTURE_TIME}"
+updated: "${FIXTURE_TIME}"
+waits: {for: landing, by: alice, since: "2026-11-25T23:48:15Z"}
+branch: feature-x
+---
+
+# A change
+`;
+
+function manifest(waitsLine: string): string {
+  return WAITING.replace(/^waits: .*\n/m, waitsLine);
+}
+
+describe("waits in task.md", () => {
+  it("is a field where the tree declares events, and the project's key elsewhere", () => {
+    const declared = safeParseTaskFile(WAITING, { waits: true });
+    expect(declared.ok && declared.frontmatter.waits).toEqual({
+      for: "landing",
+      by: "alice",
+      since: "2026-11-25T23:48:15Z",
+    });
+    expect(declared.ok && declared.extra).toEqual([["branch", "feature-x"]]);
+
+    const elsewhere = safeParseTaskFile(WAITING);
+    expect(elsewhere.ok && elsewhere.frontmatter.waits).toBeUndefined();
+    expect(elsewhere.ok && elsewhere.extra).toEqual([
+      ["waits", { for: "landing", by: "alice", since: "2026-11-25T23:48:15Z" }],
+      ["branch", "feature-x"],
+    ]);
+  });
+
+  it("reads a wait that names nobody, and a task that waits for nothing", () => {
+    const nobody = safeParseTaskFile(
+      manifest(`waits: {for: partner-answer, since: "${FIXTURE_TIME}"}\n`),
+      { waits: true },
+    );
+    expect(nobody.ok && nobody.frontmatter.waits).toEqual({
+      for: "partner-answer",
+      by: null,
+      since: FIXTURE_TIME,
+    });
+    for (const line of ["", "waits: null\n"]) {
+      const none = safeParseTaskFile(manifest(line), { waits: true });
+      expect(none.ok && none.frontmatter.waits, line).toBeNull();
+    }
+  });
+
+  it("makes the manifest malformed when the value is not a wait", () => {
+    const cases: Array<[string, string]> = [
+      ["waits: soon\n", "waits must be a mapping such as"],
+      [
+        `waits: {by: alice, since: "${FIXTURE_TIME}"}\n`,
+        "waits.for is required",
+      ],
+      ["waits: {for: landing}\n", "waits.since is required"],
+      [
+        "waits: {for: landing, since: yesterday}\n",
+        "waits.since must be an ISO 8601 UTC timestamp",
+      ],
+      [
+        `waits: {for: The Landing, since: "${FIXTURE_TIME}"}\n`,
+        "waits.for must be the name of an event",
+      ],
+      [
+        `waits: {for: landing, by: "al ice", since: "${FIXTURE_TIME}"}\n`,
+        "waits.by must be an identity",
+      ],
+      [
+        `waits: {for: landing, since: "${FIXTURE_TIME}", until: later}\n`,
+        "waits carries a key other than for, by and since",
+      ],
+    ];
+    for (const [line, expected] of cases) {
+      const parsed = safeParseTaskFile(manifest(line), { waits: true });
+      expect(parsed.ok, line).toBe(false);
+      if (parsed.ok) continue;
+      expect(parsed.message, line).toContain(expected);
+      expect(parsed.issues[0]!.field, line).toBe("waits");
+      // Elsewhere the same text is a project's value, whatever it holds.
+      expect(safeParseTaskFile(manifest(line)).ok, line).toBe(true);
+    }
+  });
+
+  it("is written on one line after the ten fields and before the project's keys", () => {
+    const frontmatter = specFrontmatter({
+      status: "PAUSED",
+      waits: { for: "landing", by: "alice", since: "2026-11-25T23:48:15Z" },
+    });
+    const text = renderTaskFile(
+      frontmatter,
+      [["branch", "feature-x"]],
+      "# A change\n",
+    );
+    expect(text).toBe(WAITING);
+    // Written again from what was read, the bytes are the same.
+    const back = safeParseTaskFile(text, { waits: true });
+    expect(
+      back.ok && renderTaskFile(back.frontmatter, back.extra, back.body),
+    ).toBe(text);
+  });
+
+  it("is written without by when the wait names nobody, and not at all when unset", () => {
+    const nobody = renderTaskFile(
+      specFrontmatter({ waits: { for: "partner-answer" } }),
+      [],
+      "# A task\n",
+    );
+    expect(nobody).toContain(
+      `\nwaits: {for: partner-answer, since: "${FIXTURE_TIME}"}\n---\n`,
+    );
+    const unset = renderTaskFile(
+      { ...specFrontmatter({}), waits: null },
+      [],
+      "# A task\n",
+    );
+    expect(unset).not.toContain("waits");
+  });
+
+  it("takes its place when a hand edit put it after the project's keys", () => {
+    const moved = WAITING.replace(
+      /^(waits: .*\n)(branch: .*\n)/m,
+      (_all, waits: string, branch: string) => branch + waits,
+    );
+    const parsed = safeParseTaskFile(moved, { waits: true });
+    expect(
+      parsed.ok &&
+        renderTaskFile(parsed.frontmatter, parsed.extra, parsed.body),
+    ).toBe(WAITING);
+  });
+});
+
+/* ------------------------------------------------------------------------ */
+/* How a waiting task reads                                                 */
+/* ------------------------------------------------------------------------ */
+
+const TREE: TreeSpec = {
+  events: {
+    landing: "a person merges the change",
+    answer: "a person answers outside the tree",
+  },
+  tasks: {
+    change: {
+      status: "PAUSED",
+      state: true,
+      waits: { for: "landing", by: "alice" },
+    },
+    partner: { waits: { for: "answer" } },
+    epic: {
+      status: "PAUSED",
+      state: true,
+      waits: { for: "answer", by: "alice" },
+    },
+    "epic/part": {},
+    kept: {
+      status: "PAUSED",
+      state: true,
+      assignee: "alice",
+      waits: { for: "landing", by: "alice" },
+    },
+    later: { status: "BACKLOG", waits: { for: "landing" } },
+    begun: { status: "BACKLOG", state: true, waits: { for: "landing" } },
+    free: {},
+  },
+};
+
+type Rows = CollectionJson<TaskWithDerivedJson>;
+
+function as(box: Sandbox, actor: string) {
+  return (...argv: string[]): Promise<CliResult> =>
+    box.runWith({ env: { [ACTOR_ENV]: actor } }, ...argv);
+}
+
+async function rowsOf(run: Promise<CliResult>): Promise<TaskWithDerivedJson[]> {
+  const result = await run;
+  expect(result.code, result.stderr).toBe(0);
+  return result.json<Rows>().tasks;
+}
+
+function row(
+  rows: readonly TaskWithDerivedJson[],
+  id: string,
+): TaskWithDerivedJson {
+  const found = rows.find((task) => task.id === id);
+  expect(found, id).toBeDefined();
+  return found!;
+}
+
+describe("a task that waits for an outside event", () => {
+  it("reads as awaiting its event and is nobody's ready work", async () => {
+    sandbox = await treeSandbox(TREE);
+    for (const actor of ["agent", "alice"]) {
+      const rows = await rowsOf(as(sandbox, actor)("list", "--json"));
+      for (const id of ["change", "partner", "epic"]) {
+        expect(row(rows, id).situation, `${actor} ${id}`).toBe("awaiting");
+        expect(row(rows, id).ready, `${actor} ${id}`).toBe(false);
+      }
+      const ready = await rowsOf(as(sandbox, actor)("ready", "--json"));
+      expect(
+        ready.map((task) => task.id),
+        actor,
+      ).toEqual(["free"]);
+    }
+  });
+
+  it("holds its subtree, as a claimed or an assigned task does", async () => {
+    sandbox = await treeSandbox(TREE);
+    const rows = await rowsOf(as(sandbox, "agent")("list", "--json"));
+    expect(row(rows, "epic/part")).toMatchObject({
+      situation: "held",
+      held_by: "epic",
+      ready: false,
+    });
+  });
+
+  it("shows the wait as a label where another situation comes first", async () => {
+    sandbox = await treeSandbox(TREE);
+    const rows = await rowsOf(as(sandbox, "agent")("list", "--json"));
+    expect(row(rows, "later").situation).toBe("backlog");
+    expect(row(rows, "begun").situation).toBe("parked");
+    // A person's pause keeps the task for them: the wait is the situation
+    // and the assignee the label.
+    expect(row(rows, "kept").situation).toBe("awaiting");
+
+    const listed = await sandbox.runWith(
+      { env: { ...PLAIN_TERMINAL_ENV, [ACTOR_ENV]: "agent" } },
+      "list",
+    );
+    const lines = listed.stdout.split("\n");
+    const line = (id: string) =>
+      lines.find((text) => text.startsWith(`${id} `));
+    expect(line("change")).toMatch(/^change +awaiting landing \(alice\) /);
+    expect(line("partner")).toMatch(/^partner +awaiting answer /);
+    expect(line("later")).toMatch(/^later +backlog .* awaiting landing /);
+    expect(line("begun")).toMatch(/^begun +parked .* awaiting landing /);
+    expect(line("kept")).toMatch(
+      /^kept +awaiting landing \(alice\) .* waiting for alice /,
+    );
+  });
+
+  it("is what --awaiting selects: the situation, not every task with a wait", async () => {
+    sandbox = await treeSandbox(TREE);
+    const rows = await rowsOf(
+      as(sandbox, "agent")("list", "--awaiting", "--json"),
+    );
+    expect(rows.map((task) => task.id)).toEqual([
+      "change",
+      "epic",
+      "kept",
+      "partner",
+    ]);
+  });
+
+  it("carries waits in its task object, and a task without a wait carries no such key", async () => {
+    sandbox = await treeSandbox(TREE);
+    const rows = await rowsOf(as(sandbox, "agent")("list", "--json"));
+    expect(row(rows, "change").waits).toEqual({
+      for: "landing",
+      by: "alice",
+      since: FIXTURE_TIME,
+    });
+    expect(row(rows, "partner").waits).toEqual({
+      for: "answer",
+      by: null,
+      since: FIXTURE_TIME,
+    });
+    expect("waits" in row(rows, "free")).toBe(false);
+    // The key stands after the fields of every tree, before the project's.
+    const keys = Object.keys(row(rows, "change"));
+    expect(keys[keys.indexOf("updated") + 1]).toBe("waits");
+  });
+
+  it("keeps waiting for an event the tree no longer lists", async () => {
+    sandbox = await treeSandbox({ ...TREE, events: {} });
+    const rows = await rowsOf(as(sandbox, "agent")("list", "--json"));
+    expect(row(rows, "change").situation).toBe("awaiting");
+    expect(row(rows, "change").ready).toBe(false);
+  });
+
+  it("is bold for the actor its wait names, and plain for anyone else", async () => {
+    sandbox = await treeSandbox(TREE);
+    const esc = String.fromCharCode(27);
+    const seen = async (actor: string): Promise<string> => {
+      const result = await asTerminal({ stdout: 200 }, () =>
+        sandbox!.runWith(
+          { env: { ...PLAIN_TERMINAL_ENV, [ACTOR_ENV]: actor } },
+          "list",
+        ),
+      );
+      return result.stdout;
+    };
+    expect(await seen("alice")).toContain(
+      `${esc}[1mawaiting landing (alice)${esc}[22m`,
+    );
+    expect(await seen("agent")).toMatch(
+      /\nchange +awaiting landing \(alice\) /,
+    );
+  });
+});
+
+describe("a tree that declares no events", () => {
+  const PLAIN: TreeSpec = {
+    tasks: {
+      change: {
+        status: "PAUSED",
+        state: true,
+        extra: { waits: { for: "landing", by: "alice", since: FIXTURE_TIME } },
+      },
+    },
+  };
+
+  it("leaves waits one of the project's own keys, and the task ready", async () => {
+    sandbox = await treeSandbox(PLAIN);
+    const rows = await rowsOf(as(sandbox, "agent")("list", "--json"));
+    const change = row(rows, "change");
+    expect(change.situation).toBe("ready");
+    expect(change.ready).toBe(true);
+    expect("waits" in change).toBe(false);
+    expect(change.custom_fields).toEqual({
+      waits: { for: "landing", by: "alice", since: FIXTURE_TIME },
+    });
+    const awaiting = await rowsOf(
+      as(sandbox, "agent")("list", "--awaiting", "--json"),
+    );
+    expect(awaiting).toEqual([]);
+  });
+
+  it("takes waits among --fields all the same, so one command line serves every tree", async () => {
+    sandbox = await treeSandbox(PLAIN);
+    const result = await as(sandbox, "agent")(
+      "list",
+      "--json",
+      "--fields",
+      "id,waits",
+    );
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.json<Rows>().tasks).toEqual([{ id: "change" }]);
+  });
+});
+
+interface ErrorJson {
+  error: { code: string; message: string; details: Record<string, unknown> };
+}
+
+describe("what a waiting task holds", () => {
+  it("refuses a claim beneath it, naming what it waits for, unless forced", async () => {
+    sandbox = await treeSandbox(TREE);
+    const agent = as(sandbox, "agent");
+    const refused = await agent("claim", "epic/part", "--json");
+    expect(refused.code).toBe(4);
+    const { error } = refused.json<ErrorJson>();
+    expect(error.details).toMatchObject({
+      kind: "held",
+      id: "epic/part",
+      ancestor: "epic",
+    });
+    expect(error.message).toContain(
+      "epic/part is held by epic, which waits for answer: what it waits for comes first.",
+    );
+
+    const forced = await agent("claim", "epic/part", "--force", "--json");
+    expect(forced.code, forced.stderr).toBe(0);
+    expect(forced.json<TaskWithDerivedJson>().status).toBe("IN_PROGRESS");
+  });
+});
+
+describe("the name waits among a project's own keys", () => {
+  it("is refused by set, unset and --where where the tree declares events", async () => {
+    sandbox = await treeSandbox(TREE);
+    const agent = as(sandbox, "agent");
+    for (const argv of [
+      ["set", "free", "waits=later"],
+      ["unset", "change", "waits"],
+      ["list", "--where", "waits"],
+    ]) {
+      const refused = await agent(...argv, "--json");
+      expect(refused.code, argv.join(" ")).toBe(2);
+      const { error } = refused.json<ErrorJson>();
+      expect(error.message, argv.join(" ")).toContain(
+        "waits is a field of the convention in a tree that declares events",
+      );
+      expect(error.details, argv.join(" ")).toMatchObject({ key: "waits" });
+    }
+    // Nothing was written: the wait is as it was.
+    expect(await sandbox.read(".tasks/change/task.md")).toContain(
+      `waits: {for: landing, by: alice, since: "${FIXTURE_TIME}"}`,
+    );
+  });
+
+  it("is the project's to write in a tree that declares none", async () => {
+    sandbox = await treeSandbox({ tasks: { free: {} } });
+    const agent = as(sandbox, "agent");
+    const set = await agent("set", "free", "waits=later", "--json");
+    expect(set.code, set.stderr).toBe(0);
+    expect(set.json<TaskWithDerivedJson>().custom_fields).toEqual({
+      waits: "later",
+    });
+    const listed = await rowsOf(agent("list", "--where", "waits", "--json"));
+    expect(listed.map((task) => task.id)).toEqual(["free"]);
+  });
+});
+
+describe("a wait that does not read", () => {
+  it("makes its task malformed, and the rest of the tree reads on", async () => {
+    sandbox = await treeSandbox(TREE);
+    const file = ".tasks/partner/task.md";
+    const text = await sandbox.read(file);
+    await sandbox.write(file, text.replace(/^waits: .*$/m, "waits: soon"));
+
+    const listed = await as(sandbox, "agent")("list", "--json");
+    expect(listed.code, listed.stderr).toBe(0);
+    const collection = listed.json<Rows>();
+    expect(collection.tasks.map((task) => task.id)).not.toContain("partner");
+    expect(collection.malformed).toHaveLength(1);
+    expect(collection.malformed[0]!.message).toContain(
+      "waits must be a mapping",
+    );
+
+    const validated = await as(sandbox, "agent")("validate", "--json");
+    expect(validated.code).toBe(4);
+    expect(
+      validated
+        .json<{ findings: Array<{ kind: string; task: string }> }>()
+        .findings.filter((finding) => finding.kind === "malformed"),
+    ).toMatchObject([{ task: "partner" }]);
+  });
+});

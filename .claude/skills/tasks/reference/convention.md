@@ -109,8 +109,9 @@ updated: "2026-09-21T16:40:12Z"
 
 Overviews show one **situation** per task, the first that holds: `done`,
 `cancelled`, `working by X`, `parked` (`BACKLOG` with a `state.md` at or beneath it),
-`backlog`, `held by X` (an ancestor is claimed or assigned), `waiting for X`
-(`PAUSED` with an assignee), `assigned X`, `blocked by X`, `closable` (children
+`backlog`, `held by X` (an ancestor is claimed, assigned or waiting),
+`awaiting E (X)` (a wait for the outside event E, on X when it names one),
+`waiting for X` (`PAUSED` with an assignee), `assigned X`, `blocked by X`, `closable` (children
 and joins all resolved), `open N/M` (a parent with open children),
 `ready`. Secondary labels follow, in this order: `started` (the task's own
 `state.md`), `blocked by X`, `active`, `N waiting` and `N blocked` (open
@@ -124,7 +125,8 @@ time since the manifest was last written by the tool, as a compact age (`3h`,
 
 A task is **ready** for an actor when it is `TODO` or `PAUSED`, every
 `depends_on` reference is `DONE`, it is assigned to nobody or to that actor, it
-has no live open child, and no ancestor is claimed or assigned. The ready order
+waits for no outside event, it has no live open child, and no ancestor is
+claimed, assigned or waiting. The ready order
 is effective priority, then `PAUSED` before `TODO`, then `created`.
 
 ## Transitions
@@ -146,8 +148,8 @@ is effective priority, then `PAUSED` before `TODO`, then `created`.
   `state.md` and assignees); `schedule` brings every `BACKLOG` descendant back;
   `cancel` cancels every open descendant. `done` and `reopen` never cascade.
   Every open descendant of a `BACKLOG` task is `BACKLOG`.
-- **Hold:** a claimed or assigned task holds its subtree: nothing beneath it is
-  ready, and `claim` beneath it is refused.
+- **Hold:** a claimed, assigned or waiting task holds its subtree: nothing
+  beneath it is ready, and `claim` beneath it is refused.
 - **Authorization:** a live or unknown claim admits only its claimant (same
   actor, same session when one is recorded; a claim without a session admits
   the same actor from any session); an orphaned claim admits anyone the

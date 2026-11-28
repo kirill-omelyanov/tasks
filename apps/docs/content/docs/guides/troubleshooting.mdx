@@ -246,7 +246,8 @@ input.
 `ready` shows only what **you** may take now. A task is absent when it is:
 
 - outside the configured `scope` — retry with `--all`;
-- assigned to someone else, or held by a claimed or assigned ancestor;
+- assigned to someone else, or held by a claimed, assigned or waiting ancestor;
+- waiting for an outside event (`awaiting landing`), until someone ends the wait;
 - a parent whose children are still open — its work is theirs until they close;
 - blocked by a dependency, `BACKLOG`, or already claimed;
 - archived — excluded from every query.

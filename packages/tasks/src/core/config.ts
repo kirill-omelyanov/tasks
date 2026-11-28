@@ -8,7 +8,7 @@ import { findProject } from "./discovery.js";
 import { yamlScalar } from "./frontmatter.js";
 import { errnoCode, isDirectory } from "./fs-utils.js";
 import { isMachineBoundPath, isTaskPath } from "./ids.js";
-import type { ActorEntry, ActorType } from "./types.js";
+import type { ActorEntry, ActorType, EventEntry } from "./types.js";
 import {
   ACTOR_PATTERN,
   ACTOR_TYPES,
@@ -18,6 +18,7 @@ import {
   DEFAULT_SESSION_TIMEOUT_MINUTES,
   FRONTMATTER_KEYS,
   SEGMENT_PATTERN,
+  WAITS_KEY,
 } from "./types.js";
 
 export interface Config {
@@ -44,6 +45,15 @@ export interface Config {
    * which an agent brings up to date before `done`. Has no prototype.
    */
   docs: Record<string, string>;
+  /**
+   * The outside events the tree's tasks may wait for, by name, in configured
+   * order: each with its rule in plain words, where that rule is written
+   * and, for a checked event, the project's command that tells whether it
+   * has happened. `null` when the tree has no `events:` key, and then no
+   * task of it waits; a key with no entry still declares, so that emptying
+   * the list never releases a waiting task. Has no prototype.
+   */
+  events: Record<string, EventEntry> | null;
   /**
    * The frontmatter keys of the project's own that its manifests may carry
    * beside the ten the convention defines, in configured order. Empty when
@@ -79,6 +89,7 @@ export const CONFIG_KEYS = [
   "actors",
   "owners",
   "docs",
+  "events",
   "custom_fields",
   "projects",
 ] as const;
@@ -102,6 +113,7 @@ export function defaultConfig(): Config {
     actors: Object.create(null) as Record<string, ActorEntry>,
     owners: [],
     docs: Object.create(null) as Record<string, string>,
+    events: null,
     customFields: [],
     projects: Object.create(null) as Record<string, string>,
   };
@@ -257,6 +269,82 @@ function actorEntry(file: string, actor: string, value: unknown): ActorEntry {
   return {
     type,
     description: actorDescription(file, actor, value.description),
+  };
+}
+
+/** One line of text under `key` of the event `name`, trimmed; `null` for nothing. */
+function eventLine(
+  file: string,
+  name: string,
+  key: "description" | "check",
+  value: unknown,
+): string | null {
+  const what =
+    key === "description"
+      ? "a one-line description or nothing"
+      : "a command on one line";
+  if (value !== null && value !== undefined && typeof value !== "string") {
+    throw invalid(
+      file,
+      `event "${name}" must carry ${what}${key === "check" ? " as its check" : ""}, got ${describe(value)}.`,
+      "events",
+    );
+  }
+  const line = value?.trim() ?? "";
+  if (/[\r\n]/.test(line)) {
+    throw invalid(
+      file,
+      `event "${name}" must carry ${what}${key === "check" ? " as its check" : ""}, got several lines.`,
+      "events",
+    );
+  }
+  return line === "" ? null : line;
+}
+
+/**
+ * The value of an `events:` entry: a description or nothing (the common
+ * form), or a mapping with `description`, `rule` (where the local rule is
+ * written, relative to the project root) and `check` (the project's command
+ * that tells whether the event has happened).
+ */
+function eventEntry(file: string, name: string, value: unknown): EventEntry {
+  if (!isMapping(value)) {
+    return {
+      description: eventLine(file, name, "description", value),
+      rule: null,
+      check: null,
+    };
+  }
+  for (const key of Object.keys(value)) {
+    if (key !== "description" && key !== "rule" && key !== "check") {
+      throw invalid(
+        file,
+        `event "${name}" has an unknown key "${key}"; an event carries description, rule and check.`,
+        "events",
+      );
+    }
+  }
+  const rule = value.rule;
+  if (rule !== undefined && rule !== null) {
+    if (typeof rule !== "string" || rule.length === 0) {
+      throw invalid(
+        file,
+        `event "${name}" must name its rule by a relative path, got ${describe(rule)}.`,
+        "events",
+      );
+    }
+    if (isMachineBoundPath(rule)) {
+      throw invalid(
+        file,
+        `event "${name}" names its rule by the absolute path "${rule}"; use a path relative to the project root, so it resolves in every clone.`,
+        "events",
+      );
+    }
+  }
+  return {
+    description: eventLine(file, name, "description", value.description),
+    rule: typeof rule === "string" ? rule : null,
+    check: eventLine(file, name, "check", value.check),
   };
 }
 
@@ -425,6 +513,33 @@ function parseV2(
     }
   }
 
+  // Unlike every other optional key, `events` declares by being there: with
+  // every entry commented out it is null, and the tasks that wait must go
+  // on waiting, so only the absence of the key switches waits off.
+  if (Object.hasOwn(doc, "events")) {
+    const events = doc.events;
+    config.events = Object.create(null) as Record<string, EventEntry>;
+    if (events !== null && events !== undefined) {
+      if (!isMapping(events)) {
+        throw invalid(
+          file,
+          `events must be a mapping of event to a one-line description (landing: the change is merged), got ${describe(events)}.`,
+          "events",
+        );
+      }
+      for (const [name, value] of Object.entries(events)) {
+        if (!SEGMENT_PATTERN.test(name)) {
+          throw invalid(
+            file,
+            `event "${name}" must match ${SEGMENT_PATTERN.source}.`,
+            "events",
+          );
+        }
+        config.events[name] = eventEntry(file, name, value);
+      }
+    }
+  }
+
   const customFields = doc.custom_fields;
   if (customFields !== undefined && customFields !== null) {
     if (!Array.isArray(customFields)) {
@@ -446,6 +561,13 @@ function parseV2(
         throw invalid(
           file,
           `custom_fields names "${name}", a field the convention defines; list only the project's own keys.`,
+          "custom_fields",
+        );
+      }
+      if (name === WAITS_KEY && config.events !== null) {
+        throw invalid(
+          file,
+          `custom_fields names "${name}", which is a field of the convention in a tree that declares events; list only the project's own keys.`,
           "custom_fields",
         );
       }
@@ -619,8 +741,8 @@ export async function loadConfig(
 
 /**
  * Canonical `config.yml`: `version` first, then only the keys that differ
- * from their defaults, actors, owners, docs and aliases in their configured
- * order.
+ * from their defaults, actors, owners, docs, events and aliases in their
+ * configured order.
  */
 export function renderConfig(config: Config): string {
   const lines = [`version: ${CONVENTION_VERSION}`];
@@ -660,6 +782,30 @@ export function renderConfig(config: Config): string {
     lines.push("docs:");
     for (const [name, target] of docs) {
       lines.push(`  ${yamlScalar(name)}: ${yamlScalar(target)}`);
+    }
+  }
+  if (config.events !== null) {
+    const events = Object.entries(config.events);
+    // An empty mapping is written out: the key declares by being there.
+    lines.push(events.length === 0 ? "events: {}" : "events:");
+    for (const [name, entry] of events) {
+      const description =
+        entry.description === null ? null : yamlScalar(entry.description);
+      if (entry.rule === null && entry.check === null) {
+        lines.push(
+          description === null
+            ? `  ${yamlScalar(name)}:`
+            : `  ${yamlScalar(name)}: ${description}`,
+        );
+        continue;
+      }
+      lines.push(`  ${yamlScalar(name)}:`);
+      if (description !== null) lines.push(`    description: ${description}`);
+      if (entry.rule !== null)
+        lines.push(`    rule: ${yamlScalar(entry.rule)}`);
+      if (entry.check !== null) {
+        lines.push(`    check: ${yamlScalar(entry.check)}`);
+      }
     }
   }
   if (config.customFields.length > 0) {

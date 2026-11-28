@@ -11,7 +11,8 @@ orthogonal: it describes an actor's behaviour and presumes a Manager to act thro
 
 A Reader MUST: discover the tree nearest-wins; enumerate tasks as directories containing
 `task.md` at any depth under matching segments, ignoring dot-directories; derive parenthood from
-the nearest task ancestor; parse frontmatter without date coercion and tolerate unknown keys;
+the nearest task ancestor; parse frontmatter without date coercion and tolerate unknown keys; read `waits` as a field in a
+tree that declares `events` and as a key of the project's own in any other;
 resolve gates per [Dependencies and gates](/docs/spec/dependencies), treating every unsatisfied
 or unresolvable state as blocking; compute derived conditions from current state only; report a
 malformed manifest rather than skip it, completing the query with that task blocking what

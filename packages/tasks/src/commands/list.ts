@@ -2,7 +2,11 @@ import { Command } from "commander";
 
 import type { DerivedTask, ListFilterName } from "../core/derive.js";
 import { hasOpenStatus, situationFilter } from "../core/derive.js";
-import { assertOwnKeyName, ownValueText } from "../core/own-keys.js";
+import {
+  assertNotWaits,
+  assertOwnKeyName,
+  ownValueText,
+} from "../core/own-keys.js";
 import { FIELDS_FLAG, FIELDS_HELP } from "./options.js";
 import type {
   DepthOptions,
@@ -42,8 +46,9 @@ export const LIST_FILTERS: ReadonlyArray<readonly [ListFilterName, string]> = [
   ],
   ["blocked", "only tasks blocked by a dependency"],
   ["waiting", "only paused tasks waiting for their assignee"],
+  ["awaiting", "only tasks that wait for an outside event"],
   ["assigned", "only tasks assigned to someone and not paused"],
-  ["held", "only tasks held by a claimed or assigned ancestor"],
+  ["held", "only tasks held by a claimed, assigned or waiting ancestor"],
   ["working", "only claimed tasks"],
   ["active", "only tasks with a claimed task beneath them"],
   ["parked", "only backlog tasks with started work"],
@@ -138,6 +143,9 @@ export function listCommand(): Command {
     .action(async (options: ListOptions, cmd: Command) => {
       const wheres = parseWhere(options.where ?? []);
       const span = await openSpan(cmd, options, true);
+      for (const { key } of wheres) {
+        assertNotWaits(span.context.tree.config, key, "--where");
+      }
       const rows = carrying(
         atPriority(
           span,

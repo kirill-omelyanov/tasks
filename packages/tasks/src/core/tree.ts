@@ -6,7 +6,11 @@ import { TaskError, isTaskError } from "../errors.js";
 import type { Config } from "./config.js";
 import { loadConfig } from "./config.js";
 import type { Project } from "./discovery.js";
-import type { ManifestIssue, ParsedTaskFile } from "./frontmatter.js";
+import type {
+  ManifestIssue,
+  ParseOptions,
+  ParsedTaskFile,
+} from "./frontmatter.js";
 import { renderTaskFile, safeParseTaskFile } from "./frontmatter.js";
 import { errnoCode, mapBatched, writeFileAtomic } from "./fs-utils.js";
 import {
@@ -134,8 +138,14 @@ async function workspaceOf(
   return presence;
 }
 
+/** How the manifests of a tree with this configuration are read. */
+export function parseOptionsOf(config: Config): ParseOptions {
+  return { waits: config.events !== null };
+}
+
 async function readManifest(
   file: string,
+  options: ParseOptions,
 ): Promise<
   | { ok: true; parsed: ParsedTaskFile }
   | { ok: false; message: string; issues: ManifestIssue[] }
@@ -147,7 +157,7 @@ async function readManifest(
     const message = `task.md cannot be read (${errnoCode(err) ?? String(err)})`;
     return { ok: false, message, issues: [{ field: null, message }] };
   }
-  const parsed = safeParseTaskFile(source);
+  const parsed = safeParseTaskFile(source, options);
   return parsed.ok ? { ok: true, parsed } : parsed;
 }
 
@@ -208,7 +218,11 @@ async function walk(
   );
 }
 
-async function scan(baseDir: string, archived: boolean): Promise<ScanResult> {
+async function scan(
+  baseDir: string,
+  archived: boolean,
+  options: ParseOptions,
+): Promise<ScanResult> {
   const found: Found[] = [];
   const groups: string[] = [];
   const rootManifests: string[] = [];
@@ -228,7 +242,7 @@ async function scan(baseDir: string, archived: boolean): Promise<ScanResult> {
   }
 
   const reads = await mapBatched(found, (entry) =>
-    readManifest(path.join(entry.dir, TASK_FILENAME)),
+    readManifest(path.join(entry.dir, TASK_FILENAME), options),
   );
   found.forEach((entry, index) => {
     const read = reads[index]!;
@@ -275,9 +289,10 @@ export async function loadTree(
   options: LoadTreeOptions = {},
 ): Promise<Tree> {
   const config = options.config ?? (await loadConfig(project.tasksDir));
+  const reading = parseOptionsOf(config);
   const [live, archive] = await Promise.all([
-    scan(project.tasksDir, false),
-    scan(path.join(project.tasksDir, ARCHIVE_DIRNAME), true),
+    scan(project.tasksDir, false, reading),
+    scan(path.join(project.tasksDir, ARCHIVE_DIRNAME), true, reading),
   ]);
 
   const named = (list: Malformed[]) => list.filter((entry) => entry.id !== "");
@@ -391,7 +406,7 @@ export async function reloadTask(
     throw err;
   }
 
-  const parsed = safeParseTaskFile(source);
+  const parsed = safeParseTaskFile(source, parseOptionsOf(tree.config));
   if (!parsed.ok) {
     throw malformedError({ id, path: file, message: parsed.message });
   }

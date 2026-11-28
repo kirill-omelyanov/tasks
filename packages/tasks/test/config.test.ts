@@ -62,6 +62,7 @@ describe("parsing a v2 config.yml", () => {
       actors: {},
       owners: [],
       docs: {},
+      events: null,
       customFields: [],
       projects: {},
     });

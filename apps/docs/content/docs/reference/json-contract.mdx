@@ -101,7 +101,7 @@ be reworded in a patch release; codes may not. `--help` and `--version` exit `0`
 | Unsatisfied start gate                    | `id`, `blocked_by`: `[{ref, task, reason, status}]`                       |
 | Unsatisfied finish gate                   | `id`, `open_children`, `finishes_after`: `[{ref, task, reason, status}]`  |
 | Cascade over a live or unknown claim      | `id`, `claims`: `[{id, claimant, session, liveness}]`                     |
-| Ancestor in `BACKLOG`, claimed or assigned | `id`, `ancestor`                                                         |
+| Ancestor in `BACKLOG`, claimed, assigned or waiting | `id`, `ancestor`                                                |
 | Missing or present `state.md`             | `id`, `kind`                                                              |
 | Ambiguous suffix                          | `argument`, `candidates`                                                  |
 | No task at the path given                 | `argument`; `candidates` when ids contain the text: those ids, five at most |
@@ -124,7 +124,7 @@ branch without reading the message. An option the parser refuses is a usage erro
 | `already-claimed`       | `claim` of a task this session already holds   | as `authorization`                      |
 | `start-gate`            | `claim`, `done`                                | `blocked_by`                            |
 | `finish-gate`           | `done`                                         | `open_children`, `finishes_after`       |
-| `held`                  | `claim` under a claimed or assigned ancestor   | `ancestor`                              |
+| `held`                  | `claim` under a claimed, assigned or waiting ancestor | `ancestor`                       |
 | `backlog-ancestor`      | `claim`, `schedule` under a `BACKLOG` ancestor | `ancestor`                              |
 | `resolved-ancestor`     | `claim`, `reopen`, `new`, `restore`, `move` under a resolved ancestor | `ancestor`, `status`; `task` too for `restore` |
 | `cascade-claim`         | `defer`, `cancel`, `move` over work in progress | `claims`; `cascaded` under `--dry-run`  |
@@ -203,6 +203,7 @@ frontmatter fields, the task's identity, and the absolute path of its directory.
 | `project`         | The alias of the task's tree, `null` for the local tree.                          |
 | `title`           | The first `# ` heading of the body, else the name.                                |
 | `status` … `updated` | The ten [frontmatter fields](/docs/reference/file-format#taskmd), as stored.   |
+| `waits`           | In a tree that declares [`events`](/docs/reference/configuration#events): what the task waits for outside the tree, `{for, by, since}`, with `by` `null` when the wait names nobody; present only on a task that has a wait. |
 | `custom_fields`   | The keys the convention does not define — the project's own — as read, in read order; present only when the file has any. A number YAML reads as infinite or not a number comes as the string `.inf`, `-.inf` or `.nan`. |
 | `path`            | The absolute path of the task **directory**.                                      |
 
@@ -214,11 +215,11 @@ never stored.
 
 | Field                | Notes                                                                                 |
 | -------------------- | ------------------------------------------------------------------------------------- |
-| `situation`          | One of `done`, `cancelled`, `working`, `parked`, `backlog`, `held`, `waiting`, `assigned`, `blocked`, `closable`, `open`, `ready`. Its object is in the fields below. |
+| `situation`          | One of `done`, `cancelled`, `working`, `parked`, `backlog`, `held`, `awaiting`, `waiting`, `assigned`, `blocked`, `closable`, `open`, `ready`. Its object is in the fields below. |
 | `blocked_by`         | Unsatisfied `depends_on` references: `[{ref, task, reason, status}]` — `ref` as stored, `task` as the command line names the target (`alias:path`, bare for the local tree, `null` when no alias names its tree); empty for a resolved task. |
 | `ready`              | Ready for the calling actor.                                                          |
 | `effective_priority` | The highest of the task's own priority and its ancestors'.                            |
-| `held_by`            | The nearest claimed or assigned ancestor — or a malformed one, which holds for all anyone can tell — or `null`; `null` for a resolved task. |
+| `held_by`            | The nearest claimed, assigned or waiting ancestor — or a malformed one, which holds for all anyone can tell — or `null`; `null` for a resolved task. |
 | `started`            | A `state.md` exists on the task or beneath it.                                        |
 | `children`           | `{open, resolved}`: live children by state.                                           |
 | `active`             | A task beneath is `IN_PROGRESS`.                                                      |

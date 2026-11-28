@@ -19,6 +19,7 @@ import type {
   StartGate,
   Status,
   TaskWithDerivedJson,
+  Wait,
   Yours,
 } from "./types.js";
 import { PRIORITY_RANK, higherPriority, isOpen, isResolved } from "./types.js";
@@ -141,14 +142,24 @@ interface Lineage {
   malformed: boolean;
 }
 
-/** A claimed or assigned task holds its subtree (see Hold in the spec). */
+/** True when the task waits for an outside event. */
+export function isWaiting(task: Task): boolean {
+  return task.frontmatter.waits != null;
+}
+
+/**
+ * A claimed, assigned or waiting task holds its subtree (see Hold in the
+ * spec): whoever works on it, must decide on it, or whatever it waits for
+ * comes first.
+ */
 export function holdsSubtree(task: Task): boolean {
   const fm = task.frontmatter;
   // Either claim signal counts, so inconsistent claim fields still hold.
   return (
     fm.status === "IN_PROGRESS" ||
     fm.claimed_by !== null ||
-    fm.assignee !== null
+    fm.assignee !== null ||
+    isWaiting(task)
   );
 }
 
@@ -189,6 +200,8 @@ export interface SituationFacts {
   status: Status;
   started: boolean;
   heldBy: string | null;
+  /** The task waits for an outside event. */
+  awaiting: boolean;
   assignee: string | null;
   blocked: boolean;
   closable: boolean;
@@ -213,6 +226,7 @@ export const SITUATION_TABLE: ReadonlyArray<
   ["parked", (f) => f.status === "BACKLOG" && f.started],
   ["backlog", (f) => f.status === "BACKLOG"],
   ["held", (f) => f.heldBy !== null],
+  ["awaiting", (f) => f.awaiting],
   ["waiting", (f) => f.status === "PAUSED" && f.assignee !== null],
   ["assigned", (f) => f.assignee !== null],
   ["blocked", (f) => f.blocked],
@@ -300,6 +314,8 @@ function deriveTask(
     entry.start.satisfied &&
     blocked_by.length === 0 &&
     (fm.assignee === null || fm.assignee === actor) &&
+    // What a task waits for outside the tree comes before any work on it.
+    !isWaiting(task) &&
     noOpenChild &&
     held_by === null &&
     // A BACKLOG or resolved ancestor means a broken invariant, under which
@@ -317,6 +333,7 @@ function deriveTask(
       status: fm.status,
       started,
       heldBy: held_by,
+      awaiting: isWaiting(task),
       assignee: fm.assignee,
       blocked: blocked_by.length > 0,
       closable,
@@ -593,6 +610,16 @@ function blockedText(d: DerivedTask): string {
   return `blocked by ${parts.join(", ")}`;
 }
 
+/**
+ * A wait as an overview words it: the event, then in brackets the actor
+ * expected to make it happen, when the wait names one.
+ */
+export function awaitingText(wait: Wait): string {
+  return wait.by === null
+    ? `awaiting ${wait.for}`
+    : `awaiting ${wait.for} (${wait.by})`;
+}
+
 /** The situation as an overview prints it, with its object. */
 export function situationText(d: DerivedTask): string {
   const { derived } = d;
@@ -603,6 +630,10 @@ export function situationText(d: DerivedTask): string {
     }
     case "held":
       return `held by ${derived.held_by}`;
+    case "awaiting": {
+      const wait = d.snapshot.task.frontmatter.waits;
+      return wait ? awaitingText(wait) : derived.situation;
+    }
     case "waiting":
       return `waiting for ${derived.waiting_for}`;
     case "assigned":
@@ -676,8 +707,9 @@ const IMPLIES_STARTED: ReadonlySet<Situation> = new Set([
 /**
  * The secondary labels, in a fixed order: started, blocked by (when not the
  * situation), active, the waiting and blocked counts beneath, liveness, the
- * assignee, held by, closable. The priority is not one: overviews give it a
- * column (`priorityLabel`).
+ * wait (when another situation comes first), the assignee, held by,
+ * closable. The priority is not one: overviews give it a column
+ * (`priorityLabel`).
  * `started` marks the task's own resume point, where the word does not
  * already imply one: below a parent, progress and `active` say more. A
  * resolved task carries only `active`, which there flags a broken invariant;
@@ -702,6 +734,8 @@ export function labels(d: DerivedTask, now: Date = new Date()): string[] {
   if (d.below.blocked > 0) out.push(`${d.below.blocked} blocked`);
   const liveness = livenessLabel(d, now);
   if (liveness !== null) out.push(liveness);
+  const wait = task.frontmatter.waits;
+  if (wait && derived.situation !== "awaiting") out.push(awaitingText(wait));
   const assignee = assigneeLabel(d);
   if (assignee !== null) out.push(assignee);
   if (derived.held_by !== null && derived.situation !== "held") {

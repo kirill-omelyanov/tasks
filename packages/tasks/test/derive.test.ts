@@ -213,6 +213,7 @@ describe("the situation table", () => {
         status: "TODO",
         started: false,
         heldBy: null,
+        awaiting: false,
         assignee: null,
         blocked: false,
         closable: false,

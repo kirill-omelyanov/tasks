@@ -134,8 +134,9 @@ they change only in a major version.
   command does not take is named in a warning and, under `--json`, in the
   document's `ignored` list; the exit code stays the command's own.
 - **Task objects** carry the frontmatter fields, `id`, `name`, `parent`,
-  `project`, `title` and `path`, the project's own frontmatter keys as
-  `custom_fields` when the file has any, plus the derived conditions —
+  `project`, `title` and `path`, `waits` on a task that waits for an outside
+  event, the project's own frontmatter keys as `custom_fields` when the file
+  has any, plus the derived conditions —
   `situation`, `blocked_by`, `ready`, `held_by`, `liveness`, `yours`,
   `last_entry`, … — on every reporting command. Overviews return
   `{scope, projects, count, tasks, malformed, unavailable}`.
@@ -168,6 +169,9 @@ owners: [alice] # people who may write to any task no live claim protects, whoev
 docs: # where the project's documentation lives; an agent brings it up to date before done
   engineering: docs/engineering
   api: ../api-docs
+events: # what a task may wait for outside the tree; declaring the key lets tasks wait
+  landing: alice commits and opens the pull request; over when it is merged
+  partner-answer: the partner owes a reply
 custom_fields: [review_ticket] # the project's own frontmatter keys; once listed, a key outside the list is an error
 projects: # sibling trees, by alias
   backend: ../backend

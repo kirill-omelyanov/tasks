@@ -6,7 +6,11 @@ import { addressTree, authorize, derivedTaskJson } from "../core/archive.js";
 import { configFileOf } from "../core/actors.js";
 import { customFieldText } from "../core/frontmatter.js";
 import { withMutation } from "../core/mutate.js";
-import { assertOwnKeyName, isCollection } from "../core/own-keys.js";
+import {
+  assertNotWaits,
+  assertOwnKeyName,
+  isCollection,
+} from "../core/own-keys.js";
 import type { Project } from "../core/discovery.js";
 import type { Task } from "../core/task.js";
 import { resolveTaskArg, writeTask } from "../core/tree.js";
@@ -179,6 +183,10 @@ async function writeKeys(
       const changed: string[] = [];
       const unchanged: string[] = [];
       let extra: ExtraKeys = task.extra;
+
+      for (const key of [...pairs.map((pair) => pair.key), ...keys]) {
+        assertNotWaits(fresh.tree.config, key, action);
+      }
 
       if (action === "set") {
         const writing: Pair[] = [];

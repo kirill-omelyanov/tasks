@@ -142,7 +142,8 @@ first row that holds.
 | `working`       | a claimant is recorded; shown with its liveness            |
 | `parked`        | `BACKLOG` with started work (a `state.md`) at or beneath it |
 | `backlog`       | `BACKLOG` without started work                             |
-| `held by X`     | an ancestor X is claimed or assigned                       |
+| `held by X`     | an ancestor X is claimed, assigned or waiting              |
+| `awaiting E (X)` | a wait for the outside event E, with the actor X it names |
 | `waiting for X` | `PAUSED` with an assignee                                  |
 | `assigned X`    | an assignee, not `PAUSED`                                  |
 | `blocked by X`  | an unsatisfied `depends_on` reference                      |
@@ -155,7 +156,8 @@ task was last written as a compact age (`3h`, `2d`, `5w`), then the effective
 priority in a column of its own (blank for `normal`), then any other condition that holds
 as a secondary label: `started`, `blocked by A (cancelled)`, `active` for a parent with a
 task in progress beneath it, `2 waiting` and `1 blocked` for what a parent's descendants
-wait on, the claim's liveness (`live`, `orphaned 3d`), the assignee. In a terminal an
+wait on, the claim's liveness (`live`, `orphaned 3d`), the wait where another situation
+comes first (`awaiting landing`), the assignee. In a terminal an
 overview fits the window, cutting the title first with an ellipsis; piped output is never cut.
 They never show the stored status; `show`,
 `resume`, the JSON `status` field and the file do. So an epic whose child is being
@@ -163,8 +165,8 @@ worked reads `open 2/5 · active`, not `TODO`, and a task paused for review read
 `waiting for alice`, not `PAUSED`.
 
 A task is **ready** for you when it is `TODO` or `PAUSED`, everything it depends on is
-`DONE`, it is assigned to nobody or to you, it has no open child, and no ancestor is
-claimed or assigned. `tasks ready` orders them by effective priority, then `PAUSED`
+`DONE`, it is assigned to nobody or to you, it waits for nothing outside the tree, it has
+no open child, and no ancestor is claimed, assigned or waiting. `tasks ready` orders them by effective priority, then `PAUSED`
 before `TODO` — finishing beats starting — then oldest first; `--priority high` keeps the
 urgent and high ones. An empty answer is a successful query, not an error.
 
@@ -215,8 +217,8 @@ Every open descendant of a `BACKLOG` task is `BACKLOG`: nothing beneath an unsch
 epic can be scheduled, claimed or reopened past it. A cascade that would reach a live or
 unknown claim is refused; one that reaches an orphaned claim supersedes it.
 
-A claimed or assigned task **holds** its subtree: while an epic is being planned, or its
-plan awaits approval, nothing beneath it is ready and `claim` on a child is refused. The
+A claimed, assigned or waiting task **holds** its subtree: while an epic is being planned,
+or its plan awaits approval, nothing beneath it is ready and `claim` on a child is refused. The
 planner claims the epic, writes `design.md` and `plan.md`, creates the children — held —
 and hands the epic to the approver; the approver's `unassign` releases them to whoever is
 free.

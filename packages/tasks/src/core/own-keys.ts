@@ -1,6 +1,7 @@
 import { TaskError } from "../errors.js";
+import type { Config } from "./config.js";
 import { CUSTOM_FIELD_PATTERN } from "./config.js";
-import { FRONTMATTER_KEYS } from "./types.js";
+import { FRONTMATTER_KEYS, WAITS_KEY } from "./types.js";
 
 /**
  * A project's own frontmatter keys, as `set`, `unset` and `list --where`
@@ -56,6 +57,26 @@ export function assertOwnKeyName(key: string, use: OwnKeyUse): void {
       { key, pattern: CUSTOM_FIELD_PATTERN.source },
     );
   }
+}
+
+/**
+ * Refuse `waits` as a key of the project's own in a tree that declares
+ * `events:`. There the name is the convention's field: what a task waits
+ * for, read and checked as one, so a value written as a project's key would
+ * leave the manifest malformed. In a tree without the key the name stays
+ * the project's own.
+ */
+export function assertNotWaits(
+  config: Config,
+  key: string,
+  use: OwnKeyUse,
+): void {
+  if (key !== WAITS_KEY || config.events === null) return;
+  const text =
+    use === "--where"
+      ? `${key} is a field of the convention in a tree that declares events; --where asks for the project's own keys (custom_fields). --awaiting lists the tasks that wait.`
+      : `${key} is a field of the convention in a tree that declares events, not a key of the project's own; ${use} writes only the project's own keys.`;
+  throw TaskError.usage(text, { key, field: key, writer: null });
 }
 
 /**

@@ -14,7 +14,7 @@ behaviour to any other value.
 | `BACKLOG` | Not scheduled. | open |
 | `TODO` | Scheduled, not started; a parent's children carry their own status. | open |
 | `IN_PROGRESS` | Being worked right now; a claimant is recorded. | open |
-| `PAUSED` | Started, not being worked; waiting for a dependency, a person, or free hands. | open |
+| `PAUSED` | Started, not being worked; waiting for a dependency, a person, an outside event, or free hands. | open |
 | `DONE` | Finished. | resolved |
 | `CANCELLED` | Explicitly decided not to do. | resolved |
 
@@ -34,12 +34,13 @@ and MUST NOT be persisted to any file:
 | Condition | Definition |
 | --- | --- |
 | **blocked by** | An open task with at least one unsatisfied `depends_on` reference; the references and their reasons. |
-| **ready** (for an actor) | Status `TODO` or `PAUSED`; every `depends_on` reference satisfied; `assignee` null or equal to the actor; no live open child; no ancestor claimed or assigned. |
+| **ready** (for an actor) | Status `TODO` or `PAUSED`; every `depends_on` reference satisfied; `assignee` null or equal to the actor; no wait; no live open child; no ancestor claimed, assigned or waiting. |
 | **waiting for** | `PAUSED` with an assignee: the task waits for that actor's decision or review. |
+| **awaiting** | An open task with a wait: it waits for the outside event its `waits` names (see [Waits](/docs/spec/lifecycle#waits)). |
 | **assigned** | An assignee on an open task that is not `PAUSED`. |
 | **started** | A `state.md` exists on the task or on a descendant (meaningful for `BACKLOG`, where the status does not carry it). |
 | **parked** | `BACKLOG` and started: begun, then set aside. |
-| **held** | An open task with an ancestor that is claimed or assigned: that ancestor's work or decision comes first (see [Hold](/docs/spec/containment#hold)). |
+| **held** | An open task with an ancestor that is claimed, assigned or waiting: that ancestor's work, its decision or what it waits for comes first (see [Hold](/docs/spec/containment#hold)). |
 | **progress** | For a parent: live children resolved and open, and whether any descendant is `IN_PROGRESS` (**active**). |
 | **closable** | An open task with children or `finishes_after` references whose finish gate is satisfied: it can be closed either way without touching anything else. |
 | **claim liveness** | For `IN_PROGRESS`: live, orphaned, or unknown, see [Sessions and liveness](/docs/spec/sessions). |
@@ -73,7 +74,7 @@ whose condition holds; every other condition that holds is shown after it as a s
 never be satisfied, as in `blocked by A (cancelled)` — `active` for a parent with an `IN_PROGRESS`
 descendant, `N waiting` and `N blocked` for a parent with open descendants in those situations, so
 that an overview limited in depth does not hide a leaf that waits on a person or on a dependency,
-liveness, the assignee, and `held by X` or `closable` when they are not the situation itself). Implementations MUST compute the
+liveness, the wait where another situation comes first, the assignee, and `held by X` or `closable` when they are not the situation itself). Implementations MUST compute the
 situation by this table, so that two of them agree on what a tree looks like.
 
 | Situation | Condition | Statuses in which it is shown |
@@ -82,7 +83,8 @@ situation by this table, so that two of them agree on what a tree looks like.
 | `working by X` | a claimant X is recorded; shown with its liveness | `IN_PROGRESS` |
 | `parked` | `BACKLOG` with started work at the task or beneath it | `BACKLOG` |
 | `backlog` | `BACKLOG` without started work | `BACKLOG` |
-| `held by X` | an ancestor X is claimed or assigned ([Hold](/docs/spec/containment#hold)) | `TODO`, `PAUSED` |
+| `held by X` | an ancestor X is claimed, assigned or waiting ([Hold](/docs/spec/containment#hold)) | `TODO`, `PAUSED` |
+| `awaiting E`, `awaiting E (X)` | a wait for the event E, with the actor X the wait names when it names one ([Waits](/docs/spec/lifecycle#waits)) | `TODO`, `PAUSED` (a waiting `BACKLOG` task shows `backlog` or `parked`, with the wait as a label) |
 | `waiting for X` | `PAUSED` with an assignee | `PAUSED` |
 | `assigned X` | an assignee, not `PAUSED` | `TODO` (an assigned `BACKLOG` task shows `backlog` or `parked`, an assigned `IN_PROGRESS` one `working`) |
 | `blocked by X` | an unsatisfied `depends_on` reference | `TODO`, `PAUSED` |
@@ -131,7 +133,7 @@ situation filters select instead of joining them.
 | --- | --- | --- | --- | --- |
 | `schedule` | `BACKLOG` | `PAUSED` when `state.md` exists, else `TODO` | authorization; no ancestor in `BACKLOG` | cascades to `BACKLOG` descendants ([Containment](/docs/spec/containment)) |
 | `defer` | `TODO`, `PAUSED` | `BACKLOG` | authorization; cascade liveness rule | `state.md` is kept; cascades to open descendants ([Containment](/docs/spec/containment)) |
-| `claim` | `BACKLOG`, `TODO`, `PAUSED` | `IN_PROGRESS` | authorization; start gate satisfied; the task's parent is open; no ancestor in `BACKLOG`; no ancestor claimed or assigned | sets `claimed_by`, `claimed_at`, `claimed_session` |
+| `claim` | `BACKLOG`, `TODO`, `PAUSED` | `IN_PROGRESS` | authorization; start gate satisfied; the task's parent is open; no ancestor in `BACKLOG`; no ancestor claimed, assigned or waiting | sets `claimed_by`, `claimed_at`, `claimed_session` |
 | `pause` | `IN_PROGRESS` | `PAUSED` | claimant; `state.md` exists; message | clears the claim; when the task has no assignee and the caller is a person ([Actors](/docs/spec/sessions#actors)), sets `assignee` to the caller — the task waits for them; an agent's pause leaves it free |
 | `release` | `IN_PROGRESS` | `TODO` | claimant; no `state.md` exists | clears the claim |
 | `done` | any open | `DONE` | authorization; start gate satisfied; finish gate satisfied; message | clears the claim |
@@ -173,10 +175,36 @@ logging rules. No other transitions exist.
 
 <Callout type="info" title="Non-normative">
   A single `PAUSED` covers every kind of waiting because *what* is waited for is
-  already recorded elsewhere: a task in `depends_on`, a person in `assignee`, or nothing (free
-  hands). The maintainer's inbox is therefore not a status but a query: tasks assigned to her,
+  already recorded elsewhere: a task in `depends_on`, a person in `assignee`, an outside event
+  in `waits`, or nothing (free hands). The maintainer's inbox is therefore not a status but a query: tasks assigned to her,
   whatever their status. Returning half-done work to `TODO` would be a lie, hence `PAUSED` is
   stored, and `BACKLOG` keeps `state.md` so `schedule` can restore `PAUSED`.
+</Callout>
+
+## Waits
+
+A tree whose configuration declares `events` ([Events](/docs/spec/configuration#events)) lets a
+task wait for one of them. The field `waits` ([Fields](/docs/spec/task-file#fields)) names the
+event, MAY name the actor expected to make it happen, and records when the wait was set. In a
+tree that does not declare the key no task waits, and nothing in this section applies.
+
+- A waiting task is not ready, and `claim --next` never takes it; its situation is `awaiting`.
+- A waiting task holds its subtree, as a claimed or an assigned one does
+  ([Hold](/docs/spec/containment#hold)): what it waits for comes first.
+- A wait changes nothing about [authorization](/docs/spec/lifecycle#authorization): whoever
+  could write to the task still can, and the actor a wait names gains no right and loses none.
+- A wait lasts until an actor ends it, whatever the configuration says later: a task whose wait
+  names an event the tree no longer declares still waits, and validation reports it.
+- A wait exists only on an open task that nobody claims; a resolved task carries none.
+
+<Callout type="info" title="Non-normative">
+  `assignee` says who must act next and, by the same field, who alone may write to the task.
+  That fits a person who works through the tooling. It does not fit a step taken outside it — a
+  commit, a merge, a deploy, an answer given in chat, a third party's reply. There the task has
+  to leave the ready set and show what it waits for while its writer stays its writer: the
+  agent that prepared a change still answers the review, and closes the task once it sees the
+  change has landed. When an outside event counts as happened, and what follows, is a rule of
+  each project: this convention records the wait and never ends it by itself.
 </Callout>
 
 ## Authorization
@@ -215,7 +243,7 @@ the one forced write that goes unrecorded. It overrides exactly:
 - the start gate on `claim` and `done`;
 - the refusal of a `claim` on a live or unknown claim ([Claims across sessions](/docs/spec/sessions#claims-across-sessions)),
   and the refusal of a cascade over one ([Containment](/docs/spec/containment));
-- the hold of a subtree under a claimed or assigned ancestor ([Hold](/docs/spec/containment#hold));
+- the hold of a subtree under a claimed, assigned or waiting ancestor ([Hold](/docs/spec/containment#hold));
 - the refusal to archive a task that open tasks reference ([Cancellation and deletion interaction](/docs/spec/dependencies#cancellation-and-deletion-interaction)).
 
 Nothing overrides the finish gate, the `state.md` preconditions of `pause`, `handoff` and

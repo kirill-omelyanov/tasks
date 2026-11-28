@@ -485,7 +485,8 @@ shell, from the project root, once for the event, with the tasks that wait for i
 standard input as a JSON array of [task objects](/docs/reference/json-contract#the-task-object),
 so it reads each task's `waits` and the project's own keys under `custom_fields`. It prints
 one line for each task whose event has happened: the task id, a tab, the evidence in one
-line. A task it does not print is still waiting. A project that works through pull requests
+line (colour codes and control characters are left out of it, and what runs past 400
+characters is cut). A task it does not print is still waiting. A project that works through pull requests
 and records each one with `tasks set <task> pr=12` might check `landing` like this:
 
 ```sh
@@ -531,7 +532,14 @@ A check that failed adds a line of its own, with the last line of its standard e
 
 What `--every` keeps is `.tasks/.locks/checks.json`, beside the session files: private to
 the working copy, never committed, safe to delete. It spares a run and decides nothing: a
-task waits until someone ends its wait, whatever a kept result says.
+task waits until someone ends its wait, whatever a kept result says. Each check's run is
+kept as soon as it is over, so a report that is cut short while a later check hangs — a
+harness stops a hook that runs too long — has kept the earlier ones, and the next report
+does not pay for them again.
+
+The checks run one after another. A command that has ended is taken at its word at once,
+whatever it left running in the background; one that runs past its time is stopped with
+everything it started in its process group.
 
 **Only `tasks check` runs a check.** No other command executes anything from the tree:
 `mine`, `events`, `list`, `show`, `resume` and `validate` read it and run nothing. A check is

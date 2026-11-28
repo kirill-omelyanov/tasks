@@ -1071,7 +1071,7 @@ function checkNotes(row: CheckEventJson, now: Date): string {
   // A kept run is said to be one: `--every` spared the command.
   const kept = row.check.fresh ? "" : ", not run again";
   if (row.check.failure !== null) {
-    return `${out.yellow("!")} check failed ${when}${kept}: ${row.check.failure.message}`;
+    return `${out.yellow("!")} check failed ${when}${kept}: ${printable(row.check.failure.message)}`;
   }
   return out.dim([`checked ${when}${kept}`, ...rule].join(" · "));
 }
@@ -1158,7 +1158,7 @@ export function renderCheckBrief(result: CheckJson): string {
     if (failure === null) continue;
     const said = stderrLines(failure).at(-1);
     lines.push(
-      `check of ${row.event} failed: ${failure.message}${said === undefined ? "" : `: ${said}`}`,
+      `check of ${row.event} failed: ${printable(failure.message)}${said === undefined ? "" : `: ${said}`}`,
     );
   }
   if (result.open > 0) lines.push(`${plural(result.open, "wait")} still open`);

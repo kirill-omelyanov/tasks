@@ -690,6 +690,183 @@ process.exit(1);`,
   });
 });
 
+describe("what a check may not do to the report", () => {
+  it("cannot put control characters or a wall of text into the reason of its failure", async () => {
+    sandbox = await checked(
+      TREE,
+      check(
+        `process.stdout.write("merged\\u001b[2J\\u0007\\tmerged as abc123\\n" + "<html>" + "x".repeat(5000) + "\\n");`,
+      ),
+    );
+    const agent = as(sandbox, "agent");
+    const result = await report(agent("check", "--json"));
+    const { message } = result.events[0]!.check!.failure!;
+    // The escape sequence is gone, and so is the bell.
+    expect(message).toBe(
+      'line 1 of its output names "merged", which is not a task that waits for landing',
+    );
+
+    await sandbox.write(
+      SCRIPT,
+      check(`console.log("<html>" + "x".repeat(5000));`),
+    );
+    const long = await report(agent("check", "--json"));
+    expect(long.events[0]!.check!.failure!.message).toBe(
+      `line 1 of its output names "<html>${"x".repeat(74)}…", which is not a task that waits for landing`,
+    );
+    // The short form, which a session start prints, stays a line.
+    const brief = await agent("check", "--every", "12h", "--brief");
+    expect(brief.stdout.split("\n")[0]!.length).toBeLessThan(200);
+  });
+
+  it("cuts an evidence that runs on, and keeps its beginning", async () => {
+    sandbox = await checked(
+      TREE,
+      check(`console.log("merged\\tmerged as " + "a".repeat(1000));`),
+    );
+    const result = await report(as(sandbox, "agent")("check", "--json"));
+    const [merged] = result.events[0]!.waiting;
+    expect(merged!.happened).toBe(true);
+    expect(merged!.evidence).toBe(`merged as ${"a".repeat(390)}…`);
+  });
+});
+
+describe("how a check ends", () => {
+  it("is reported as ended by a signal when one ended it", async () => {
+    sandbox = await checked(
+      TREE,
+      check(`process.kill(process.pid, "SIGKILL");`),
+    );
+    const result = await report(as(sandbox, "agent")("check", "--json"));
+    expect(result.events[0]!.check!.failure).toEqual({
+      reason: "signal",
+      exit: null,
+      message: "ended by SIGKILL",
+      stderr: "",
+    });
+    expect(result).toMatchObject({ happened: 0, open: 3, failed: 1 });
+  });
+
+  /** A process the check starts and leaves: it holds the check's output open. */
+  const LEFT_BEHIND = `const { spawn } = await import("node:child_process");
+spawn(process.execPath, ["-e", "setTimeout(() => {}, 6000)"], {
+  detached: true,
+  stdio: ["ignore", "inherit", "inherit"],
+}).unref();`;
+
+  it("is believed when it has ended, whatever it left running", async () => {
+    sandbox = await checked(
+      TREE,
+      check(`${LEFT_BEHIND}
+console.log("merged\\tmerged as abc123 (#12)");`),
+    );
+    const started = Date.now();
+    const result = await report(
+      as(sandbox, "agent")("check", "--timeout", "5", "--json"),
+    );
+    // Its answer is its own: no time limit was passed, and none is waited.
+    expect(result.events[0]!.check!.failure).toBeNull();
+    expect(verdicts(result)[0]).toEqual([
+      "landing",
+      "merged",
+      true,
+      "merged as abc123 (#12)",
+    ]);
+    expect(Date.now() - started).toBeLessThan(4000);
+  }, 15_000);
+
+  it("is given up at its time limit although something it started left its process group", async () => {
+    sandbox = await checked(
+      TREE,
+      check(`${LEFT_BEHIND}
+setTimeout(() => {}, 60_000);`),
+    );
+    const started = Date.now();
+    const result = await report(
+      as(sandbox, "agent")("check", "--timeout", "1", "--json"),
+    );
+    expect(result.events[0]!.check!.failure!.reason).toBe("timeout");
+    expect(Date.now() - started).toBeLessThan(4500);
+  }, 15_000);
+});
+
+describe("what tasks check keeps as it goes", () => {
+  /** Two checked events, each with a task that waits for it. */
+  const TWO: TreeSpec = {
+    ...TREE,
+    events: {
+      ...TREE.events,
+      deploy: { check: "node .tasks/checks/deploy.mjs" },
+    },
+    tasks: { ...TREE.tasks, rollout: { waits: { for: "deploy" } } },
+  };
+
+  it("keeps the run of each check at once, before the next one runs", async () => {
+    sandbox = await checked(TWO);
+    // The second check looks at what the memo holds while it runs.
+    await sandbox.write(
+      ".tasks/checks/deploy.mjs",
+      `import fs from "node:fs";
+fs.readFileSync(0, "utf8");
+let kept = "nothing";
+try {
+  kept = Object.keys(JSON.parse(fs.readFileSync(${JSON.stringify(MEMO)}, "utf8")).events).join(",");
+} catch {}
+fs.writeFileSync("kept-when-deploy-ran.txt", kept);
+`,
+    );
+    await report(as(sandbox, "agent")("check", "--json"));
+    // A report cut short there would have kept the first check's answer.
+    expect(await sandbox.read("kept-when-deploy-ran.txt")).toBe("landing");
+    expect(
+      Object.keys(
+        (
+          JSON.parse(await sandbox.read(MEMO)) as {
+            events: Record<string, unknown>;
+          }
+        ).events,
+      ),
+    ).toEqual(["landing", "deploy"]);
+  });
+
+  it("leaves in the memo what another run kept meanwhile", async () => {
+    sandbox = await checked(
+      TWO,
+      // While this check runs, another report keeps the run of `deploy`.
+      check(`fs.mkdirSync(${JSON.stringify(`.tasks/${LOCKS_DIRNAME}`)}, { recursive: true });
+fs.writeFileSync(${JSON.stringify(MEMO)}, JSON.stringify({
+  version: 1,
+  events: {
+    deploy: {
+      command: "node .tasks/checks/deploy.mjs",
+      ran: new Date().toISOString().replace(/\\.\\d+Z$/, "Z"),
+      failure: null,
+      results: [{ id: "rollout", since: ${JSON.stringify(FIXTURE_TIME)}, happened: true, evidence: "rolled out" }],
+    },
+  },
+}));
+console.log("merged\\tmerged as abc123 (#12)");`),
+    );
+    const agent = as(sandbox, "agent");
+    await report(agent("check", "landing", "--json"));
+    // Both are there: the kept run of `deploy` stands in for a new one.
+    const kept = await report(agent("check", "--every", "12h", "--json"));
+    expect(
+      kept.events.map((event) => [event.event, event.check?.fresh]),
+    ).toEqual([
+      ["landing", false],
+      ["answer", undefined],
+      ["deploy", false],
+    ]);
+    expect(verdicts(kept)).toContainEqual([
+      "deploy",
+      "rollout",
+      true,
+      "rolled out",
+    ]);
+  });
+});
+
 describe("what tasks check prints", () => {
   const plain = (box: Sandbox, ...argv: string[]) =>
     box.runWith(

@@ -271,9 +271,10 @@ that open tasks wait for, in that object's order, or the events the invocation n
 order given; each is a row of that object with two additions. `check` is the run the row rests
 on: `ran`, when the command ran; `fresh`, `false` when the result is one kept from an earlier
 run; and `failure`, `null` when the check ran, else `{ reason, exit, message, stderr }`, where
-`reason` is `exit` (with the code in `exit`, which is otherwise `null`), `timeout`, `output` or
-`spawn` (the command could not be started), `message` says what went wrong in a few words and
-`stderr` is the end of what the command wrote to standard error. `check` is `null` when nothing checked the
+`reason` is `exit` (with the code in `exit`, which is otherwise `null`), `signal` (a signal
+ended the command), `timeout`, `output` or `spawn` (the command could not be started), `message`
+says what went wrong in a few words and `stderr` is the end of what the command wrote to
+standard error. `check` is `null` when nothing checked the
 event: it has no check, no task waits for it, or the implementation runs none. Each task under
 `waiting` adds `happened` — `true` when the check printed it, `false` when the check ran and
 did not, `null` when nothing was concluded — and `evidence`, the text the check printed for

@@ -604,11 +604,12 @@ export interface EventsJson {
 /** Why a check concluded nothing: how the project's command failed. */
 export interface CheckFailureJson {
   /**
-   * `exit`: the command ended with a code other than zero; `timeout`: it ran
-   * past its time; `output`: a line of its output is no result of a waiting
-   * task; `spawn`: it could not be started.
+   * `exit`: the command ended with a code other than zero; `signal`: a
+   * signal ended it; `timeout`: it ran past its time; `output`: a line of
+   * its output is no result of a waiting task, or it wrote too much;
+   * `spawn`: it could not be started.
    */
-  reason: "exit" | "timeout" | "output" | "spawn";
+  reason: "exit" | "signal" | "timeout" | "output" | "spawn";
   /** The exit code, for `exit`; else `null`. */
   exit: number | null;
   /**

@@ -56,6 +56,31 @@ const STDERR_KEPT = 2000;
  */
 const STOP_GRACE_MS = 2000;
 
+/**
+ * How long the streams of a command that has ended may stay open before
+ * the run goes on without them: what it wrote is in the pipe by then, and
+ * what it left running may hold the pipe for as long as it likes.
+ */
+const EXIT_GRACE_MS = 1000;
+
+/** The longest evidence the report carries; a longer one is cut. */
+const EVIDENCE_KEPT = 400;
+
+/** How much of a line that is no result the failure quotes. */
+const QUOTED_KEPT = 80;
+
+/**
+ * What a command wrote, as one line of text a report may carry: without
+ * colour codes and control characters, so that nothing a check prints can
+ * move a cursor or repaint a screen, and no longer than `limit`.
+ */
+function oneLine(raw: string, limit: number): string {
+  const text = stripVTControlCharacters(raw)
+    .replace(/\p{Cc}/gu, " ")
+    .trim();
+  return text.length <= limit ? text : `${text.slice(0, limit)}…`;
+}
+
 /** The signals that end this process, which must then stop the command too. */
 const ENDING_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
@@ -107,11 +132,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const FAILURE_REASONS: readonly string[] = [
+  "exit",
+  "signal",
+  "timeout",
+  "output",
+  "spawn",
+];
+
 function memoFailure(value: unknown): CheckFailureJson | null | undefined {
   if (value === null) return null;
   if (
     !isRecord(value) ||
-    !["exit", "timeout", "output", "spawn"].includes(value.reason as string) ||
+    !FAILURE_REASONS.includes(value.reason as string) ||
     !(value.exit === null || typeof value.exit === "number") ||
     typeof value.message !== "string" ||
     typeof value.stderr !== "string"
@@ -272,6 +305,7 @@ function runCommand(
     let overflowed = false;
     let settled = false;
     let grace: NodeJS.Timeout | undefined;
+    let lingering: NodeJS.Timeout | undefined;
 
     let child: ReturnType<typeof spawn>;
     try {
@@ -325,6 +359,7 @@ function runCommand(
       settled = true;
       clearTimeout(timer);
       clearTimeout(grace);
+      clearTimeout(lingering);
       release();
       resolve({ code, signal, stdout, stderr, timedOut, overflowed, error });
     };
@@ -361,6 +396,15 @@ function runCommand(
     });
     child.on("error", (error) => finish(null, error));
     child.on("close", (code, signal) => finish(code, null, signal));
+    // The command is over although its streams are not closed: a process it
+    // left running holds them. Its answer is its own, and it is here.
+    child.on("exit", (code, signal) => {
+      lingering = setTimeout(() => {
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+        finish(code, null, signal);
+      }, EXIT_GRACE_MS);
+    });
     // A command that reads nothing closes its end early: not an error.
     child.stdin?.on("error", () => undefined);
     child.stdin?.end(input);
@@ -402,15 +446,11 @@ async function runCheck(
       ran.stderr,
     );
   }
+  if (ran.code === null) {
+    return failed("signal", `ended by ${ran.signal ?? "a signal"}`, ran.stderr);
+  }
   if (ran.code !== 0) {
-    return failed(
-      "exit",
-      ran.code === null
-        ? `ended by ${ran.signal ?? "a signal"}`
-        : `exit code ${ran.code}`,
-      ran.stderr,
-      ran.code,
-    );
+    return failed("exit", `exit code ${ran.code}`, ran.stderr, ran.code);
   }
 
   const waiting = new Set(tasks.map((task) => task.id));
@@ -420,18 +460,14 @@ async function runCheck(
     if (line.trim() === "") continue;
     const tab = line.indexOf("\t");
     const id = (tab === -1 ? line : line.slice(0, tab)).trim();
-    // The evidence is one line of text: what a terminal would act on is
-    // left out, so that the report and its copies print as they read.
     const evidence =
-      tab === -1
-        ? ""
-        : stripVTControlCharacters(line.slice(tab + 1))
-            .replace(/\p{Cc}/gu, " ")
-            .trim();
+      tab === -1 ? "" : oneLine(line.slice(tab + 1), EVIDENCE_KEPT);
     if (!waiting.has(id)) {
+      // Whatever the line holds, an error page or a stack trace, the report
+      // quotes its beginning as text and no more.
       return failed(
         "output",
-        `line ${index + 1} of its output names "${id}", which is not a task that waits for ${event}`,
+        `line ${index + 1} of its output names "${oneLine(id, QUOTED_KEPT)}", which is not a task that waits for ${event}`,
         ran.stderr,
       );
     }
@@ -496,6 +532,35 @@ const sinceOf = (d: DerivedTask): string =>
   d.snapshot.task.frontmatter.waits!.since;
 
 /**
+ * Keep the run of one event's check, at once: a report that is cut short
+ * while a later check hangs (a harness stops a hook that runs too long)
+ * has then kept what the earlier checks said, the hanging ones among them,
+ * and the next one does not pay for them again. The memo is read anew, so
+ * that what another run kept meanwhile stays, and what no check of this
+ * tree answers for any more is dropped. Only the memo is written: no
+ * transition, no log entry, no field of any task. A working copy that
+ * cannot be written to keeps none, and the report stands all the same: the
+ * next run costs a check, nothing else.
+ */
+async function keepRun(
+  tree: Tree,
+  event: string,
+  entry: MemoEntry,
+  checked: (event: string) => boolean,
+): Promise<void> {
+  try {
+    const memo = await readMemo(tree);
+    memo.events[event] = entry;
+    for (const name of Object.keys(memo.events)) {
+      if (!checked(name)) delete memo.events[name];
+    }
+    await writeFileAtomic(memoFile(tree), `${JSON.stringify(memo, null, 2)}\n`);
+  } catch {
+    // Nothing kept.
+  }
+}
+
+/**
  * What the check of `event` says of `rows` now: the kept run when `every`
  * allows it, a new run otherwise, which the memo then keeps.
  */
@@ -505,11 +570,15 @@ async function resultsOf(
   event: string,
   command: string,
   rows: readonly DerivedTask[],
-  options: { every: number | null; timeoutSeconds: number; now: Date },
+  options: {
+    every: number | null;
+    timeoutSeconds: number;
+    now: Date;
+    checked: (event: string) => boolean;
+  },
 ): Promise<{
   check: CheckRunJson;
   results: Map<string, MemoResult>;
-  wrote: boolean;
 }> {
   const kept = memo.events[event];
   if (
@@ -530,7 +599,6 @@ async function resultsOf(
       return {
         check: { ran: kept.ran, fresh: false, failure: kept.failure },
         results,
-        wrote: false,
       };
     }
   }
@@ -552,16 +620,17 @@ async function resultsOf(
           happened: ran.happened.has(d.json.id),
           evidence: ran.happened.get(d.json.id) ?? null,
         }));
-  memo.events[event] = {
+  const entry: MemoEntry = {
     command,
     ran: stamp,
     failure: ran.failure,
     results: fresh,
   };
+  memo.events[event] = entry;
+  await keepRun(tree, event, entry, options.checked);
   return {
     check: { ran: stamp, fresh: true, failure: ran.failure },
     results: new Map(fresh.map((result) => [result.id, result])),
-    wrote: true,
   };
 }
 
@@ -578,11 +647,6 @@ export async function checkTree(
   options: CheckOptions = {},
 ): Promise<CheckJson> {
   const declared = tree.config.events;
-  const run = {
-    every: options.every ?? null,
-    timeoutSeconds: options.timeoutSeconds ?? DEFAULT_CHECK_TIMEOUT_SECONDS,
-    now: options.now ?? new Date(),
-  };
   // A tree without the key has no waits: `waits` there is the project's own.
   const waits =
     declared === null ? new Map<string, DerivedTask[]>() : openWaits(tasks);
@@ -590,6 +654,12 @@ export async function checkTree(
     declared !== null && Object.hasOwn(declared, event)
       ? declared[event]!
       : null;
+  const run = {
+    every: options.every ?? null,
+    timeoutSeconds: options.timeoutSeconds ?? DEFAULT_CHECK_TIMEOUT_SECONDS,
+    now: options.now ?? new Date(),
+    checked: (event: string): boolean => entryOf(event)?.check != null,
+  };
 
   const named = namedEvents(tree, options.events ?? [], new Set(waits.keys()));
   const chosen =
@@ -603,7 +673,6 @@ export async function checkTree(
         ].filter((event) => waits.has(event));
 
   const memo = await readMemo(tree);
-  let wrote = false;
   const events: CheckEventJson[] = [];
   for (const event of chosen) {
     const entry = entryOf(event);
@@ -613,7 +682,6 @@ export async function checkTree(
       command === null || rows.length === 0
         ? null
         : await resultsOf(tree, memo, event, command, rows, run);
-    if (asked?.wrote) wrote = true;
     const concluded = asked !== null && asked.check.failure === null;
 
     events.push({
@@ -634,24 +702,6 @@ export async function checkTree(
         return waitRow(d, result?.happened ?? null, result?.evidence ?? null);
       }),
     });
-  }
-
-  if (wrote) {
-    // What no check of this tree answers for any more is dropped.
-    for (const event of Object.keys(memo.events)) {
-      if (entryOf(event)?.check == null) delete memo.events[event];
-    }
-    // Only the memo: no transition, no log entry, no field of any task. A
-    // working copy that cannot be written to keeps none, and the report
-    // stands all the same: the next run costs a check, nothing else.
-    try {
-      await writeFileAtomic(
-        memoFile(tree),
-        `${JSON.stringify(memo, null, 2)}\n`,
-      );
-    } catch {
-      // Nothing kept.
-    }
   }
 
   const all = events.flatMap((event) => event.waiting);

@@ -155,8 +155,8 @@ Overviews — `ready`, `mine`, `list`, `tree` — show the situation, then the t
 task was last written as a compact age (`3h`, `2d`, `5w`), then the effective
 priority in a column of its own (blank for `normal`), then any other condition that holds
 as a secondary label: `started`, `blocked by A (cancelled)`, `active` for a parent with a
-task in progress beneath it, `2 waiting` and `1 blocked` for what a parent's descendants
-wait on, the claim's liveness (`live`, `orphaned 3d`), the wait where another situation
+task in progress beneath it, `2 waiting`, `1 blocked` and `3 awaiting` for what a parent's
+descendants wait on (a person, a dependency, an outside event), the claim's liveness (`live`, `orphaned 3d`), the wait where another situation
 comes first (`awaiting landing`), the assignee. In a terminal an
 overview fits the window, cutting the title first with an ellipsis; piped output is never cut.
 They never show the stored status; `show`,
@@ -247,7 +247,10 @@ tasks wait partner-feed partner-answer -m "asked on the 19th"
 
 The task reads `awaiting landing (alice)`. It is in nobody's `ready`, it holds its subtree,
 and everyone who could write to it still can: a wait changes who is waited for, never who
-may write. The actor a wait names sees the task in their `tasks mine`: the step is on them. It ends only when someone ends it, on evidence, and the log keeps the story:
+may write. The actor a wait names sees the task in their `tasks mine`: the step is on them. A
+parent shows how many of its parts wait this way (`3 awaiting`), so an overview of the top
+level does not hide them, and `tasks list --awaiting` lists them. A wait ends only when
+someone ends it, on evidence, and the log keeps the story:
 
 ```sh
 tasks claim refund-rounding -m "review comments to address"   # work resumes

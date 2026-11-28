@@ -1096,6 +1096,61 @@ describe("labels", () => {
     expect(get(derived, "epic").json).not.toHaveProperty("below");
   });
 
+  it("counts the awaiting tasks beneath a parent too, by their situation, after the blocked ones", async () => {
+    const derived = await derive(
+      {
+        events: { landing: "the change is merged" },
+        tasks: {
+          epic: {},
+          "epic/a": {
+            status: "PAUSED",
+            state: true,
+            waits: { for: "landing", by: "alice" },
+          },
+          "epic/b": {},
+          "epic/b/c": { waits: { for: "landing" } },
+          "epic/d": { status: "PAUSED", assignee: "bob", state: true },
+          // Deferred while it waits: it reads `backlog`, and no count takes it.
+          "epic/e": { status: "BACKLOG", waits: { for: "landing" } },
+          // A waiting parent holds what lies beneath it.
+          top: {},
+          "top/mid": { waits: { for: "landing", by: "alice" } },
+          "top/mid/leaf": {},
+          other: {},
+        },
+      },
+      { overrides: { start: { "epic/b": blockedBy(unsatisfiedRef("x")) } } },
+    );
+    // `waiting` and `awaiting` are a letter apart: the blocked count stands
+    // between them.
+    expect(shown(get(derived, "epic"))).toBe(
+      "open 0/4 · 1 waiting · 1 blocked · 2 awaiting",
+    );
+    expect(shown(get(derived, "epic/b"))).toBe("blocked by x · 1 awaiting");
+    expect(shown(get(derived, "epic/a"))).toBe(
+      "awaiting landing (alice) · started",
+    );
+    expect(shown(get(derived, "epic/e"))).toBe("backlog · awaiting landing");
+    // The wait of the parent itself is its situation, not a count of its
+    // own; the task it holds is held, and counted nowhere.
+    expect(shown(get(derived, "top"))).toBe("open 0/1 · 1 awaiting");
+    expect(shown(get(derived, "top/mid"))).toBe("awaiting landing (alice)");
+    expect(shown(get(derived, "top/mid/leaf"))).toBe("held by top/mid");
+    expect(labels(get(derived, "other"))).toEqual([]);
+    expect(get(derived, "epic").json).not.toHaveProperty("below");
+  });
+
+  it("counts nothing as awaiting in a tree that declares no events", async () => {
+    const derived = await derive({
+      tasks: {
+        epic: {},
+        "epic/a": { extra: { waits: { for: "landing", by: "alice" } } },
+      },
+    });
+    expect(shown(get(derived, "epic"))).toBe("open 0/1");
+    expect(shown(get(derived, "epic/a"))).toBe("ready");
+  });
+
   it("come in the fixed order", async () => {
     const derived = await derive(
       {

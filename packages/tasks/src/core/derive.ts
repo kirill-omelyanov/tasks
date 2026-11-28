@@ -57,6 +57,8 @@ export interface TreeSnapshot {
 export interface BelowCounts {
   waiting: number;
   blocked: number;
+  /** Only in a tree that declares events: no task is `awaiting` elsewhere. */
+  awaiting: number;
 }
 
 export interface DerivedTask {
@@ -65,9 +67,10 @@ export interface DerivedTask {
   /** toTaskJson(task, project) merged with derived. */
   json: TaskWithDerivedJson;
   /**
-   * How many open descendants are `waiting` and how many `blocked`, for the
-   * `N waiting` and `N blocked` labels of a parent; zeros for a leaf. Not
-   * part of the JSON, whose rows carry each task's own situation.
+   * How many open descendants are `waiting`, how many `blocked` and how many
+   * `awaiting`, for the `N waiting`, `N blocked` and `N awaiting` labels of
+   * a parent; zeros for a leaf. Not part of the JSON, whose rows carry each
+   * task's own situation.
    */
   below: BelowCounts;
 }
@@ -406,15 +409,24 @@ export function deriveTree(
       snapshot: entry,
       derived,
       json: { ...toTaskJson(entry.task, entry.project), ...derived },
-      below: { waiting: 0, blocked: 0 },
+      below: { waiting: 0, blocked: 0, awaiting: 0 },
     });
   }
-  // A second pass, once every situation is known: each waiting or blocked
-  // task counts on every task above it, so an epic shown alone still tells
-  // that a leaf beneath it waits on a person or on a dependency.
+  // A second pass, once every situation is known: each waiting, blocked or
+  // awaiting task counts on every task above it, so an epic shown alone
+  // still tells that a leaf beneath it waits on a person, on a dependency
+  // or on an outside event. A task counts by its situation, as the filters
+  // of `list` select: a deferred task that waits reads `backlog` and is in
+  // no count, as one assigned to a person is in none.
   for (const d of out.values()) {
     const { situation } = d.derived;
-    if (situation !== "waiting" && situation !== "blocked") continue;
+    if (
+      situation !== "waiting" &&
+      situation !== "blocked" &&
+      situation !== "awaiting"
+    ) {
+      continue;
+    }
     for (const above of ancestorPaths(d.snapshot.task.id)) {
       const parent = out.get(above);
       if (parent !== undefined) parent.below[situation] += 1;
@@ -712,7 +724,8 @@ const IMPLIES_STARTED: ReadonlySet<Situation> = new Set([
 
 /**
  * The secondary labels, in a fixed order: started, blocked by (when not the
- * situation), active, the waiting and blocked counts beneath, liveness, the
+ * situation), active, the waiting, blocked and awaiting counts beneath (each
+ * the word of the `list` filter that shows them), liveness, the
  * wait (when another situation comes first), the assignee, held by,
  * closable. The priority is not one: overviews give it a column
  * (`priorityLabel`).
@@ -738,6 +751,9 @@ export function labels(d: DerivedTask, now: Date = new Date()): string[] {
   if (derived.active) out.push("active");
   if (d.below.waiting > 0) out.push(`${d.below.waiting} waiting`);
   if (d.below.blocked > 0) out.push(`${d.below.blocked} blocked`);
+  // After the blocked count, so that `waiting` and `awaiting`, a letter
+  // apart, do not stand side by side where all three are shown.
+  if (d.below.awaiting > 0) out.push(`${d.below.awaiting} awaiting`);
   const liveness = livenessLabel(d, now);
   if (liveness !== null) out.push(liveness);
   const wait = task.frontmatter.waits;

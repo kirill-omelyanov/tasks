@@ -1,7 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { Readable } from "node:stream";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CHECK_MEMO_FILENAME } from "../src/core/check.js";
 import type { CheckJson, TaskWithDerivedJson } from "../src/core/types.js";
@@ -27,6 +28,14 @@ afterEach(async () => {
   await sandbox?.cleanup();
   sandbox = undefined;
 });
+
+function feedStdin(text: string): void {
+  vi.spyOn(process, "stdin", "get").mockReturnValue(
+    Readable.from([
+      Buffer.from(text, "utf8"),
+    ]) as unknown as typeof process.stdin,
+  );
+}
 
 function as(box: Sandbox, actor: string) {
   return (...argv: string[]): Promise<CliResult> =>
@@ -842,6 +851,116 @@ describe("the options of tasks check", () => {
       details: { option, value: argv[1] },
     });
     expect(await runs(sandbox)).toBe(0);
+  });
+});
+
+describe("a project that works through pull requests", () => {
+  it("records the branch, waits for the landing, sees it happen in the report of check and closes on that evidence", async () => {
+    sandbox = await checked({
+      actors: { alice: "maintainer", agent: null },
+      events: {
+        landing: {
+          description:
+            "alice commits and opens the pull request; over when it is merged",
+          check: COMMAND,
+        },
+      },
+      tasks: {
+        change: {
+          status: "IN_PROGRESS",
+          claimed_by: "agent",
+          claimed_session: "s1",
+          state: true,
+        },
+        other: {},
+      },
+    });
+    const agent = (...argv: string[]) =>
+      sandbox!.runWith(
+        { env: { [ACTOR_ENV]: "agent" } },
+        ...argv,
+        "--session",
+        "s1",
+      );
+    const alice = as(sandbox, "alice");
+    const idsOf = async (run: Promise<CliResult>) =>
+      (await run).json<{ tasks: TaskWithDerivedJson[] }>().tasks;
+
+    // The change is ready and its files are uncommitted: the agent records
+    // what the rule and the check will need, and waits for the landing.
+    expect((await agent("set", "change", "branch=feature-x")).code).toBe(0);
+    const paused = await agent(
+      "pause",
+      "change",
+      "--until",
+      "landing",
+      "--by",
+      "alice",
+      "-m",
+      "ready for commit: 3 files",
+      "--json",
+    );
+    expect(paused.code, paused.stderr).toBe(0);
+    expect(paused.json<TaskWithDerivedJson>()).toMatchObject({
+      status: "PAUSED",
+      situation: "awaiting",
+      waits: { for: "landing", by: "alice" },
+    });
+
+    // It is nobody's to take, and the step is on alice.
+    expect(
+      (await idsOf(agent("ready", "--json"))).map((task) => task.id),
+    ).toEqual(["other"]);
+    const next = await agent("claim", "--next", "--json");
+    expect(next.json<TaskWithDerivedJson>().id).toBe("other");
+    expect(await idsOf(alice("mine", "--json"))).toMatchObject([
+      { id: "change", yours: "awaited" },
+    ]);
+    expect(
+      (await idsOf(agent("mine", "--json"))).map((task) => task.id),
+    ).toEqual(["other"]);
+
+    // The agent stays its writer: a review comment is answered in place.
+    feedStdin("## Done\n\n- addressed the review comment on rounding\n");
+    const written = await agent("state", "change");
+    expect(written.code, written.stderr).toBe(0);
+    expect(await sandbox.read(".tasks/change/state.md")).toContain(
+      "addressed the review comment",
+    );
+    expect(
+      (await agent("events", "--json")).json<{
+        events: Array<{ event: string; waiting: Array<{ id: string }> }>;
+      }>().events,
+    ).toMatchObject([{ event: "landing", waiting: [{ id: "change" }] }]);
+
+    // Not merged yet: the check runs and says so.
+    expect(verdicts(await report(agent("check", "--json")))).toEqual([
+      ["landing", "change", false, null],
+    ]);
+    // alice opens the pull request, and it is merged.
+    expect((await alice("set", "change", "pr=12")).code).toBe(0);
+    expect(verdicts(await report(agent("check", "--json")))).toEqual([
+      ["landing", "change", true, "merged as abc123 (#12)"],
+    ]);
+
+    // The report changed nothing: whoever reads it ends the wait.
+    const done = await agent(
+      "done",
+      "change",
+      "-m",
+      "merged as abc123 (#12); docs: none needed",
+      "--json",
+    );
+    expect(done.code, done.stderr).toBe(0);
+    const closed = done.json<TaskWithDerivedJson>();
+    expect(closed.status).toBe("DONE");
+    expect("waits" in closed).toBe(false);
+    const log = await sandbox.read(".tasks/change/log.md");
+    expect(log.trimEnd().split("\n").slice(-3)).toEqual([
+      "done: PAUSED → DONE",
+      expect.stringMatching(/^waited for landing \(alice\) since \d{4}-/),
+      "merged as abc123 (#12); docs: none needed",
+    ]);
   });
 });
 

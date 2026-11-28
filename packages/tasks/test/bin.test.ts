@@ -202,6 +202,433 @@ describe("the bin", () => {
 });
 
 /* ------------------------------------------------------------------------ */
+/* The SessionStart hook, as the harness runs it                            */
+/* ------------------------------------------------------------------------ */
+
+/** True when `program` can be run here. */
+function hasProgram(program: string): boolean {
+  return spawnSync(program, ["--version"], { stdio: "ignore" }).status === 0;
+}
+
+interface HookRun extends BinResult {
+  /** The note above the output: its first line. */
+  note: string;
+  /** The document `mine` printed. */
+  mine: CollectionJson;
+  /** Whatever follows the document: the report of `check`. */
+  report: string[];
+}
+
+/**
+ * Lay out `spec` as a tree, install the hooks there with this bin, and run
+ * the SessionStart command line the way the harness does: through the
+ * shell, from the project root, its input on standard input, with a
+ * `tasks` on PATH that is this bin.
+ */
+async function sessionStart(
+  name: string,
+  spec: Parameters<typeof writeTree>[1],
+  files: Record<string, string> = {},
+): Promise<() => Promise<HookRun>> {
+  const binDir = path.join(root, "hook-path");
+  await fs.mkdir(binDir, { recursive: true });
+  await fs.writeFile(
+    path.join(binDir, "tasks"),
+    `#!/bin/sh\nexec "${process.execPath}" "${bin}" "$@"\n`,
+    { mode: 0o755 },
+  );
+  const tree = path.join(root, name);
+  await writeTree(path.join(tree, TASKS_DIRNAME), spec);
+  for (const [relative, contents] of Object.entries(files)) {
+    await fs.mkdir(path.dirname(path.join(tree, relative)), {
+      recursive: true,
+    });
+    await fs.writeFile(path.join(tree, relative), contents);
+  }
+  const installed = await runBin(["-C", tree, "hooks", "install", "--json"]);
+  expect(installed.code).toBe(ExitCode.Success);
+  const settings = JSON.parse(
+    await fs.readFile(path.join(tree, ".claude", "settings.json"), "utf8"),
+  ) as {
+    hooks: Record<string, Array<{ hooks: Array<{ command: string }> }>>;
+  };
+  const command = settings.hooks["SessionStart"]![0]!.hooks[0]!.command;
+
+  return async () => {
+    const child = spawn("/bin/sh", ["-c", command], {
+      cwd: tree,
+      env: {
+        ...process.env,
+        PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
+        CLAUDE_ENV_FILE: path.join(tree, "claude-env"),
+        [ACTOR_ENV]: undefined,
+        [SESSION_ENV]: undefined,
+      },
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    child.stdin.end('{"session_id":"hook-1","hook_event_name":"SessionStart"}');
+    const [stdout, stderr, code] = await Promise.all([
+      collect(child.stdout),
+      collect(child.stderr),
+      new Promise<number | null>((resolve, reject) => {
+        child.on("error", reject);
+        child.on("close", (exitCode) => resolve(exitCode));
+      }),
+    ]);
+    const lines = stdout.split("\n");
+    // The document is printed indented: its last line is the one bare brace.
+    const end = lines.indexOf("}");
+    return {
+      code,
+      stdout,
+      stderr,
+      note: lines[0] ?? "",
+      mine: JSON.parse(lines.slice(1, end + 1).join("\n")) as CollectionJson,
+      report: lines.slice(end + 1).filter((line) => line !== ""),
+    };
+  };
+}
+
+describe("the SessionStart hook", () => {
+  const runnable = process.platform !== "win32" && hasProgram("jq");
+
+  it.skipIf(!runnable)(
+    "prints mine with the wait of an awaited row, then the short report of check, which a second start does not run again",
+    async () => {
+      const start = await sessionStart(
+        "hook-repo",
+        {
+          actors: { alice: null, agent: null },
+          events: {
+            landing: {
+              description: "the change is merged",
+              check: `"${process.execPath}" .tasks/checks/landing.mjs`,
+            },
+            answer: "a person answers outside the tree",
+          },
+          tasks: {
+            merged: {
+              waits: { for: "landing", by: "alice" },
+              extra: { pr: 12 },
+            },
+            pending: { waits: { for: "landing", by: "agent" } },
+            asked: { waits: { for: "answer", by: "alice" } },
+          },
+        },
+        {
+          ".tasks/checks/landing.mjs": `import fs from "node:fs";
+const tasks = JSON.parse(fs.readFileSync(0, "utf8"));
+fs.appendFileSync("check-runs.log", "ran\\n");
+for (const task of tasks) {
+  const pr = task.custom_fields?.pr;
+  if (pr !== undefined) console.log(task.id + "\\tmerged as abc123 (#" + pr + ")");
+}
+`,
+        },
+      );
+
+      const first = await start();
+      expect({ code: first.code, stderr: first.stderr }).toEqual({
+        code: 0,
+        stderr: "",
+      });
+      // The note names both commands, so the agent runs neither again.
+      expect(first.note).toMatch(
+        /^Your tasks in this tree \(tasks mine --json --fields \S+,waits\), the entry step: /,
+      );
+      expect(first.note).toContain("tasks check --every 12h --brief");
+      // A step awaited from the agent is on it, and the row names its event.
+      expect(first.mine.tasks).toEqual([
+        expect.objectContaining({
+          id: "pending",
+          yours: "awaited",
+          situation: "awaiting",
+          waits: {
+            for: "landing",
+            by: "agent",
+            since: "2026-01-01T00:00:00Z",
+          },
+        }),
+      ]);
+      // One line for the wait whose event has happened, a count for the rest.
+      expect(first.report).toEqual([
+        "merged: landing happened: merged as abc123 (#12)",
+        "2 waits still open",
+      ]);
+
+      // A resume, a clear or a compaction starts the hook again: the same
+      // report, and the project's command is not run a second time.
+      const second = await start();
+      expect(second.report).toEqual(first.report);
+      const tree = path.join(root, "hook-repo");
+      expect(await fs.readFile(path.join(tree, "check-runs.log"), "utf8")).toBe(
+        "ran\n",
+      );
+      // The session is exported for every later command of the harness.
+      expect(await fs.readFile(path.join(tree, "claude-env"), "utf8")).toBe(
+        "export TASKS_SESSION=hook-1\nexport TASKS_ACTOR=agent\n".repeat(2),
+      );
+    },
+    30_000,
+  );
+
+  it.skipIf(!runnable)(
+    "prints nothing after mine where no task waits, and in a tree that declares no events",
+    async () => {
+      for (const [name, spec] of [
+        ["hook-quiet", { events: { landing: "merged" }, tasks: { free: {} } }],
+        [
+          "hook-bare",
+          { tasks: { change: { extra: { waits: { for: "landing" } } } } },
+        ],
+      ] as const) {
+        const run = await (await sessionStart(name, spec))();
+        expect({ name, code: run.code, stderr: run.stderr }).toEqual({
+          name,
+          code: 0,
+          stderr: "",
+        });
+        expect(run.note).toContain("tasks check --every 12h --brief");
+        expect(run.mine.tasks).toEqual([]);
+        expect(run.report).toEqual([]);
+      }
+    },
+    30_000,
+  );
+});
+
+/* ------------------------------------------------------------------------ */
+/* A project's own script: the commit closes the task                       */
+/* ------------------------------------------------------------------------ */
+
+/** The command reference, where a project's own scripts are shown. */
+const COMMANDS_PAGE = fileURLToPath(
+  new URL(
+    "../../../apps/docs/content/docs/reference/commands.mdx",
+    import.meta.url,
+  ),
+);
+
+/**
+ * The post-commit hook of the command reference, as the page has it: the
+ * task of the branch that waits for its commit is closed by the commit,
+ * under the committer's name. Nothing in the CLI knows what a commit is;
+ * the script does.
+ */
+async function postCommitScript(): Promise<string> {
+  const page = await fs.readFile(COMMANDS_PAGE, "utf8");
+  const script =
+    /^```sh\n(#!\/bin\/sh\n# \.git\/hooks\/post-commit:[\s\S]*?)^```$/m
+      .exec(page)
+      ?.at(1);
+  if (script === undefined) {
+    throw new Error(`${COMMANDS_PAGE} has no post-commit script`);
+  }
+  return script;
+}
+
+/** The check of the command reference, as the page has it. */
+async function landingCheckScript(): Promise<string> {
+  const page = await fs.readFile(COMMANDS_PAGE, "utf8");
+  const script =
+    /^```sh\n(#!\/bin\/sh\n# \.tasks\/rules\/landing\.sh:[\s\S]*?)^```$/m
+      .exec(page)
+      ?.at(1);
+  if (script === undefined) {
+    throw new Error(`${COMMANDS_PAGE} has no check script`);
+  }
+  return script;
+}
+
+describe("a project's check script", () => {
+  const runnable = process.platform !== "win32" && hasProgram("jq");
+
+  it.skipIf(!runnable)(
+    "reports the tasks whose pull request is merged, and fails when the forge cannot be reached",
+    async () => {
+      const binDir = path.join(root, "check-path");
+      await fs.mkdir(binDir, { recursive: true });
+      // A stand-in for the forge's command line: pull request 12 is merged,
+      // 99 cannot be reached, every other one is open.
+      await fs.writeFile(
+        path.join(binDir, "gh"),
+        `#!/bin/sh
+case "$3" in
+  12) echo "abc123def4567890" ;;
+  99) echo "could not resolve host: api.github.com" >&2; exit 1 ;;
+  *) echo "" ;;
+esac
+`,
+        { mode: 0o755 },
+      );
+      const tree = path.join(root, "check-repo");
+      const spec = (pending: number): Parameters<typeof writeTree>[1] => ({
+        events: {
+          landing: {
+            description: "the pull request is merged",
+            check: ".tasks/rules/landing.sh",
+          },
+        },
+        tasks: {
+          merged: { waits: { for: "landing" }, extra: { pr: 12 } },
+          pending: { waits: { for: "landing" }, extra: { pr: pending } },
+          unrecorded: { waits: { for: "landing" } },
+        },
+      });
+      await writeTree(path.join(tree, TASKS_DIRNAME), spec(13));
+      const script = path.join(tree, TASKS_DIRNAME, "rules", "landing.sh");
+      await fs.mkdir(path.dirname(script), { recursive: true });
+      await fs.writeFile(script, await landingCheckScript(), { mode: 0o755 });
+
+      const check = async () => {
+        const result = await runBin(["-C", tree, "check", "--json"], {
+          env: { PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}` },
+        });
+        expect(result.code).toBe(ExitCode.Success);
+        return JSON.parse(result.stdout) as {
+          events: Array<{
+            check: { failure: { reason: string; stderr: string } | null };
+            waiting: Array<{ id: string; happened: boolean | null }>;
+          }>;
+          happened: number;
+          failed: number;
+        };
+      };
+
+      const report = await check();
+      expect(report.events[0]!.check.failure).toBeNull();
+      expect(report.events[0]!.waiting).toMatchObject([
+        {
+          id: "merged",
+          happened: true,
+          evidence: "merged as abc123def4567890 (#12)",
+        },
+        { id: "pending", happened: false },
+        { id: "unrecorded", happened: false },
+      ]);
+
+      // The forge cannot be reached for one of them: nothing is concluded,
+      // the merged one included.
+      await writeTree(path.join(tree, TASKS_DIRNAME), spec(99));
+      const failed = await check();
+      expect(failed).toMatchObject({ happened: 0, failed: 1 });
+      expect(failed.events[0]!.check.failure).toMatchObject({
+        reason: "exit",
+        stderr: "could not resolve host: api.github.com",
+      });
+    },
+    30_000,
+  );
+});
+
+describe("a project's post-commit script", () => {
+  const runnable =
+    process.platform !== "win32" && hasProgram("jq") && hasProgram("git");
+
+  it.skipIf(!runnable)(
+    "finds the task of its branch that waits for the commit, and closes it",
+    async () => {
+      const binDir = path.join(root, "commit-path");
+      await fs.mkdir(binDir, { recursive: true });
+      await fs.writeFile(
+        path.join(binDir, "tasks"),
+        `#!/bin/sh\nexec "${process.execPath}" "${bin}" "$@"\n`,
+        { mode: 0o755 },
+      );
+      const tree = path.join(root, "commit-repo");
+      await writeTree(path.join(tree, TASKS_DIRNAME), {
+        // A configured scope, which the script's --all sets aside.
+        scope: "billing",
+        actors: { alice: null, agent: null },
+        events: { landing: "alice commits the change; over when it is in" },
+        tasks: {
+          "billing/invoice": {},
+          "web/change": {
+            status: "PAUSED",
+            state: true,
+            waits: { for: "landing", by: "alice" },
+            extra: { branch: "feature-x" },
+          },
+          "web/other": {
+            waits: { for: "landing", by: "alice" },
+            extra: { branch: "feature-y" },
+          },
+        },
+      });
+
+      // A repository of its own, apart from the configuration of this machine.
+      const empty = path.join(root, "empty-gitconfig");
+      await fs.writeFile(empty, "");
+      const env = {
+        ...process.env,
+        PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
+        GIT_CONFIG_GLOBAL: empty,
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_AUTHOR_NAME: "A Committer",
+        GIT_AUTHOR_EMAIL: "committer@example.com",
+        GIT_COMMITTER_NAME: "A Committer",
+        GIT_COMMITTER_EMAIL: "committer@example.com",
+        [ACTOR_ENV]: undefined,
+        [SESSION_ENV]: undefined,
+      };
+      const git = (...args: string[]) => {
+        const result = spawnSync("git", args, {
+          cwd: tree,
+          env,
+          encoding: "utf8",
+        });
+        expect({ args, status: result.status, stderr: result.stderr }).toEqual({
+          args,
+          status: 0,
+          stderr: expect.any(String),
+        });
+        return result.stdout;
+      };
+      git("init", "-q", "-b", "feature-x");
+      const script = await postCommitScript();
+      expect(script).toContain(
+        'tasks list --all --event landing --where "branch=$branch" --json',
+      );
+      await fs.writeFile(
+        path.join(tree, ".git", "hooks", "post-commit"),
+        script,
+        { mode: 0o755 },
+      );
+      await fs.writeFile(path.join(tree, "change.txt"), "the change\n");
+      git("add", "change.txt");
+      git("commit", "-q", "-m", "the change");
+      const sha = git("rev-parse", "--short", "HEAD").trim();
+
+      const shown = async (id: string) =>
+        JSON.parse(
+          (await runBin(["-C", tree, "show", id, "--json"])).stdout,
+        ) as Record<string, unknown>;
+      // The task of the branch is closed by the commit, the wait with it.
+      const change = await shown("web/change");
+      expect(change).toMatchObject({ status: "DONE" });
+      expect("waits" in change).toBe(false);
+      const log = await fs.readFile(
+        path.join(tree, TASKS_DIRNAME, "web", "change", "log.md"),
+        "utf8",
+      );
+      const entry = log.trimEnd().split("\n").slice(-4);
+      expect(entry[0]).toMatch(/^## \S+ alice$/);
+      expect(entry.slice(1)).toEqual([
+        "done: PAUSED → DONE",
+        "waited for landing (alice) since 2026-01-01T00:00:00Z",
+        `committed as ${sha}`,
+      ]);
+      // The task of another branch goes on waiting.
+      expect(await shown("web/other")).toMatchObject({
+        status: "TODO",
+        situation: "awaiting",
+      });
+    },
+    30_000,
+  );
+});
+
+/* ------------------------------------------------------------------------ */
 /* Completion scripts, in the shells they are written for                   */
 /* ------------------------------------------------------------------------ */
 

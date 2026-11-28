@@ -124,6 +124,7 @@ const OPTION_VALUES: Readonly<Record<string, Slot | readonly string[]>> = {
   "--ids": ID_FORMS,
   "--where": "key",
   "--until": "event",
+  "--event": "event",
   "--by": "actor",
 };
 

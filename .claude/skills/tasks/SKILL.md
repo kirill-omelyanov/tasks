@@ -158,8 +158,9 @@ criteria` in place; an input received after the start goes to `## Notes`; a
   context in its body.
 - **A step taken outside the tree is a wait, where the tree declares an event
   for it.** When what comes next is a person's commit, merge or deploy, an
-  answer given in chat, or a third party's reply, and `events:` in
-  `.tasks/config.yml` lists an event that fits, pause into a wait:
+  answer given in chat, or a third party's reply, and the tree declares an
+  event that fits (`tasks events` lists them, each with its rule and what
+  already waits for it), pause into a wait:
   `tasks pause <task> --until <event> --by <who> -m <text>` (or
   `tasks wait <task> <event>` on a task you are not working). The task reads
   `awaiting <event> (<who>)`, leaves `ready`, and stays yours to write. When the
@@ -272,11 +273,12 @@ with its syntax: `tasks <command> --help`.
   `list [--<situation>…] [--active] [--priority <level>] [--updated-before <when>] [--created-since <when>] [--where <key>[=<value>]] [--sort created|updated] [--reverse] [--all] [--top] [--depth <n>]`
   (the situations: `--blocked`, `--waiting`, `--parked`, …; `--priority high`
   is urgent and high; `--updated-before 2w` is untouched for two weeks;
-  `--where branch=feature-x` carries that key of the project's own);
+  `--where branch=feature-x` carries that key of the project's own;
+  `--event landing` waits for that outside event, whatever its situation);
   `tree [--sort created|updated] [--reverse] [--top] [--depth <n>]`;
   (`--ids short` on `mine`, `ready` and `list` prints each task's shortest
   name for a person; the JSON keeps the id whole);
-  `show <task> [--archived]`; `resume <task>`; `actors`;
+  `show <task> [--archived]`; `resume <task>`; `actors`; `events`;
   `log <task> [--since <when>] [--actor <actor>] [--oneline]`;
   `log --since <when> [--actor <actor>] [--scope <path>] [--archived] [--oneline]`
   (`--oneline`: one line per entry, to scan);

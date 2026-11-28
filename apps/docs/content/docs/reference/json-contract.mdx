@@ -508,6 +508,21 @@ absent, so the rows above are the whole shape there.
 { "actor": "alice", "type": "person", "description": "maintainer; approves plans and does releases", "listed": true, "claimed": 1, "assigned": 2, "owner": true }
 ```
 
+### `events`
+
+```json
+{ "declared": true, "events": [ { "event": "landing", "listed": true, "description": "alice commits and opens the pull request; over when it is merged", "rule": { "path": "docs/tasks-rules.md", "present": true }, "checked": true, "waiting": [ { "id": "payments/refund-rounding", "title": "Round refunds to the cent", "situation": "awaiting", "by": "alice", "since": "2026-11-25T23:48:15Z" } ] } ] }
+```
+
+`declared` says whether `config.yml` has the `events` key. `events` lists the declared
+events in their order: `description` is the event's line or `null`, `rule` the path as
+configured with `present`, whether it exists on this machine, or `null`; `checked` says
+whether the event has a `check`; `waiting` lists the open tasks whose wait names the event,
+oldest wait first, each with `id`, `title`, `situation`, `by` (the actor the wait names, or
+`null`) and `since`. An event a task still waits for although the list no longer has it
+follows, by name, with `listed: false`. The document describes this tree alone; in a tree
+that declares no events it is `{ "declared": false, "events": [] }`.
+
 ### `state`
 
 ```json

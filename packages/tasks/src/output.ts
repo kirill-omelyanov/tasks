@@ -23,6 +23,7 @@ import type {
   BlockedByJson,
   CollectionJson,
   DocsLocationJson,
+  EventsJson,
   ExtraKeys,
   FindingJson,
   LastEntryJson,
@@ -965,6 +966,68 @@ export function renderActors(result: ActorsJson): string {
     parts.push(`projects ${result.projects.join(", ")}`);
   }
   lines.push("", out.dim(parts.join(" · ")));
+  return aligned(lines);
+}
+
+/**
+ * The events of a tree with what waits for each: the event and what the
+ * tree says of it, its rule in plain words, then the open tasks whose wait
+ * names it, oldest first, with the actor the wait names and its age. An
+ * event a task still waits for although the list no longer has it is
+ * flagged as an unlisted actor is.
+ */
+export function renderEvents(
+  result: EventsJson,
+  now: Date = new Date(),
+): string {
+  if (result.events.length === 0) {
+    return ui.dim(
+      result.declared
+        ? "config.yml lists no events under events:, and no task waits for one."
+        : "This tree declares no events, so no task of it waits for one. List the outside events under events: in config.yml to let a task wait.",
+    );
+  }
+  const lines: Array<string[] | string> = [];
+  result.events.forEach((row, index) => {
+    if (index > 0) lines.push("");
+    const notes = [
+      ...(row.checked ? ["checked by the project"] : []),
+      ...(row.rule === null
+        ? []
+        : [
+            `rule: ${row.rule.path}${row.rule.present ? "" : " (absent here)"}`,
+          ]),
+    ];
+    lines.push(
+      row.listed
+        ? `${out.bold(row.event)}${notes.length > 0 ? `  ${out.dim(notes.join(" · "))}` : ""}`
+        : `${out.bold(row.event)}  ${out.yellow("!")} not listed in this tree's config.yml`,
+    );
+    if (row.description !== null) lines.push(`  ${row.description}`);
+    if (row.waiting.length === 0) {
+      lines.push(`  ${out.dim("no task waits for it")}`);
+    }
+    for (const wait of row.waiting) {
+      lines.push([
+        `  ${wait.id}`,
+        wait.by ?? out.dim("—"),
+        out.dim(compactAge(wait.since, now)),
+        // The wait is a label where another situation comes first.
+        wait.situation === "awaiting" ? "" : out.dim(wait.situation),
+        wait.title,
+      ]);
+    }
+  });
+  const waiting = result.events.reduce(
+    (sum, row) => sum + row.waiting.length,
+    0,
+  );
+  lines.push(
+    "",
+    out.dim(
+      `${plural(result.events.length, "event")} · ${waiting === 0 ? "no task waits" : `${plural(waiting, "task")} waiting`}`,
+    ),
+  );
   return aligned(lines);
 }
 

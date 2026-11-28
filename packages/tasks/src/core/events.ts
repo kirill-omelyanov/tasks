@@ -1,0 +1,88 @@
+import path from "node:path";
+
+import type { DerivedTask } from "./derive.js";
+import { hasOpenStatus } from "./derive.js";
+import { pathExists } from "./fs-utils.js";
+import { compareIds } from "./ids.js";
+import type { Tree } from "./tree.js";
+import type { EventJson, EventWaitJson, EventsJson } from "./types.js";
+
+/**
+ * The outside events of one tree and what waits for them: the events
+ * `config.yml` declares, in configured order, each with the open tasks whose
+ * wait names it, and after them any event a task still waits for although
+ * the list no longer has it. Nothing here runs an event's check: this is
+ * what the tree records.
+ */
+
+/** Where an event's rule is written, on this machine. */
+export function ruleFile(tree: Tree, relPath: string): string {
+  return path.resolve(tree.project.root, relPath);
+}
+
+/** The open tasks that wait, by event, each event's oldest wait first. */
+export function waitsByEvent(
+  tasks: readonly DerivedTask[],
+): Map<string, EventWaitJson[]> {
+  const out = new Map<string, EventWaitJson[]>();
+  for (const d of tasks) {
+    const wait = d.snapshot.task.frontmatter.waits;
+    if (!wait || !hasOpenStatus(d)) continue;
+    const rows = out.get(wait.for) ?? [];
+    rows.push({
+      id: d.json.id,
+      title: d.json.title,
+      situation: d.derived.situation,
+      by: wait.by,
+      since: wait.since,
+    });
+    out.set(wait.for, rows);
+  }
+  for (const rows of out.values()) {
+    rows.sort((a, b) =>
+      a.since === b.since ? compareIds(a.id, b.id) : a.since < b.since ? -1 : 1,
+    );
+  }
+  return out;
+}
+
+/** The events object of `tree`, from its tasks as derived for the caller. */
+export async function eventsOf(
+  tree: Tree,
+  tasks: readonly DerivedTask[],
+): Promise<EventsJson> {
+  const declared = tree.config.events;
+  const waiting = waitsByEvent(tasks);
+  const events: EventJson[] = [];
+  for (const [event, entry] of Object.entries(declared ?? {})) {
+    events.push({
+      event,
+      listed: true,
+      description: entry.description,
+      rule:
+        entry.rule === null
+          ? null
+          : {
+              path: entry.rule,
+              present: await pathExists(ruleFile(tree, entry.rule)),
+            },
+      checked: entry.check !== null,
+      waiting: waiting.get(event) ?? [],
+    });
+  }
+  // A wait lasts until an actor ends it, whatever the list says later.
+  const unlisted = [...waiting.keys()]
+    .filter((event) => declared === null || !Object.hasOwn(declared, event))
+    .sort();
+  for (const event of unlisted) {
+    events.push({
+      event,
+      listed: false,
+      description: null,
+      rule: null,
+      checked: false,
+      waiting: waiting.get(event) ?? [],
+    });
+  }
+  return { declared: declared !== null, events };
+}

@@ -551,6 +551,44 @@ export interface ActorsJson {
   unavailable: UnavailableProjectJson[];
 }
 
+/** One open task that waits for an event, as `events` lists it. */
+export interface EventWaitJson {
+  /** The waiting task, as the command line names it. */
+  id: string;
+  title: string;
+  /** `awaiting`, or the situation that comes before it (`parked`, `held`). */
+  situation: Situation;
+  /** The actor the wait names, or `null`. */
+  by: string | null;
+  /** When the wait was set. */
+  since: string;
+}
+
+/** One row of `events`: a declared event, or one a task still waits for. */
+export interface EventJson {
+  event: string;
+  /** Whether `config.yml` lists it; a wait may outlive its entry. */
+  listed: boolean;
+  /** The event's line, or `null`. */
+  description: string | null;
+  /**
+   * Where the rule is written, as configured, and whether that path exists
+   * on this machine; `null` for an event without one.
+   */
+  rule: { path: string; present: boolean } | null;
+  /** The event has a check: `tasks check` can ask the project about it. */
+  checked: boolean;
+  /** The open tasks that wait for it, oldest wait first. */
+  waiting: EventWaitJson[];
+}
+
+export interface EventsJson {
+  /** Whether the tree's `config.yml` has the `events:` key at all. */
+  declared: boolean;
+  /** Declared events in configured order, then the unlisted ones by name. */
+  events: EventJson[];
+}
+
 /* ------------------------------------------------------------------------ */
 /* Validation, session-check, session-end                                   */
 /* ------------------------------------------------------------------------ */

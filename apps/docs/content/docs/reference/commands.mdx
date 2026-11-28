@@ -395,12 +395,43 @@ here as not listed. Without a roster the footer says so: any name may be assigne
 that names [owners](/docs/reference/configuration#owners), an owner's type reads
 `person · owner` and the footer names them.
 
+### `tasks events`
+
+```sh
+tasks events [--json]
+```
+
+What the tree waits for outside it: the events `config.yml` declares under
+[`events`](/docs/reference/configuration#events), in their order, each with its line, where
+its rule is written (and whether that file exists here), whether the project can check it,
+and the open tasks that [wait](#tasks-wait-and-tasks-unwait) for it, oldest wait first, with
+the actor each wait names. It is the counterpart of `tasks actors`.
+
+```txt
+landing  checked by the project · rule: docs/tasks-rules.md
+  alice commits and opens the pull request; over when it is merged into main
+  payments/refund-rounding  alice  3d       Round refunds to the cent
+  payments/tax-report       alice  4d       Tax report
+
+partner-answer
+  the partner owes a reply
+  imports/partner-feed      —      9d       Import the partner feed
+
+2 events · 3 tasks waiting
+```
+
+A task that waits while another situation comes first (`parked`, `backlog`, `held`) is listed
+with that word. An event a task still waits for although the list no longer has it is shown
+after the others, flagged as not listed. The command reads this tree alone, since each tree
+declares its own events, and it runs nothing: whether an event has happened is not its
+question. In a tree that declares no events it says so and exits `0`.
+
 ### `tasks list`
 
 ```sh
 tasks list [--scope <path>] [--all] [--local] [--depth <n> | --top] [--<situation>…] [--active] [--priority <level>]
            [--updated-before <when>] [--created-since <when>] [--where <key>[=<value>]…]
-           [--sort created|updated] [--reverse] [--ids full|short] [--json]
+           [--event <name>] [--sort created|updated] [--reverse] [--ids full|short] [--json]
 ```
 
 Every open task, in tree order unless `--sort` says otherwise, with its situation, the age
@@ -451,6 +482,19 @@ tasks list --all --where branch=$(git branch --show-current) --json
 
 A defined field (`--where status=DONE`) or a name that is not a key exits `2`; the JSON keeps
 its shape.
+
+`--event <name>` keeps the tasks that [wait](#tasks-wait-and-tasks-unwait) for that outside
+event, whatever their situation: a deferred waiting task reads `parked` or `backlog` and is
+selected all the same, where `--awaiting` selects the situation alone. It narrows what the
+other filters select, like `--where`, and the two serve a project's own scripts: the task of
+the current branch that waits for its commit is
+
+```sh
+tasks list --all --event landing --where branch=$(git branch --show-current) --json
+```
+
+A name the tree does not list selects whatever still waits for it; a tree that declares no
+events answers with no task, exit `0`.
 
 The UPDATED column, in every overview, is the time since the task's manifest was last
 written by the tool, as a compact age: `3h`, `2d`, `5w`, `4mo`, `1y`. Transitions, `note`,

@@ -7,6 +7,8 @@ import {
   assertOwnKeyName,
   ownValueText,
 } from "../core/own-keys.js";
+import { SEGMENT_PATTERN } from "../core/types.js";
+import { TaskError } from "../errors.js";
 import { FIELDS_FLAG, FIELDS_HELP } from "./options.js";
 import type {
   DepthOptions,
@@ -68,6 +70,7 @@ type ListOptions = SpanOptions &
   IdsOptions & {
     json?: boolean;
     where?: string[];
+    event?: string;
   } & Partial<Record<ListFilterName, boolean>>;
 
 /**
@@ -120,11 +123,32 @@ function collect(value: string, previous: string[]): string[] {
   return [...previous, value];
 }
 
+/**
+ * `--event <name>`: the name of an outside event, as `config.yml` lists it.
+ * A name the tree does not list is no error here: a task may still wait for
+ * an event the list no longer has, and this is how to find it.
+ */
+function eventName(value: string): string {
+  if (!SEGMENT_PATTERN.test(value)) {
+    throw TaskError.usage(
+      `Invalid event ${JSON.stringify(value)} for --event: an event is named as config.yml lists it under events:, matching ${SEGMENT_PATTERN.source}.`,
+      { field: "event", value },
+    );
+  }
+  return value;
+}
+
+/** The rows whose wait names `event`, whatever their situation. */
+function waitingFor(rows: DerivedTask[], event: string | null): DerivedTask[] {
+  if (event === null) return rows;
+  return rows.filter((d) => d.snapshot.task.frontmatter.waits?.for === event);
+}
+
 export function listCommand(): Command {
   const command = depthOptions(
     scopeOptions(
       new Command("list").description(
-        "open tasks by situation, in tree order or by a time (--sort); --<situation> flags filter and combine with OR, --priority, the time bounds and --where narrow them; spans the listed projects",
+        "open tasks by situation, in tree order or by a time (--sort); --<situation> flags filter and combine with OR, --priority, the time bounds, --event and --where narrow them; spans the listed projects",
       ),
     ),
   );
@@ -138,20 +162,29 @@ export function listCommand(): Command {
       collect,
       [],
     )
+    .option(
+      "--event <name>",
+      "only tasks that wait for this outside event, whatever their situation (a deferred one included); narrows what the other filters select",
+    )
     .option("--json", "emit machine-readable JSON")
     .option(FIELDS_FLAG, FIELDS_HELP)
     .action(async (options: ListOptions, cmd: Command) => {
       const wheres = parseWhere(options.where ?? []);
+      const event =
+        options.event === undefined ? null : eventName(options.event);
       const span = await openSpan(cmd, options, true);
       for (const { key } of wheres) {
         assertNotWaits(span.context.tree.config, key, "--where");
       }
-      const rows = carrying(
-        atPriority(
-          span,
-          withinTime(span, spanTasks(span).filter(listSelection(options))),
+      const rows = waitingFor(
+        carrying(
+          atPriority(
+            span,
+            withinTime(span, spanTasks(span).filter(listSelection(options))),
+          ),
+          wheres,
         ),
-        wheres,
+        event,
       );
       const order = timeOrder(span);
       if (order !== null) rows.sort(order);

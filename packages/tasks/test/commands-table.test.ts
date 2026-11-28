@@ -61,7 +61,7 @@ const LOG_ROW =
   'log <task> "<text>", log <task> [--since <when>] [--actor <actor>] [--archived] [--oneline], log --since <duration|timestamp> [--actor <actor>] [--scope <path>] [--local] [--archived] [--oneline]';
 const COMPLETION_ROW = "completion <zsh|bash|fish>";
 const OVERVIEW_ROW =
-  "list [--<situation>] [--active] [--priority <level>] [--updated-before <when>] [--created-since <when>] [--sort created|updated] [--reverse] [--depth <n> | --top] [--ids full|short] [--where <key>[=<value>] …], tree [--sort created|updated] [--reverse] [--depth <n> | --top]";
+  "list [--<situation>] [--active] [--priority <level>] [--updated-before <when>] [--created-since <when>] [--sort created|updated] [--reverse] [--depth <n> | --top] [--ids full|short] [--where <key>[=<value>] …] [--event <name>], tree [--sort created|updated] [--reverse] [--depth <n> | --top]";
 
 /**
  * A transition that requires a message, `--force` on every one, `--dry-run`
@@ -149,6 +149,7 @@ const TABLE: Entry[] = [
     args: [],
     options: ["--local"],
   },
+  { row: "events", path: ["events"], args: [], options: [] },
   {
     row: OVERVIEW_ROW,
     path: ["list"],
@@ -165,6 +166,7 @@ const TABLE: Entry[] = [
       "--top",
       "--ids <form>",
       "--where <condition>",
+      "--event <name>",
       "--fields <list>",
     ],
   },
@@ -589,6 +591,21 @@ const RUNS: Run[] = [
     argv: ["actors"],
     check: (json) =>
       expect(json).toMatchObject({ actor: "agent", via: "tester" }),
+  },
+  {
+    argv: ["events"],
+    setup: (s) =>
+      s.tree({
+        events: { landing: "the change is merged" },
+        tasks: {
+          todo: { created: "2026-01-01T00:00:00Z", waits: { for: "landing" } },
+        },
+      }),
+    check: (json) =>
+      expect(json).toMatchObject({
+        declared: true,
+        events: [{ event: "landing", waiting: [{ id: "todo" }] }],
+      }),
   },
   { argv: ["list"], check: readyForAgent },
   { argv: ["tree"], check: readyForAgent },

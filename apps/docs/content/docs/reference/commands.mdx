@@ -600,6 +600,22 @@ the current branch that waits for its commit is
 tasks list --all --event landing --where branch=$(git branch --show-current) --json
 ```
 
+With it a project's own hook can let the commit close the task. The CLI knows nothing of
+commits; the script does, and it acts under the committer's name:
+
+```sh
+#!/bin/sh
+# .git/hooks/post-commit: the commit closes the task that waited for it.
+export TASKS_ACTOR=alice
+branch=$(git branch --show-current)
+sha=$(git rev-parse --short HEAD)
+tasks list --all --event landing --where "branch=$branch" --json |
+  jq -r '.tasks[].id' |
+  while read -r id; do
+    tasks done "$id" -m "committed as $sha"
+  done
+```
+
 A name the tree does not list selects whatever still waits for it; a tree that declares no
 events answers with no task, exit `0`.
 

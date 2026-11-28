@@ -85,6 +85,18 @@ ${roster}
 # docs:
 #   engineering: docs/engineering
 
+# The outside events a task may wait for without being handed to anyone: a
+# commit, a merge, a deploy, an answer in chat, a third party's reply. Each
+# event has its rule in one line, or a description with the file the rule is
+# written in and a command of the project that checks it. Declaring the key
+# lets a task wait (tasks pause <task> --until landing --by ${owner}); a CLI
+# older than the key refuses the tree.
+# events:
+#   landing: ${owner} commits and opens the pull request; over when it is merged
+#   answer:
+#     description: ${owner} answers outside the tree; quoted in the message
+#     rule: docs/tasks-rules.md
+
 # The project's own frontmatter keys, beside the ten the convention defines.
 # Once any is listed, validate reports a key outside the list as an error and
 # the listed ones not at all; a task object carries them as custom_fields.
@@ -155,7 +167,7 @@ Use one session token for every command of a session (\`--session\`, or
   done only when its children and \`finishes_after\` tasks are resolved; anything
   missing, archived or unreadable blocks.
 - **Containment.** \`defer\`, \`schedule\` and \`cancel\` reach the whole subtree,
-  and a claimed or assigned task holds everything beneath it.
+  and a claimed, assigned or waiting task holds everything beneath it.
 - **A resume point.** \`pause\` and \`handoff\` need a \`state.md\`; \`release\` is
   for a claim that produced none.
 - **Claims.** A claim is protected while its session is live; an orphaned one

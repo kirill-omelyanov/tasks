@@ -22,6 +22,7 @@ import type {
   ActorsJson,
   BlockedByJson,
   CollectionJson,
+  AwaitedEventJson,
   DocsLocationJson,
   EventsJson,
   ExtraKeys,
@@ -1155,6 +1156,40 @@ export interface ShowExtras {
   width?: number | null;
   /** Who is looking: a situation that waits on this actor is emphasised. */
   actor?: string | null;
+  /** The event a waiting task waits for, as the tree declares it. */
+  event?: AwaitedEventJson;
+}
+
+/**
+ * The wait of a card and the event behind it, as fields: what is awaited, on
+ * whom and since when; the event's rule in plain words; where that rule is
+ * written, and whether the file is here.
+ */
+function waitFields(
+  d: DerivedTask,
+  event: AwaitedEventJson | undefined,
+  now: Date,
+): Field[] {
+  const wait = d.snapshot.task.frontmatter.waits;
+  if (!wait) return [];
+  const by = wait.by === null ? "" : `, by ${wait.by}`;
+  return [
+    ["waits", `for ${wait.for}${by}, since ${stamp(wait.since, now)}`],
+    [
+      "event",
+      event === undefined
+        ? null
+        : event.listed
+          ? event.description
+          : `${out.yellow("!")} not listed in this tree's config.yml`,
+    ],
+    [
+      "rule",
+      event?.rule == null
+        ? null
+        : `${event.rule.path}${event.rule.present ? "" : out.dim(" (absent here)")}`,
+    ],
+  ];
 }
 
 /**
@@ -1188,6 +1223,7 @@ export function renderShow(d: DerivedTask, extras: ShowExtras): string {
       [
         ["status", json.status],
         ["situation", situationLine(d, extras.actor)],
+        ...waitFields(d, extras.event, now),
         ["priority", priorityField(d)],
         ["assignee", json.assignee],
         ["claimed by", claimField(d, now)],
@@ -1251,6 +1287,8 @@ export interface ResumeExtras {
   referenced_by: string[];
   /** The configured documentation locations; nothing is shown for none. */
   docs: DocsLocationJson[];
+  /** The event a waiting task waits for, as the tree declares it. */
+  event?: AwaitedEventJson;
   /** Who is looking: a situation that waits on this actor is emphasised. */
   actor?: string | null;
 }
@@ -1270,6 +1308,7 @@ export function renderResume(d: DerivedTask, extras: ResumeExtras): string {
       ...fieldLines([
         ["status", json.status],
         ["situation", situationLine(d, extras.actor)],
+        ...waitFields(d, extras.event, now),
         ["priority", priorityField(d)],
         ["assignee", json.assignee],
         ["claimed by", claimField(d, now)],

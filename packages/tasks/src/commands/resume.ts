@@ -3,8 +3,10 @@ import { Command } from "commander";
 import { deriveWithin, openContext, resolveTaskArgument } from "../context.js";
 import type { DerivedTask } from "../core/derive.js";
 import { docsLocations } from "../core/docs.js";
+import { awaitedEvent } from "../core/events.js";
 import { ancestorsOf, childrenOf } from "../core/tree.js";
 import type {
+  AwaitedEventJson,
   DocsLocationJson,
   TaskWithDerivedJson,
   WorkspaceFilename,
@@ -30,6 +32,11 @@ export interface ResumeJson extends TaskWithDerivedJson {
    * configured order, each with whether it is present on this machine.
    */
   docs: DocsLocationJson[];
+  /**
+   * The event the task waits for, as the tree declares it: present only on
+   * a task that has a wait.
+   */
+  event?: AwaitedEventJson;
   body: string;
 }
 
@@ -71,6 +78,8 @@ export function resumeCommand(): Command {
       const state = await readState(task.dir);
       const referenced_by = await context.gates.referencedBy(load, task.id);
       const docs = await docsLocations(load.tree);
+      const wait = task.frontmatter.waits;
+      const event = wait ? await awaitedEvent(load.tree, wait) : undefined;
 
       if (context.json) {
         const result: ResumeJson = {
@@ -82,6 +91,7 @@ export function resumeCommand(): Command {
           state,
           referenced_by,
           docs,
+          ...(event === undefined ? {} : { event }),
           body: task.body,
         };
         emitTaskJson(context, result);
@@ -97,6 +107,7 @@ export function resumeCommand(): Command {
           state,
           referenced_by,
           docs,
+          event,
           actor: context.identity.actor,
         }),
       );

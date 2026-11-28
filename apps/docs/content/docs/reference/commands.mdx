@@ -302,6 +302,20 @@ whole entry is in `tasks log <task>`. The `state.md` line is there only when the
 resume point: how fresh the file is, and the command that prints it. `show` is what the
 task is; [`resume`](#tasks-resume) is what it takes to continue it.
 
+On a task that [waits](#tasks-wait-and-tasks-unwait), `show` and `resume` print the wait and
+what the tree says of its event, so the local rule comes with the task:
+
+```txt
+  situation   awaiting landing (alice) · started
+  waits       for landing, by alice, since 2026-11-25T23:48:15Z (3d ago)
+  event       alice commits and opens the pull request; over when it is merged into main
+  rule        docs/tasks-rules.md
+```
+
+In the JSON that is `waits` on the task object and `event` beside it: the event's
+`description`, its `rule` with `present`, whether it is `checked`, and `listed: false` when
+the list no longer has it.
+
 `--archived` reads a task under `.archive/` without restoring it: `<task>` is then its former
 path in full (`alias:path` for a listed project), as `restore` takes it, and the output is the
 same with `archived: true` in the JSON and an `archived` line in the human form; the derived

@@ -588,6 +588,12 @@ export interface EventJson {
   waiting: EventWaitJson[];
 }
 
+/**
+ * The event a task waits for, as `show` and `resume` report it beside the
+ * wait: what the tree says of it, without the other tasks that wait.
+ */
+export type AwaitedEventJson = Omit<EventJson, "waiting">;
+
 export interface EventsJson {
   /** Whether the tree's `config.yml` has the `events:` key at all. */
   declared: boolean;
@@ -624,6 +630,9 @@ export const FINDING_KINDS = [
   "project-unavailable",
   "duplicate-project",
   "docs-missing",
+  "rule-missing",
+  "unknown-event",
+  "stray-wait",
   "resolved-unarchived",
   "index-stale",
 ] as const;

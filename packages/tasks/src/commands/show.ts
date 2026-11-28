@@ -5,10 +5,15 @@ import { deriveWithin, openContext, resolveTaskArgument } from "../context.js";
 import { addressTree, readArchivedTask } from "../core/archive.js";
 import type { DerivedTask, SnapshotTask } from "../core/derive.js";
 import { deriveTree } from "../core/derive.js";
+import { awaitedEvent } from "../core/events.js";
 import type { LoadedTree } from "../core/projects.js";
 import type { Task } from "../core/task.js";
 import { formatIso } from "../core/time.js";
-import type { TaskWithDerivedJson, WorkspaceFilename } from "../core/types.js";
+import type {
+  AwaitedEventJson,
+  TaskWithDerivedJson,
+  WorkspaceFilename,
+} from "../core/types.js";
 import { lastLogEntry, stateMtime, workspaceFiles } from "../core/workspace.js";
 import {
   emitTaskJson,
@@ -27,6 +32,11 @@ export interface ShowJson extends TaskWithDerivedJson {
   referenced_by: string[];
   /** Present, and true, when the task was read from `.archive/`. */
   archived?: true;
+  /**
+   * The event the task waits for, as the tree declares it: present only on
+   * a task that has a wait.
+   */
+  event?: AwaitedEventJson;
 }
 
 /**
@@ -109,10 +119,13 @@ export function showCommand(): Command {
           ({ load, task } = await resolveTaskArgument(context, arg));
           ({ task: shown } = await deriveWithin(context, load, task.id));
         }
+        const wait = task.frontmatter.waits;
         const extras = {
           body: task.body,
           workspace: workspaceFiles(task),
           referenced_by: await context.gates.referencedBy(load, task.id),
+          // What the tree says of the event a waiting task waits for.
+          ...(wait ? { event: await awaitedEvent(load.tree, wait) } : {}),
         };
 
         if (context.json) {

@@ -5,7 +5,13 @@ import { hasOpenStatus } from "./derive.js";
 import { pathExists } from "./fs-utils.js";
 import { compareIds } from "./ids.js";
 import type { Tree } from "./tree.js";
-import type { EventJson, EventWaitJson, EventsJson } from "./types.js";
+import type {
+  AwaitedEventJson,
+  EventJson,
+  EventWaitJson,
+  EventsJson,
+  Wait,
+} from "./types.js";
 
 /**
  * The outside events of one tree and what waits for them: the events
@@ -18,6 +24,44 @@ import type { EventJson, EventWaitJson, EventsJson } from "./types.js";
 /** Where an event's rule is written, on this machine. */
 export function ruleFile(tree: Tree, relPath: string): string {
   return path.resolve(tree.project.root, relPath);
+}
+
+/**
+ * What the tree says of the event `wait` names: its line, where its rule is
+ * written and whether that file is here, whether it has a check. An event
+ * the list no longer has is reported as unlisted, with nothing more.
+ */
+export async function awaitedEvent(
+  tree: Tree,
+  wait: Wait,
+): Promise<AwaitedEventJson> {
+  const declared = tree.config.events;
+  const entry =
+    declared !== null && Object.hasOwn(declared, wait.for)
+      ? declared[wait.for]!
+      : null;
+  if (entry === null) {
+    return {
+      event: wait.for,
+      listed: false,
+      description: null,
+      rule: null,
+      checked: false,
+    };
+  }
+  return {
+    event: wait.for,
+    listed: true,
+    description: entry.description,
+    rule:
+      entry.rule === null
+        ? null
+        : {
+            path: entry.rule,
+            present: await pathExists(ruleFile(tree, entry.rule)),
+          },
+    checked: entry.check !== null,
+  };
 }
 
 /** The open tasks that wait, by event, each event's oldest wait first. */

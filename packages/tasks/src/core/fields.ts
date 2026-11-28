@@ -15,6 +15,7 @@ const EXTRA_FIELD_NAMES: readonly string[] = [
   "child_tasks",
   "state",
   "docs",
+  "event",
   "cascaded",
   "dependents",
   "holds",

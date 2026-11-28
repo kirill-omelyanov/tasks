@@ -106,7 +106,8 @@ any other key in it MUST be rejected as a usage error.
 
 - `rule` is where the local rule is written: a path relative to the project root, a file or a
   directory. An absolute path MUST be rejected as a usage error, as for `docs`. An
-  implementation shows the path and never reads what it names.
+  implementation shows the path, with whether it exists on this machine, and never reads what
+  it names; validation reports an absent one as a warning.
 - `check` is a command of the project that tells whether the event has happened. An event that
   has one is a **checked** event; one without is reported by an actor. There is no type field:
   the presence of `check` is the type.

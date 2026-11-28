@@ -40,6 +40,19 @@ describe("configTemplate", () => {
     expect({ ...detected.config.docs }).toEqual({
       engineering: "docs/engineering",
     });
+    expect({ ...detected.config.events }).toEqual({
+      landing: {
+        description:
+          "alice commits and opens the pull request; over when it is merged",
+        rule: null,
+        check: null,
+      },
+      answer: {
+        description: "alice answers outside the tree; quoted in the message",
+        rule: "docs/tasks-rules.md",
+        check: null,
+      },
+    });
     expect(detected.config.customFields).toEqual([
       "review_ticket",
       "estimate_days",

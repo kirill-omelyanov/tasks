@@ -118,7 +118,9 @@ again. Subagents use the same name and token.
    `body`, `state` and the full objects). Do not read those two files again:
    the project's own frontmatter keys, when it has any, are printed as a
    `custom fields` block after the fields and come as `custom_fields` in the
-   JSON.
+   JSON. On a task that waits, `resume` prints the wait with the event's
+   description and where its rule is written (`waits` and `event` in the
+   JSON): read the rule before you act on the wait.
    Then read `design.md` and `plan.md` where the workspace lists them, and for
    each ancestor as far as needed its `task.md`, `design.md` and `plan.md` — an
    epic's design and plan live on the epic. On entry read `resume` whole:

@@ -1,3 +1,5 @@
+import fs from "node:fs/promises";
+
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { Config } from "../src/core/config.js";
@@ -822,6 +824,256 @@ describe("list --event", () => {
       field: "event",
       value: "The Landing",
     });
+  });
+});
+
+/* ------------------------------------------------------------------------ */
+/* show and resume, validate, init                                          */
+/* ------------------------------------------------------------------------ */
+
+const RULED: TreeSpec = {
+  actors: { alice: "maintainer", agent: null },
+  events: {
+    landing: {
+      description: "a person merges the change",
+      rule: "docs/tasks-rules.md",
+      check: ".tasks/rules/landing.sh",
+    },
+    answer: "a person answers outside the tree",
+  },
+  tasks: {
+    change: {
+      status: "PAUSED",
+      state: true,
+      waits: { for: "landing", by: "alice" },
+    },
+    asked: { waits: { for: "answer" } },
+    free: {},
+  },
+};
+
+interface WithEvent extends TaskWithDerivedJson {
+  event?: {
+    event: string;
+    listed: boolean;
+    description: string | null;
+    rule: { path: string; present: boolean } | null;
+    checked: boolean;
+  };
+}
+
+describe("show and resume on a waiting task", () => {
+  it("carry what the tree says of the event: its line, its rule and whether the file is here", async () => {
+    sandbox = await treeSandbox(RULED);
+    const agent = as(sandbox, "agent");
+    for (const command of ["show", "resume"]) {
+      const absent = (
+        await agent(command, "change", "--json")
+      ).json<WithEvent>();
+      expect(absent.event, command).toEqual({
+        event: "landing",
+        listed: true,
+        description: "a person merges the change",
+        rule: { path: "docs/tasks-rules.md", present: false },
+        checked: true,
+      });
+    }
+    await sandbox.write("docs/tasks-rules.md", "# Rules\n");
+    const present = (
+      await agent("resume", "change", "--json")
+    ).json<WithEvent>();
+    expect(present.event?.rule).toEqual({
+      path: "docs/tasks-rules.md",
+      present: true,
+    });
+    // An event with a line and nothing more.
+    const asked = (await agent("show", "asked", "--json")).json<WithEvent>();
+    expect(asked.event).toEqual({
+      event: "answer",
+      listed: true,
+      description: "a person answers outside the tree",
+      rule: null,
+      checked: false,
+    });
+  });
+
+  it("carry no such key for a task that waits for nothing, and take it among --fields", async () => {
+    sandbox = await treeSandbox(RULED);
+    const agent = as(sandbox, "agent");
+    const free = (await agent("show", "free", "--json")).json<WithEvent>();
+    expect("event" in free).toBe(false);
+    const trimmed = await agent(
+      "resume",
+      "change",
+      "--json",
+      "--fields",
+      "id,event",
+    );
+    expect(trimmed.code, trimmed.stderr).toBe(0);
+    expect(Object.keys(trimmed.json<WithEvent>())).toEqual(["id", "event"]);
+  });
+
+  it("say so when the list no longer has the event", async () => {
+    sandbox = await treeSandbox({ ...RULED, events: {} });
+    const shown = (
+      await as(sandbox, "agent")("show", "change", "--json")
+    ).json<WithEvent>();
+    expect(shown.event).toEqual({
+      event: "landing",
+      listed: false,
+      description: null,
+      rule: null,
+      checked: false,
+    });
+  });
+
+  it("print the wait, the event's line and the rule on the card", async () => {
+    sandbox = await treeSandbox(RULED);
+    for (const command of ["show", "resume"]) {
+      const printed = await sandbox.runWith(
+        { env: { ...PLAIN_TERMINAL_ENV, [ACTOR_ENV]: "agent" } },
+        command,
+        "change",
+      );
+      const lines = printed.stdout.split("\n");
+      const field = (name: string) =>
+        lines.find((line) => line.trimStart().startsWith(`${name} `))?.trim();
+      expect(field("situation"), command).toMatch(
+        /^situation +awaiting landing \(alice\) · started$/,
+      );
+      expect(field("waits"), command).toMatch(
+        new RegExp(
+          `^waits +for landing, by alice, since ${FIXTURE_TIME} \\(.+ ago\\)$`,
+        ),
+      );
+      expect(field("event"), command).toMatch(
+        /^event +a person merges the change$/,
+      );
+      expect(field("rule"), command).toMatch(
+        /^rule +docs\/tasks-rules\.md \(absent here\)$/,
+      );
+    }
+  });
+});
+
+interface Findings {
+  ok: boolean;
+  findings: Array<{
+    severity: string;
+    kind: string;
+    task: string | null;
+    message: string;
+  }>;
+}
+
+describe("validate on a tree that declares events", () => {
+  async function findingsOf(target: Sandbox): Promise<Findings> {
+    const result = await as(target, "agent")("validate", "--json");
+    expect(result.code, result.stdout).toBe(0);
+    return result.json<Findings>();
+  }
+
+  it("warns about a rule whose file is absent here", async () => {
+    sandbox = await treeSandbox(RULED);
+    const missing = (await findingsOf(sandbox)).findings.filter(
+      (finding) => finding.kind === "rule-missing",
+    );
+    expect(missing).toMatchObject([{ severity: "warning", task: null }]);
+    expect(missing[0]!.message).toContain(
+      "event landing names its rule as docs/tasks-rules.md",
+    );
+    await sandbox.write("docs/tasks-rules.md", "# Rules\n");
+    expect(
+      (await findingsOf(sandbox)).findings.map((finding) => finding.kind),
+    ).not.toContain("rule-missing");
+  });
+
+  it("warns about a task that waits for an event the list no longer has, and about an actor the roster lacks", async () => {
+    sandbox = await treeSandbox({
+      actors: { alice: "maintainer", agent: null },
+      events: { answer: "a person answers" },
+      tasks: {
+        change: { waits: { for: "landing", by: "alice" } },
+        asked: { waits: { for: "answer", by: "carol" } },
+        fine: { waits: { for: "answer", by: "alice" } },
+      },
+    });
+    const report = await findingsOf(sandbox);
+    expect(report.ok).toBe(true);
+    expect(
+      report.findings.map((finding) => [finding.kind, finding.task]),
+    ).toEqual([
+      ["unknown-actor", "asked"],
+      ["unknown-event", "change"],
+    ]);
+    expect(report.findings[1]!.message).toContain(
+      "waits for landing, which config.yml does not list under events: (it lists answer)",
+    );
+    expect(report.findings[0]!.message).toContain(
+      "waits for answer on carol, who is not listed under actors:",
+    );
+  });
+
+  it("warns about a wait on a task that is being worked or is resolved", async () => {
+    sandbox = await treeSandbox({
+      events: { landing: "merged" },
+      tasks: {
+        worked: {
+          status: "IN_PROGRESS",
+          claimed_by: "agent",
+          state: true,
+          waits: { for: "landing" },
+        },
+        closed: { status: "DONE", waits: { for: "landing" } },
+        waiting: { waits: { for: "landing" } },
+      },
+    });
+    const stray = (await findingsOf(sandbox)).findings.filter(
+      (finding) => finding.kind === "stray-wait",
+    );
+    expect(stray.map((finding) => [finding.severity, finding.task])).toEqual([
+      ["warning", "closed"],
+      ["warning", "worked"],
+    ]);
+    expect(stray[0]!.message).toContain("a resolved task waits for nothing");
+  });
+
+  it("says nothing of waits in a tree that declares no events", async () => {
+    sandbox = await treeSandbox({
+      tasks: {
+        change: {
+          status: "DONE",
+          extra: { waits: { for: "landing", by: "nobody-listed" } },
+        },
+      },
+    });
+    expect(
+      (await findingsOf(sandbox)).findings.map((finding) => finding.kind),
+    ).toEqual(["unknown-key"]);
+  });
+});
+
+describe("init", () => {
+  it("scaffolds a commented events example, and a tree that declares none", async () => {
+    sandbox = await treeSandbox({});
+    await fs.rm(sandbox.tasksDir, { recursive: true });
+    const created = await as(sandbox, "alice")("init", "--no-skill", "--json");
+    expect(created.code, created.stderr).toBe(0);
+    const config = await sandbox.read(".tasks/config.yml");
+    expect(config).toContain("\n# events:\n#   landing: alice commits");
+    expect(config).not.toMatch(/^events:/m);
+    // Nothing waits until the key is declared.
+    await as(sandbox, "alice")("new", "task", "A task");
+    const refused = await as(sandbox, "alice")(
+      "wait",
+      "task",
+      "landing",
+      "--json",
+    );
+    expect(refused.code).toBe(2);
+    expect(refused.json<ErrorJson>().error.message).toContain(
+      "declares no events",
+    );
   });
 });
 

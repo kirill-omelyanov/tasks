@@ -307,8 +307,9 @@ A task being worked carries its claim and its liveness:
 | `body`          | The markdown body of `task.md`.                                                |
 | `workspace`     | The vocabulary files present, in reading order: `["state.md", "log.md"]`.      |
 | `referenced_by` | Live tasks, here and in listed projects, whose `depends_on` or `finishes_after` name this task. |
+| `event`         | Only for a task that has a wait: what the tree says of the event it waits for, `{event, listed, description, rule, checked}` as a row of [`events`](#events) without `waiting`. |
 
-`resume` adds `body`, `workspace` and `referenced_by` too, and:
+`resume` adds `body`, `workspace`, `referenced_by` and `event` too, and:
 
 | Field         | Notes                                                                                  |
 | ------------- | -------------------------------------------------------------------------------------- |

@@ -143,7 +143,11 @@ the local tree and in the trees reachable through `projects:`, whose `depends_on
 the documentation locations the holding tree's `config.yml` lists
 ([Configuration](/docs/spec/configuration#documentation)), in configured order, each as
 `{ "name", "path", "present" }` — the path as configured and whether it exists on this machine —
-and an empty list when none is listed. `show` and `resume` MUST add `body` (the markdown body) and
+and an empty list when none is listed. For a task that has a wait, `show` and `resume` MUST add
+`event`: what the tree declares of the event the wait names — `event`, `listed`, `description`,
+`rule` and `checked`, as a row of the [events object](/docs/spec/cli#events-object) without its
+`waiting` — so that whoever takes the task up reads the local rule with it; the key is absent
+for a task without a wait. `show` and `resume` MUST add `body` (the markdown body) and
 `workspace` (the workspace files present, in reading order); `resume` MUST add `ancestors`
 (`{ "id", "title", "status", "workspace" }`, outermost first), `child_tasks` (the children as task
 objects) and `state` (`state.md` in full, or `null`), leaving a malformed ancestor or child out of
@@ -224,8 +228,8 @@ directory for [discovery](/docs/spec/layout#discovery).
 | `init` | Scaffold a tree: `config.yml` with `version: 2`, `README.md`, `.gitignore`. The caller asks before creating; the command never prompts. Print the resolved actor; MAY write the roster on request (`--actors`). |
 | `new <path> <title…> [--backlog] [--assign <actor>] [--priority <level>] [--description <text>] [--edit]` | Create a task; groups on demand; an existing group at the path becomes the task; refuse an existing task, a resolved parent, a reserved path; `--assign` names a listed actor when the tree lists actors; `--description` writes the text under `## Description`, and `--edit` opens the new task's body in the caller's editor as `edit` does. |
 | `edit <task> [--force]` | OPTIONAL: open the body of `task.md` in the caller's editor and write back what it saved ([Body](/docs/spec/task-file#body)); refuse, as a conflict of its own kind, when the body changed meanwhile; no transition; authorized as every other write, and a forced edit is recorded in the log. |
-| `show <task> [--archived]` | The task object with derived conditions and the body; `--archived` reads a task under `.archive/` by its former path in full, the object carrying `archived: true`. |
-| `resume <task>` | The task object; its body, the definition; one line per ancestor (id, title, status, workspace files); children with statuses and conditions; the workspace file list; the documentation locations `config.yml` lists, each with whether it exists here; `state.md` in full; the last log entry. |
+| `show <task> [--archived]` | The task object with derived conditions and the body, and for a waiting task the wait with the event's description and rule; `--archived` reads a task under `.archive/` by its former path in full, the object carrying `archived: true`. |
+| `resume <task>` | The task object; its body, the definition; one line per ancestor (id, title, status, workspace files); children with statuses and conditions; the workspace file list; the documentation locations `config.yml` lists, each with whether it exists here; for a waiting task, the wait with the event's description and its rule, with whether that file exists here; `state.md` in full; the last log entry. |
 | `ready [--scope <path>] [--all] [--local] [--priority <level>] [--ids full\|short]` | The ready set for the calling actor in ready order: effective priority, `PAUSED` first, oldest first; `--priority <level>` keeps the tasks whose effective priority is at least that level; `--ids short` names each task, in the output for a person, by the shortest name the command line accepts for it instead of its id in full, and leaves the JSON as it is. |
 | `mine [--as <actor>] [--local] [--ids full\|short]` | What is on the actor: the open tasks whose assignee or claimant they are and, in a tree that declares `events`, the ones whose wait names them (the tasks whose `yours` is not `null`), each with its situation and liveness; a wait that names nobody is in nobody's `mine`; its JSON carries each task's last log entry as `last_entry`; `--ids` as for `ready`. |
 | `actors [--local]` | OPTIONAL, RECOMMENDED: the actors `config.yml` lists, each with its description and its open tasks, then every other actor an open task names, and the caller: the [actors object](/docs/spec/cli#actors-object). |

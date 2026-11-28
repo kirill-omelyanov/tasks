@@ -332,8 +332,10 @@ Errors (exit `4`): `malformed`, `unknown-status`, `unknown-priority`,
 
 Warnings (exit `0`): `paused-without-state`, `todo-with-state`,
 `unsatisfiable-ref`, `claim-liveness`, `unknown-key`, `unknown-actor`,
-`project-unavailable`, `duplicate-project`, `docs-missing`,
-`resolved-unarchived`, `index-stale`.
+`project-unavailable`, `duplicate-project`, `docs-missing`, `rule-missing`
+(an event's rule file is absent here), `unknown-event` (a task waits for an
+event the list no longer has), `stray-wait` (a wait on a claimed or resolved
+task), `resolved-unarchived`, `index-stale`.
 
 `--fix` only regenerates `index.md`; every other finding needs a person's
 intent. Exit `0` with `{"ok": true, "findings": []}` means the tree is clean.

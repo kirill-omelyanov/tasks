@@ -57,7 +57,9 @@ takes. A person gets the same as a warning on stderr.
                 ambiguous suffix, missing message, invalid config.yml, unsupported
                 version, a v1 tree (local, or a listed project addressed by alias), an
                 actor or session that fails its pattern, an
-                actor the roster does not list, a command group without its subcommand
+                actor the roster does not list, an event the tree does not list, a
+                command of a wait in a tree that declares no events, a command group
+                without its subcommand
 3  not found    no tree discovered, no such task, a path only in .archive/,
                 nothing for claim --next to take
 4  conflict     the tree's state forbids the command: illegal transition, authorization,
@@ -111,6 +113,7 @@ be reworded in a patch release; codes may not. `--help` and `--version` exit `0`
 | A listed project that cannot be addressed | `argument`, `project`, `reason`, `dir`; `version` and `upgrade` for a v1 tree; the same for every command |
 | A busy tree lock                          | `kind: "locked"`, `lock`, `holder` (`{pid, hostname, timestamp}` or `null`) |
 | An actor the roster does not list         | `field`, `value`, `actors`, `file`                                        |
+| An event the tree does not list           | `field`, `value`, `events`, `file`                                        |
 
 Conflicts also carry **`details.kind`**, one word naming the refusal, so a caller can
 branch without reading the message. An option the parser refuses is a usage error with
@@ -131,6 +134,7 @@ branch without reading the message. An option the parser refuses is a usage erro
 | `missing-state`         | `pause`, `handoff`                             |                                         |
 | `present-state`         | `release`, `delete`                            |                                         |
 | `not-assigned`          | `unassign`                                     | `assignee`                              |
+| `not-waiting`           | `unwait` on a task that waits for nothing      | `waits`                                 |
 | `malformed`             | any command on a task whose `task.md` does not parse | `path`, `message`                 |
 | `malformed-ancestor`    | a command that must read an unreadable ancestor | `ancestor`, `path`; `task`, `ancestor`, `status: null` for `restore` |
 | `malformed-descendants` | a cascade, `move` or `restore` over unreadable tasks | `descendants` or `tasks`          |

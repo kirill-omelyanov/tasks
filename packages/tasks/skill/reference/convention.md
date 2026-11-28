@@ -9,7 +9,7 @@ enough. The normative text is at https://agenttasks.dev/docs/spec.
 
 ```
 .tasks/
-  config.yml          REQUIRED: version: 2, plus optional scope, session timeout, archive threshold, actors, docs, projects
+  config.yml          REQUIRED: version: 2, plus optional scope, session timeout, archive threshold, actors, docs, events, projects
   README.md           describes the convention to a cold reader
   .gitignore          ignores .locks/
   index.md            optional generated overview; never a source of truth (validate only checks it is current)
@@ -83,7 +83,13 @@ updated: "2026-09-21T16:40:12Z"
 - The claim fields are set and cleared together: non-null exactly while
   `IN_PROGRESS` (`claimed_session` may stay `null`), `null` otherwise.
 - Actors and session tokens match `^[A-Za-z0-9][A-Za-z0-9._@+-]*$`.
-- **Canonical form:** the ten fields in this order, then the project's own
+- **`waits`**, an eleventh field in a tree whose `config.yml` declares
+  `events`: `waits: {for: landing, by: alice, since: "…"}`, on one line after
+  `updated`, only on a task that waits for an outside event (`by` is optional).
+  The CLI sets and clears it (`pause --until`, `wait`, `unwait`); in a tree
+  without `events` the name is one of the project's own keys.
+- **Canonical form:** the ten fields in this order, then `waits` where it is
+  set, then the project's own
   keys (unknown to the convention; a task object carries them as
   `custom_fields`) in the order read, values unchanged; the CLI writes one
   only through `tasks set` and `tasks unset` (a string value; a new key
@@ -143,6 +149,8 @@ is effective priority, then `PAUSED` before `TODO`, then `created`.
 | `reopen`                         | resolved → `BACKLOG` under a `BACKLOG` ancestor, else `PAUSED` with a `state.md`, else `TODO` | parent open; message                                 |
 | `handoff <actor>`                | `IN_PROGRESS` → `PAUSED`, assignee set                                                        | `state.md`; message                                  |
 | `assign`, `unassign`, `priority` | open, unchanged                                                                               |                                                      |
+| `wait <event>`                   | unclaimed open, unchanged; sets `waits`                                                       | `events` declared; a listed event                    |
+| `unwait`                         | unclaimed open, unchanged; clears `waits`                                                     | a wait to end; message                               |
 
 - **Cascades:** `defer` sends every open descendant to `BACKLOG` (keeping
   `state.md` and assignees); `schedule` brings every `BACKLOG` descendant back;
@@ -150,6 +158,12 @@ is effective priority, then `PAUSED` before `TODO`, then `created`.
   Every open descendant of a `BACKLOG` task is `BACKLOG`.
 - **Hold:** a claimed, assigned or waiting task holds its subtree: nothing
   beneath it is ready, and `claim` beneath it is refused.
+- **Waits:** in a tree that declares `events`, `pause --until <event>
+[--by <actor>]` pauses into a wait, and `wait` sets one on an open task
+  nobody claims. A waiting task is not ready; who may write to it does not
+  change, and the actor `--by` names gains nothing. `claim` on it requires a
+  message, as `unwait` does; `done` and `cancel` end the wait too. Nothing
+  else ends one, and the CLI never does by itself.
 - **Authorization:** a live or unknown claim admits only its claimant (same
   actor, same session when one is recorded; a claim without a session admits
   the same actor from any session); an orphaned claim admits anyone the
@@ -185,12 +199,15 @@ Kernel tests green (623/0); awaiting review of the CLI rendering.
 
 `heading = "## " timestamp " " actor [" via " operator] [" s:" session]`. The
 first line names the command (`claim: TODO → IN_PROGRESS`,
-`handoff alice: IN_PROGRESS → PAUSED`, `assign: alice`, `unassign`,
+`handoff alice: IN_PROGRESS → PAUSED`,
+`pause until landing (alice): IN_PROGRESS → PAUSED`, `wait: landing (alice)`,
+`unwait`, `assign: alice`, `unassign`,
 `priority: high`, `new: TODO`, `dep add: …`, `move: old → new`); a task a
 cascade reached gets `<command> with <parent>: <from> → <to>`; a forced entry
 carries `(forced)` at the end of that first line; a transition past a claim that
 is not the caller's — a takeover, a cascade over an orphaned claim, a forced
 transition over a live one — adds `supersedes <actor> s:<session>, last seen
+<time>`; a command that ended a wait adds `waited for <event> (<actor>) since
 <time>`; the task a cascade was ordered on adds `reached: <ids>`; the message
 comes last; a gate edit or a move past a claim adds `over the claim of <actor>
 s:<session> (<liveness>, last seen <time>)`. Entries are never edited; merge conflicts are resolved by keeping both
@@ -219,6 +236,9 @@ owners: [alice] # people who may write to any task no live claim protects
 docs: # where the project's documentation lives; brought up to date before done
   engineering: docs/engineering
   api: ../api-docs
+events: # the outside events a task may wait for; declaring the key lets tasks wait
+  landing: alice commits and opens the pull request; over when it is merged
+  partner-answer: the partner owes a reply
 custom_fields: [review_ticket] # the project's own frontmatter keys; once listed, a key outside the list is an error
 projects: # sibling trees by alias, relative to the project root
   backend: ../backend
@@ -229,6 +249,12 @@ projects: # sibling trees by alias, relative to the project root
 `transitions` are gone. A tree without `version: 2` is a v1 tree, refused by
 every command that opens it; `tasks migrate` upgrades it (`--dry-run` previews), and `skill install` and
 `hooks install` only write beside it.
+
+`events` declares what a task may wait for outside the tree, each event with
+its rule in one line, or as `{ description, rule, check }`: `rule` is where the
+rule is written, `check` a command of the project that tells whether the event
+has happened. The key declares by being there, even empty; without it no task
+waits and the commands of a wait are usage errors.
 
 `custom_fields` lists the project's own frontmatter keys: once any is listed,
 `validate` reports a key outside the list as an error (`undeclared-key`) and a

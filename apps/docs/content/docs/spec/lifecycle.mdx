@@ -133,23 +133,26 @@ situation filters select instead of joining them.
 | --- | --- | --- | --- | --- |
 | `schedule` | `BACKLOG` | `PAUSED` when `state.md` exists, else `TODO` | authorization; no ancestor in `BACKLOG` | cascades to `BACKLOG` descendants ([Containment](/docs/spec/containment)) |
 | `defer` | `TODO`, `PAUSED` | `BACKLOG` | authorization; cascade liveness rule | `state.md` is kept; cascades to open descendants ([Containment](/docs/spec/containment)) |
-| `claim` | `BACKLOG`, `TODO`, `PAUSED` | `IN_PROGRESS` | authorization; start gate satisfied; the task's parent is open; no ancestor in `BACKLOG`; no ancestor claimed, assigned or waiting | sets `claimed_by`, `claimed_at`, `claimed_session` |
-| `pause` | `IN_PROGRESS` | `PAUSED` | claimant; `state.md` exists; message | clears the claim; when the task has no assignee and the caller is a person ([Actors](/docs/spec/sessions#actors)), sets `assignee` to the caller — the task waits for them; an agent's pause leaves it free |
+| `claim` | `BACKLOG`, `TODO`, `PAUSED` | `IN_PROGRESS` | authorization; start gate satisfied; the task's parent is open; no ancestor in `BACKLOG`; no ancestor claimed, assigned or waiting; a message when the task waits | sets `claimed_by`, `claimed_at`, `claimed_session`; ends a wait |
+| `pause` | `IN_PROGRESS` | `PAUSED` | claimant; `state.md` exists; message; given an event (`--until`), as `wait` | clears the claim; when the task has no assignee and the caller is a person ([Actors](/docs/spec/sessions#actors)), sets `assignee` to the caller — the task waits for them; an agent's pause leaves it free; given an event, sets `waits` as `wait` does |
 | `release` | `IN_PROGRESS` | `TODO` | claimant; no `state.md` exists | clears the claim |
-| `done` | any open | `DONE` | authorization; start gate satisfied; finish gate satisfied; message | clears the claim |
-| `cancel` | any open | `CANCELLED` | authorization; cascade liveness rule; message | clears the claim; cascades to open descendants ([Containment](/docs/spec/containment)) |
+| `done` | any open | `DONE` | authorization; start gate satisfied; finish gate satisfied; message | clears the claim; ends a wait |
+| `cancel` | any open | `CANCELLED` | authorization; cascade liveness rule; message | clears the claim; ends a wait, the task's and that of every descendant it cancels; cascades to open descendants ([Containment](/docs/spec/containment)) |
 | `reopen` | `DONE`, `CANCELLED` | `BACKLOG` under a `BACKLOG` ancestor; else `PAUSED` when `state.md` exists, else `TODO` | authorization; the parent is open; message | |
 | `handoff <actor>` | `IN_PROGRESS` | `PAUSED` | a listed actor when the tree lists actors; as `pause` | `pause`, then `assign` |
 | `assign <actor>` / `unassign` | any open | unchanged | `assign` names a listed actor when the tree lists actors ([Actors](/docs/spec/sessions#actors)); authorization | sets or clears `assignee` |
 | `priority <level>` | any open | unchanged | authorization | sets `priority` |
+| `wait <event>` | `BACKLOG`, `TODO`, `PAUSED` | unchanged | a tree that declares `events`; an event it lists; an actor (`--by`) it lists, when it lists actors; authorization | sets `waits`: the event, the actor `--by` names, the time ([Waits](/docs/spec/lifecycle#waits)) |
+| `unwait` | `BACKLOG`, `TODO`, `PAUSED` | unchanged | a wait to end; authorization; message | clears `waits` |
 
 A status transition from a status to itself is never legal, with one exception: `claim` on an
 `IN_PROGRESS` task is the takeover of an orphaned claim ([Liveness of a claim](/docs/spec/sessions#liveness-of-a-claim)),
-logged as `claim: IN_PROGRESS → IN_PROGRESS`. `assign`, `unassign` and `priority`
-change one field each; they are not status transitions but follow the same authorization and
-logging rules. No other transitions exist.
+logged as `claim: IN_PROGRESS → IN_PROGRESS`. `assign`, `unassign`, `priority`, `wait` and
+`unwait` change one field each; they are not status transitions but follow the same
+authorization and logging rules. No other transitions exist.
 
-- **Messages.** `done`, `pause`, `handoff`, `cancel` and `reopen` REQUIRE a message; every other transition
+- **Messages.** `done`, `pause`, `handoff`, `cancel`, `reopen` and `unwait` REQUIRE a message, and
+  so does a `claim` that ends a wait ([Waits](/docs/spec/lifecycle#waits)); every other transition
   MAY carry one. Every transition MUST append an entry to the task's log (see
   [`log.md`](/docs/spec/workspace#logmd)).
 - **Creation.** A new task starts in `TODO`; an implementation MAY create it in `BACKLOG` on
@@ -196,6 +199,26 @@ tree that does not declare the key no task waits, and nothing in this section ap
 - A wait lasts until an actor ends it, whatever the configuration says later: a task whose wait
   names an event the tree no longer declares still waits, and validation reports it.
 - A wait exists only on an open task that nobody claims; a resolved task carries none.
+
+A wait is set by `wait`, on an open task that nobody claims, and by `pause` given an event
+(`pause --until`), which is `pause` and `wait` in one log entry, as `handoff` is `pause` and
+`assign`. `wait` needs no `state.md`: a task that was never started can wait. Each MUST be
+refused as a usage error in a tree that does not declare `events`, for an event the tree does
+not list, and for an actor the roster does not list when the tree has one; the refusal names
+the listed values and the file, and no force lifts it.
+
+A wait ends when an actor ends it, on evidence:
+
+- `unwait` ends it and leaves the status. It REQUIRES a message: the evidence that the event
+  happened, or why the wait no longer applies.
+- `claim` on a waiting task ends it, and there REQUIRES a message: the reason work resumes.
+- `done` and `cancel` end it; `cancel` ends the wait of every descendant it cancels too.
+
+A command that ends a wait MUST record in its log entry the wait it ended: the event, the
+actor it named, and since when. A missing required message is a usage error, and `--force`
+does not lift it. `handoff`, `assign`, `unassign`, `priority`, `schedule`, `defer`, a
+relocation and the dependency edits leave a wait as it is. An implementation MUST NOT end a
+wait, or close a waiting task, by itself.
 
 <Callout type="info" title="Non-normative">
   `assignee` says who must act next and, by the same field, who alone may write to the task.

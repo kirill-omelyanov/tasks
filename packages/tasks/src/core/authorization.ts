@@ -40,6 +40,8 @@ const ACTS: Readonly<Record<string, string>> = {
   after: "change what it finishes after",
   set: "set its keys",
   unset: "set its keys",
+  wait: "put it on a wait",
+  unwait: "end its wait",
 };
 
 /** `close it`, `change its priority`, `defer it`: what `command` does. */

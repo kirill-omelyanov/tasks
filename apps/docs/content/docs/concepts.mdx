@@ -223,6 +223,41 @@ planner claims the epic, writes `design.md` and `plan.md`, creates the children 
 and hands the epic to the approver; the approver's `unassign` releases them to whoever is
 free.
 
+## Waiting for something outside the tree
+
+Much of what a task waits for happens outside the tree: a person commits and merges the
+change, answers in chat, deploys; a partner replies. Handing the task to that person says
+"the next move is theirs", but it also locks the task for everyone else, and the agent that
+prepared the change can no longer answer a review comment on it.
+
+A **wait** says the first without the second. A tree declares the outside events its tasks
+may wait for in [`config.yml`](/docs/reference/configuration#events), each with its rule in
+plain words:
+
+```yaml
+events:
+  landing: alice commits and opens the pull request; over when it is merged into main
+  partner-answer: the partner owes a reply
+```
+
+```sh
+tasks pause refund-rounding --until landing --by alice -m "Ready for commit"
+tasks wait partner-feed partner-answer -m "asked on the 19th"
+```
+
+The task reads `awaiting landing (alice)`. It is in nobody's `ready`, it holds its subtree,
+and everyone who could write to it still can: a wait changes who is waited for, never who
+may write. It ends only when someone ends it, on evidence, and the log keeps the story:
+
+```sh
+tasks claim refund-rounding -m "review comments to address"   # work resumes
+tasks unwait partner-feed -m "answered on the 26th: the format is confirmed"
+tasks done refund-rounding -m "merged as abc123 (#12); docs: none needed"
+```
+
+The CLI knows nothing of commits, pull requests or deploys, and never ends a wait or closes
+a task by itself: when an event counts as happened is the rule of each project.
+
 ## The resume point
 
 `state.md` is the **resume point** of a task and the evidence that work started. Its

@@ -38,6 +38,8 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
       ["priority", "urgent, high, normal or low"],
       ["assign", "say who must act on a task next"],
       ["unassign", "clear who a task waits on"],
+      ["wait", "make a task wait for an outside event"],
+      ["unwait", "end a task's wait, with the evidence"],
       ["dep", "what must be done before a task can start"],
       ["after", "what must be closed before a task is done"],
       [

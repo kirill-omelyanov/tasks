@@ -44,7 +44,8 @@ export type Shell = (typeof SHELLS)[number];
  * `archived` are tasks by status and place; `container` is where a new task
  * may go, a group or a task, ending in "/"; `movable` is a task or a group.
  * `key` is a key of the project's own, and `pair` the same key followed by
- * "=", for its value to be typed on.
+ * "=", for its value to be typed on. `event` is an outside event the tree
+ * declares.
  */
 type Slot =
   | "open"
@@ -57,7 +58,8 @@ type Slot =
   | "level"
   | "alias"
   | "key"
-  | "pair";
+  | "pair"
+  | "event";
 
 /** One task, then the same for every word after it: `dep add <task> <ref…>`. */
 interface Arguments {
@@ -106,6 +108,8 @@ export const COMMAND_ARGUMENTS: Readonly<Record<string, Arguments>> = {
   "after list": ONE_OPEN,
   set: { slots: ["open"], rest: "pair" },
   unset: { slots: ["open"], rest: "key" },
+  wait: { slots: ["open", "event"] },
+  unwait: ONE_OPEN,
   migrate: { slots: ["alias"] },
 };
 
@@ -119,6 +123,8 @@ const OPTION_VALUES: Readonly<Record<string, Slot | readonly string[]>> = {
   "--sort": ["created", "updated"],
   "--ids": ID_FORMS,
   "--where": "key",
+  "--until": "event",
+  "--by": "actor",
 };
 
 /* ------------------------------------------------------------------------ */
@@ -382,6 +388,16 @@ async function actorCandidates(reader: Reader): Promise<Candidate[]> {
  * The project's own keys: those `custom_fields` lists, or, when it lists
  * none, every key a task of the local tree carries beside the defined ones.
  */
+/** The events the tree declares, each with its line. */
+async function eventCandidates(reader: Reader): Promise<Candidate[]> {
+  const tree = await reader.tree(null);
+  if (tree === null || tree.config.events === null) return [];
+  return Object.entries(tree.config.events).map(([value, entry]) => ({
+    value,
+    description: entry.description,
+  }));
+}
+
 async function keyCandidates(reader: Reader): Promise<Candidate[]> {
   const tree = await reader.tree(null);
   if (tree === null) return [];
@@ -410,6 +426,8 @@ async function slotCandidates(
       return actorCandidates(reader);
     case "level":
       return PRIORITIES.map((value) => ({ value, description: null }));
+    case "event":
+      return eventCandidates(reader);
     case "key":
       return keyCandidates(reader);
     case "pair":

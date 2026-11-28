@@ -635,7 +635,7 @@ an ancestor, or an [owner](/docs/reference/configuration#owners) of the tree whe
 | --------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------- |
 | `schedule`            | `BACKLOG` → `PAUSED` with a `state.md`, else `TODO`                      | no `BACKLOG` ancestor                                                         | authorization                                         |
 | `defer`               | `TODO`, `PAUSED` → `BACKLOG`                                             | no live or unknown claim beneath that is not yours                            | authorization, claims beneath                         |
-| `claim`               | `BACKLOG`, `TODO`, `PAUSED` → `IN_PROGRESS`                              | start gate; parent open; no `BACKLOG` ancestor; no claimed, assigned or waiting ancestor (a takeover skips these) | authorization, a live or unknown claim, start gate, hold |
+| `claim`               | `BACKLOG`, `TODO`, `PAUSED` → `IN_PROGRESS`                              | start gate; parent open; no `BACKLOG` ancestor; no claimed, assigned or waiting ancestor (a takeover skips these); a message when the task waits | authorization, a live or unknown claim, start gate, hold |
 | `pause`               | `IN_PROGRESS` → `PAUSED`                                                 | `state.md` exists; message                                                    | authorization                                         |
 | `release`             | `IN_PROGRESS` → `TODO`                                                   | no `state.md`                                                                 | authorization                                         |
 | `done`                | any open → `DONE`                                                        | start gate; finish gate; message                                              | authorization, start gate                             |
@@ -645,6 +645,8 @@ an ancestor, or an [owner](/docs/reference/configuration#owners) of the tree whe
 | `assign <actor>`      | any open, unchanged                                                      |                                                                               | authorization                                         |
 | `unassign`            | any open, unchanged                                                      | an assignee to clear                                                          | authorization                                         |
 | `priority <level>`    | any open, unchanged                                                      | `urgent`, `high`, `normal` or `low`                                           | authorization                                         |
+| `wait <event>`        | `BACKLOG`, `TODO`, `PAUSED`, unchanged                                   | `events` declared; a listed event; a listed `--by`                            | authorization                                         |
+| `unwait`              | `BACKLOG`, `TODO`, `PAUSED`, unchanged                                   | a wait to end; message                                                        | authorization                                         |
 
 Nothing overrides the finish gate, the `state.md` rules, a resolved parent, a `BACKLOG`
 ancestor, or a missing message.
@@ -734,15 +736,26 @@ claimed task has open descendants, the result reports how many it now holds (`ho
 a claimed, assigned or waiting ancestor (`held`), a `BACKLOG` ancestor (`backlog-ancestor`), a
 resolved ancestor (`resolved-ancestor`), and an illegal status (`illegal-transition`).
 
+A waiting task is claimed only with `-m`: the claim ends the wait, and the message is the
+reason work resumes (`-m "review comments to address"`). Without it the claim is exit `2`,
+with or without `--force`.
+
 ### `tasks pause`
 
 ```sh
-tasks pause <task> -m <text> [--force] [--json]
+tasks pause <task> -m <text> [--until <event> [--by <actor>]] [--force] [--json]
 ```
 
 Stop working on a claimed task; the resume point stays. Clears the claim. Refused while
 the task has no `state.md` (`missing-state`): write it first with
 [`tasks state`](#tasks-state). This refusal is what guarantees a resume point.
+
+`--until <event>` pauses the task into a [wait](#tasks-wait-and-tasks-unwait): `pause` and
+`wait` in one log entry, `pause until landing (alice): IN_PROGRESS → PAUSED`. The task then
+reads `awaiting landing (alice)` instead of going back to `ready`, and whoever could write
+to it still can. Use it when the next step is taken outside the tree — a person's commit, a
+merge, a deploy, an answer in chat — and the tree declares an event for it; with `handoff`
+the task would pass to that person, and the next review comment would find it locked.
 
 ### `tasks release`
 
@@ -828,6 +841,46 @@ tasks priority <task> <level> [-m <text>] [--force] [--json]
 
 Set `priority` to `urgent`, `high`, `normal` or `low`. Descendants inherit the higher of
 their own level and their ancestors' as their effective priority.
+
+### `tasks wait` and `tasks unwait`
+
+```sh
+tasks wait <task> <event> [--by <actor>] [-m <text>] [--force] [--json]
+tasks unwait <task> -m <evidence> [--force] [--json]
+```
+
+`wait` makes an open task that nobody claims wait for an outside event the tree declares
+under [`events`](/docs/reference/configuration#events): the task reads
+`awaiting <event> (<actor>)`, leaves `ready`, and **holds** its subtree, so the result
+reports `holds` when open descendants exist. It needs no `state.md`: a task that was never
+started can wait for a third party. `--by` names the actor expected to make the event
+happen. It gives them nothing and takes nothing from anyone: a wait changes who is waited
+for, never who may write. Waiting for the same event on the same actor again only writes
+the log entry; another event replaces the wait, and the entry names the one it replaced.
+A task that is being worked takes its wait with [`tasks pause --until`](#tasks-pause).
+
+`unwait` ends the wait and leaves the status: the event happened, or the wait no longer
+applies. The message is required and is the evidence: `-m "the partner answered on the
+26th: the feed format is confirmed"`. The log entry names the wait it ended, so the history
+reads: waited for this, since then, over because of that.
+
+```txt
+## 2026-11-26T09:12:40Z agent s:7f3a
+unwait
+waited for partner-answer since 2026-11-19T10:04:11Z
+the partner answered on the 26th: the feed format is confirmed
+```
+
+A wait also ends when the task is claimed (with `-m`, the reason work resumes), done or
+cancelled; `cancel` ends the wait of every task it cancels. Nothing else ends one:
+`handoff`, `assign`, `unassign`, `priority`, `defer`, `schedule`, `move` and the dependency
+edits leave it as it is, and the CLI never ends a wait by itself.
+
+**Fails** with exit `2`, writing nothing, in a tree that declares no `events`, for an event
+the tree does not list (the error names the ones it lists and the file), and for a `--by`
+the [roster](/docs/reference/configuration#actors) does not list; `--force` lifts none of
+these. `wait` on a task that is being worked is exit `4` (`illegal-transition`), and
+`unwait` on a task that waits for nothing is exit `4` (`not-waiting`).
 
 ## Structure
 

@@ -41,7 +41,9 @@ persist derived conditions; or repair drift as a side effect.
 A Manager MUST additionally: implement claiming with authorization, including ancestors'
 assignees and the tree's owners, the start gate, session recording, the liveness rules and the
 cascade liveness rule;
-implement `handoff`, `session-check`, `heartbeat` and `session-end`; detect at
+implement `handoff`, `session-check`, `heartbeat` and `session-end`; in a tree that declares
+`events`, set and end [waits](/docs/spec/lifecycle#waits) with their refusals, their required
+messages and the record of the wait a command ended, and never end one by itself; detect at
 least the [validation](/docs/spec/task-file#validation) findings at the given severities and confine repair to
 `index.md`; archive subtrees with path reservation, merge and dependent checks, and purge them;
 migrate v1 trees. A Manager that exposes a command line MUST satisfy the
@@ -51,7 +53,9 @@ migrate v1 trees. A Manager that exposes a command line MUST satisfy the
 
 An Agent MUST follow the [agent protocol](/docs/spec/agent-protocol): a session token on every command;
 entry through `mine` and `resume` with the reading order; claim before work; the freshness rule,
-with `state.md` written through `state` where offered; `--as` only on instruction; exit through
+with `state.md` written through `state` where offered; `--as` only on instruction; a wait rather
+than a hand-off for a step taken outside the tree, where the tree declares an event that fits,
+and a wait ended only on evidence; exit through
 `pause`, `handoff` or `done` with a message, the commits made named in the log and the listed
 documentation up to date before `done`; no edit of a defined frontmatter field except through the
 CLI, a project's own key only on the project's instructions, through `set` and `unset` where
@@ -72,6 +76,10 @@ only on an orphaned claim and the superseded session's next transition conflicts
 from `TODO`; that `session-end` makes a fresh claim orphaned and a takeover of it succeeds at
 once; that a parent with an open child and a child of a `BACKLOG` epic are both absent from
 `ready`; that a child of a claimed or assigned ancestor is absent from `ready` and its `claim` is refused;
+that a waiting task is absent from `ready`, is not taken by `claim --next`, holds its subtree,
+is claimed only with a message and stays writable by whoever could write to it; that the
+commands of a wait are refused in a tree that does not declare `events`, and that a `waits`
+key there survives a round trip as a key of the project's own;
 that `claim --next` under contention hands every agent a different task; that a `state` write by a
 superseded session is refused; that a heartbeat written in a
 listing tree keeps a claim in a listed tree live; that `cancel` lists the dependents it stranded;

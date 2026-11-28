@@ -199,13 +199,25 @@ out. Say so once in your report and go on.
 - **A follow-up that is not part of the deliverable** becomes a separate `BACKLOG` task
   **outside** the parent (`tasks new <path> "<title>" --backlog`), linking to the
   context in its body.
-- **A step a person must take** — a review, an approval, a deploy — is a `handoff` to
+- **A step taken outside the tree is a wait, where the tree declares an event for it.**
+  A person's commit, merge or deploy, an answer given in chat, a third party's reply: when
+  [`events`](/docs/reference/configuration#events) lists an event that fits, pause into a
+  wait, `tasks pause <task> --until landing --by alice -m "Ready for commit"` (or
+  `tasks wait <task> <event>` on a task you are not working). The task reads
+  `awaiting landing (alice)`, leaves `ready`, and stays yours to write. When the person
+  comes back with more work, claim it with the reason, `tasks claim <task> -m "review
+  comments to address"`: a waiting task is claimed only with a message. When the event has
+  happened, act by the event's description: finish the task, or end the wait with
+  `tasks unwait <task> -m "<the evidence>"`. A wait ends only on evidence; never end one
+  because it is in the way.
+- **With no fitting event declared, a step a person must take** — a review, an approval,
+  a deploy — is a `handoff` to
   that person when it concerns this task, and a separate task assigned to them
   (`--assign`) only when other tasks must depend on it. `tasks actors` says who they
   are and how they are named; a refused name is corrected, never added to `config.yml`
   on your own.
 - **Children are parts of the deliverable, never phases.** No child for planning,
-  review or verification: the plan is `plan.md`, the review is a `handoff`.
+  review or verification: the plan is `plan.md`, the review is a `handoff` or a wait.
 - **A task with open children is never cancelled, deferred or archived on the agent's
   own initiative.** Such a decision comes as a person's instruction, quoted in the
   message.
@@ -225,7 +237,8 @@ out. Say so once in your report and go on.
   you expect to continue in this conversation — waiting for the person's answer included.
   The session ends with `pause`, `handoff` or `done`: the conversation closes, the harness
   stops you, or the task passes to someone. A task that cannot move without a person's
-  decision is a `handoff` to them, the question in the message and under `## Notes`. Not
+  decision is a `handoff` to them, or a wait where the tree declares the event, the question
+  in the message and under `## Notes`. Not
   sure you will be back? `pause`: your pause frees the task; an orphan is what to avoid.
 - **A deliberate end of work is `pause`, `handoff` or `done`, each with a message.** The
   message is the history line; the resume point is `state.md`. Never end a session deliberately
@@ -294,12 +307,15 @@ Every case maps to a stored status plus what overviews show:
 | a person stops, meaning to come back                      | `pause` → `PAUSED` + assignee         | `waiting for alice`; her `unassign` or `handoff` releases it |
 | session ended without `pause`, or crashed                 | `IN_PROGRESS`                         | `working by agent · orphaned 3d`; the next session takes over |
 | started, waits for a task                                 | `pause` + `dep add` → `PAUSED`        | `blocked by X · started`                      |
+| a change ready, waits for a person's commit or merge      | `pause --until landing --by alice`    | `awaiting landing (alice)`; still yours to write |
+| waits for a third party's answer, started or not          | `wait partner-answer`                 | `awaiting partner-answer`                     |
 | started, needs a decision or review                       | `handoff alice` → `PAUSED`            | `waiting for alice`                           |
 | started, set aside                                        | `pause`, then `defer` → `BACKLOG`     | `parked`; `schedule` brings it back to `PAUSED` |
 | started, decided not to do                                | `cancel`                              | `cancelled`                                   |
 | finished, awaits confirmation                             | `handoff alice` → `PAUSED`            | `waiting for alice`; her `done` confirms it   |
 | an epic whose child is being worked                       | `TODO` or `PAUSED`                    | `open 2/5 · active`                           |
 | an epic whose plan awaits approval                        | `handoff alice` → `PAUSED`            | `waiting for alice`; children `held by` it    |
+| an epic whose plan awaits an approval given in chat       | `pause --until answer --by alice`     | `awaiting answer (alice)`; children `held by` it |
 
 ## When something looks wrong
 

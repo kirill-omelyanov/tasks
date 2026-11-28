@@ -80,6 +80,8 @@ describe("the words of a refusal", () => {
       assign: "assign it",
       unassign: "unassign it",
       priority: "change its priority",
+      wait: "put it on a wait",
+      unwait: "end its wait",
       state: "write its state.md",
       dep: "change what it depends on",
       after: "change what it finishes after",

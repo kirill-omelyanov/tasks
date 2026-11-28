@@ -1,7 +1,7 @@
 import type { CommandContext } from "../context.js";
 import { resolveScope } from "../context.js";
 import { TaskError, isTaskError } from "../errors.js";
-import { actorTypeOf, assertListedActor } from "./actors.js";
+import { actorTypeOf, assertListedActor, configFileOf } from "./actors.js";
 import type { SupersededClaim } from "./authorization.js";
 import {
   authorizationDetailsOf,
@@ -10,7 +10,7 @@ import {
   supersededClaimOf,
 } from "./authorization.js";
 import type { DerivedTask } from "./derive.js";
-import { holdsSubtree, readySet } from "./derive.js";
+import { awaitingText, holdsSubtree, isWaiting, readySet } from "./derive.js";
 import { requireAvailable, toBlockedBy } from "./gates.js";
 import { compareIds } from "./ids.js";
 import type { Fresh } from "./mutate.js";
@@ -44,12 +44,14 @@ import type {
   Status,
   TaskWithDerivedJson,
   TransitionCommand,
+  Wait,
 } from "./types.js";
 import {
   CASCADING_COMMANDS,
   OPEN_STATUSES,
   PRIORITIES,
   RESOLVED_STATUSES,
+  SEGMENT_PATTERN,
   TRANSITION_COMMANDS,
   isOpen,
   isPriority,
@@ -68,6 +70,9 @@ import {
   takeoverLine,
   transitionLine,
   unassignLine,
+  unwaitLine,
+  waitLine,
+  waitedLine,
 } from "./workspace.js";
 
 /**
@@ -109,8 +114,18 @@ export interface TransitionRequest extends TransitionOptions {
   command: TransitionCommand;
   /** The task as typed: an id, an unambiguous suffix, or `alias:path`. */
   task: string;
-  /** The actor of `handoff` and `assign`, the level of `priority`. */
+  /**
+   * The actor of `handoff` and `assign`, the level of `priority`, the event
+   * of `wait`.
+   */
   value?: string;
+  /** `pause --until <event>`: the outside event the paused task waits for. */
+  until?: string;
+  /**
+   * `--by <actor>` of `wait` and of `pause --until`: who is expected to make
+   * the event happen. It names them and gives them nothing.
+   */
+  by?: string;
 }
 
 export interface ClaimNextOptions extends TransitionOptions {
@@ -138,7 +153,10 @@ export interface TransitionResult {
   cascaded: string[] | null;
   /** `cancel` only: the live tasks whose `depends_on` it stranded. */
   dependents: string[] | null;
-  /** `claim`, `assign` and `handoff`: the open descendants now held. */
+  /**
+   * `claim`, `assign`, `handoff`, `wait` and a `pause` that set a wait: the
+   * open descendants now held.
+   */
   holds: number | null;
   /** Claims passed over: the named task's and those of reached tasks. */
   superseded: SupersededClaim[];
@@ -185,6 +203,8 @@ export function transitionJson(result: TransitionResult): TransitionJson {
  * `claim` on an `IN_PROGRESS` task is the single exception and is handled
  * apart, because it moves the claim, not the status.
  */
+const UNCLAIMED_OPEN: readonly Status[] = ["BACKLOG", "TODO", "PAUSED"];
+
 const FROM: Record<TransitionCommand, readonly Status[]> = {
   schedule: ["BACKLOG"],
   defer: ["TODO", "PAUSED"],
@@ -198,6 +218,9 @@ const FROM: Record<TransitionCommand, readonly Status[]> = {
   assign: OPEN_STATUSES,
   unassign: OPEN_STATUSES,
   priority: OPEN_STATUSES,
+  // A wait exists only on an open task that nobody claims.
+  wait: UNCLAIMED_OPEN,
+  unwait: UNCLAIMED_OPEN,
 };
 
 /** A message is the closing note: required where work stops or changes fate. */
@@ -207,6 +230,8 @@ const MESSAGE_REQUIRED: ReadonlySet<TransitionCommand> = new Set([
   "cancel",
   "reopen",
   "handoff",
+  // The evidence that the event happened, or why the wait no longer applies.
+  "unwait",
 ]);
 
 /** They change one field each and leave the status as it is. */
@@ -214,6 +239,8 @@ const FIELD_COMMANDS: ReadonlySet<TransitionCommand> = new Set([
   "assign",
   "unassign",
   "priority",
+  "wait",
+  "unwait",
 ]);
 
 /** Commands after which the task may hold its subtree (see Hold). */
@@ -221,6 +248,18 @@ const HOLDING_COMMANDS: ReadonlySet<TransitionCommand> = new Set([
   "claim",
   "assign",
   "handoff",
+  "wait",
+]);
+
+/**
+ * The commands that end the wait of the task they are given: work resumes,
+ * the event happened or no longer matters, or the task is closed.
+ */
+const ENDS_WAIT: ReadonlySet<TransitionCommand> = new Set([
+  "claim",
+  "unwait",
+  "done",
+  "cancel",
 ]);
 
 /**
@@ -254,7 +293,10 @@ export async function applyTransition(
   context: CommandContext,
   request: TransitionRequest,
 ): Promise<TransitionResult> {
-  const prepared = prepare(request.command, request, request.value);
+  const prepared = prepare(request.command, request, request.value, {
+    until: request.until,
+    by: request.by,
+  });
   const { load, id } = await locate(context, request.task);
   const within = prepared.dryRun ? withPreview : withMutation;
   const outcome = await within(context, load, (fresh) =>
@@ -468,8 +510,16 @@ interface Prepared {
   /** `null` when none was given (an empty one counts as none). */
   message: string | null;
   force: boolean;
-  /** The checked actor of `handoff` and `assign`, level of `priority`. */
+  /**
+   * The checked actor of `handoff` and `assign`, level of `priority`, event
+   * of `wait`.
+   */
   value: string | null;
+  /**
+   * The wait `wait` or `pause --until` sets, checked against the patterns;
+   * whether the tree lists the event and the actor is decided in the lock.
+   */
+  wait: { for: string; by: string | null } | null;
   /** Decide and report, write nothing. */
   dryRun: boolean;
 }
@@ -479,6 +529,7 @@ function prepare(
   command: TransitionCommand,
   options: TransitionOptions,
   value: string | undefined,
+  waiting: { until?: string; by?: string } = {},
 ): Prepared {
   if (!(TRANSITION_COMMANDS as readonly string[]).includes(command)) {
     throw TaskError.internal(`Unknown transition command "${command}".`, {
@@ -505,13 +556,61 @@ function prepare(
       { command, option: "--dry-run" },
     );
   }
+  const checked = checkValue(command, value);
   return {
     command,
     message,
     force: options.force === true,
-    value: checkValue(command, value),
+    value: checked,
+    wait: checkWait(command, checked, waiting),
     dryRun,
   };
+}
+
+/** An event as the command line names it: the pattern of `events:` keys. */
+function assertEvent(value: string): string {
+  if (!SEGMENT_PATTERN.test(value)) {
+    throw TaskError.usage(
+      `Invalid event ${JSON.stringify(value)}: an event is named as config.yml lists it under events:, matching ${SEGMENT_PATTERN.source}.`,
+      { field: "event", value },
+    );
+  }
+  return value;
+}
+
+/**
+ * The wait a command sets: the event of `wait`, or of `pause --until`, with
+ * the actor `--by` names. `--until` belongs to `pause`, and `--by` to a
+ * command that sets a wait; anywhere else each is a usage error.
+ */
+function checkWait(
+  command: TransitionCommand,
+  event: string | null,
+  waiting: { until?: string; by?: string },
+): Prepared["wait"] {
+  const { until, by } = waiting;
+  if (until !== undefined && command !== "pause") {
+    throw TaskError.usage(
+      `--until sets what a paused task waits for: it goes with pause, not with ${command}.`,
+      { command, option: "--until" },
+    );
+  }
+  const target =
+    command === "wait"
+      ? event
+      : until === undefined
+        ? null
+        : assertEvent(until);
+  if (target === null) {
+    if (by !== undefined) {
+      throw TaskError.usage(
+        "--by names who is expected to make an event happen: it goes with wait <task> <event>, or with pause --until <event>.",
+        { command, option: "--by" },
+      );
+    }
+    return null;
+  }
+  return { for: target, by: by === undefined ? null : assertActor(by, "--by") };
 }
 
 function checkValue(
@@ -530,6 +629,8 @@ function checkValue(
         );
       }
       return value;
+    case "wait":
+      return assertEvent(value ?? "");
     default:
       return null;
   }
@@ -657,6 +758,20 @@ async function decide(run: Run, id: string): Promise<Outcome> {
   if (takeover && isSameSession(task.frontmatter, run.identity)) {
     throw alreadyClaimed(run, task, claimed);
   }
+  // A claim ends the wait of the task it takes, and the log keeps why work
+  // resumes: a message is required there, and no force stands in for it.
+  const waited = task.frontmatter.waits;
+  if (run.command === "claim" && waited && run.prepared.message === null) {
+    throw TaskError.usage(
+      `${run.shown(task.id)} is ${awaitingText(waited)}; claim ends that wait and needs a message: pass -m <text> with the reason work resumes ("review comments to address", "merged; finishing").`,
+      {
+        command: run.command,
+        option: "--message",
+        id: run.shown(task.id),
+        waits: { ...waited },
+      },
+    );
+  }
 
   let superseded: SupersededClaim | null;
   let reached: Reach[];
@@ -726,10 +841,45 @@ function withReach(refusal: TaskError, cascaded: string[]): TaskError {
  * it has one; judged inside the lock, by the configuration as it is now.
  */
 function checkListedValue(run: Run): void {
+  checkListedWait(run);
   const { value } = run.prepared;
   if (value === null) return;
   if (run.command !== "assign" && run.command !== "handoff") return;
   assertListedActor(run.tree.config, run.tree.project, value, "actor");
+}
+
+/**
+ * The commands of a wait against the tree that holds the task: it declares
+ * events, lists the one named, and lists the actor `--by` names when it has
+ * a roster. Each failure is a usage error naming the file and what it lists,
+ * which no force lifts, as for an unlisted actor.
+ */
+function checkListedWait(run: Run): void {
+  const { wait } = run.prepared;
+  if (wait === null && run.command !== "unwait") return;
+  const { config, project } = run.tree;
+  const file = configFileOf(project);
+  if (config.events === null) {
+    throw TaskError.usage(
+      `${file} declares no events, so no task of this tree waits for one. List the outside events its tasks may wait for under events: (landing: the change is merged), then ${run.command} applies.`,
+      { command: run.command, file, key: "events" },
+    );
+  }
+  if (wait === null) return;
+  const events = Object.keys(config.events);
+  if (!Object.hasOwn(config.events, wait.for)) {
+    const listed =
+      events.length === 0
+        ? `${file} lists none under events:; add "${wait.for}" there`
+        : `${file} lists ${events.join(", ")} under events:; use one of them or add "${wait.for}" there`;
+    throw TaskError.usage(`Unknown event "${wait.for}": ${listed}.`, {
+      field: "event",
+      value: wait.for,
+      events,
+      file,
+    });
+  }
+  if (wait.by !== null) assertListedActor(config, project, wait.by, "--by");
 }
 
 /** The task by its exact id in the fresh tree: it may have changed. */
@@ -793,6 +943,8 @@ function targetOf(run: Run, task: Task): Status {
     case "assign":
     case "unassign":
     case "priority":
+    case "wait":
+    case "unwait":
       return own;
   }
 }
@@ -869,6 +1021,9 @@ async function preconditions(
       return;
     case "unassign":
       if (task.frontmatter.assignee === null) throw notAssigned(run, task);
+      return;
+    case "unwait":
+      if (!isWaiting(task)) throw notWaiting(run, task);
       return;
     default:
       return;
@@ -1075,13 +1230,18 @@ async function write(
   const message = run.prepared.message;
   const options: LineOptions = { forced: run.forced };
 
+  // `cancel` ends the waits of what it cancels; `defer` and `schedule`
+  // leave a wait where it is.
+  const ending = ENDS_WAIT.has(run.command);
   for (const reach of reached) {
+    const fm = reach.task.frontmatter;
     await writeTask({
       ...reach.task,
       frontmatter: {
-        ...reach.task.frontmatter,
+        ...fm,
         status: reach.to,
         ...NO_CLAIM,
+        ...(ending ? withoutWait(fm) : {}),
         updated: now,
       },
     });
@@ -1091,6 +1251,7 @@ async function write(
       logEntryFor(run.identity, now, [
         cascadeLine(run.command, task.id, reach.from, reach.to, options),
         supersededLine(reach.superseded),
+        ending && fm.waits ? waitedLine(fm.waits) : null,
         message,
       ]),
     );
@@ -1098,6 +1259,13 @@ async function write(
 
   const next = nextFrontmatter(run, task, to);
   if (next !== null) await writeTask({ ...task, frontmatter: next });
+  // The wait the command ended, or replaced by another: the entry names it.
+  const before = task.frontmatter.waits ?? null;
+  const after = next === null ? before : (next.waits ?? null);
+  const ended =
+    before !== null && (after === null || !sameWait(before, after))
+      ? before
+      : null;
   // A pause that set the assignee kept the task for the caller.
   const kept =
     run.command === "pause" &&
@@ -1111,6 +1279,7 @@ async function write(
     logEntryFor(run.identity, now, [
       firstLine(run, from, to, options, kept),
       supersededLine(superseded),
+      ended === null ? null : waitedLine(ended),
       ids.length > 0 ? reachedLine(ids) : null,
       message,
     ]),
@@ -1126,7 +1295,7 @@ async function write(
 function nextFrontmatter(run: Run, task: Task, to: Status): Frontmatter | null {
   const fm = task.frontmatter;
   const { now } = run.fresh;
-  const value = run.prepared.value;
+  const { value, wait } = run.prepared;
   switch (run.command) {
     case "assign":
       return fm.assignee === value
@@ -1145,6 +1314,8 @@ function nextFrontmatter(run: Run, task: Task, to: Status): Frontmatter | null {
         claimed_by: run.identity.actor,
         claimed_at: now,
         claimed_session: run.identity.session,
+        // Work resumes: whatever the task waited for is no longer awaited.
+        ...withoutWait(fm),
         updated: now,
       };
     case "handoff":
@@ -1157,12 +1328,43 @@ function nextFrontmatter(run: Run, task: Task, to: Status): Frontmatter | null {
         status: to,
         ...NO_CLAIM,
         assignee: fm.assignee ?? keptFor(run),
+        ...(wait === null ? {} : { waits: { ...wait, since: now } }),
         updated: now,
       };
+    case "wait": {
+      // The same event and actor again: the wait stands as it was set.
+      const current = fm.waits ?? null;
+      return wait === null ||
+        (current !== null && current.for === wait.for && current.by === wait.by)
+        ? null
+        : { ...fm, waits: { ...wait, since: now }, updated: now };
+    }
+    case "unwait":
+      return { ...fm, waits: null, updated: now };
     default:
       // Every other status is unclaimed: the claim fields go with the claim.
-      return { ...fm, status: to, ...NO_CLAIM, updated: now };
+      // Closing a task ends its wait; `defer`, `schedule` and the rest leave
+      // a wait where it is.
+      return {
+        ...fm,
+        status: to,
+        ...NO_CLAIM,
+        ...(ENDS_WAIT.has(run.command) ? withoutWait(fm) : {}),
+        updated: now,
+      };
   }
+}
+
+/**
+ * The wait cleared, where the tree defines the field; nothing elsewhere, so
+ * a tree without `events:` is written as it always was.
+ */
+function withoutWait(fm: Frontmatter): Pick<Frontmatter, "waits"> {
+  return fm.waits === undefined ? {} : { waits: null };
+}
+
+function sameWait(a: Wait, b: Wait): boolean {
+  return a.for === b.for && a.by === b.by && a.since === b.since;
 }
 
 /** The caller, when their pause would keep the task; `null` for an agent. */
@@ -1180,9 +1382,20 @@ function firstLine(
   kept: string | null,
 ): string {
   const value = run.prepared.value ?? "";
+  const { wait } = run.prepared;
   switch (run.command) {
     case "pause":
-      return pauseLine(kept, options);
+      return pauseLine(
+        kept,
+        options,
+        wait === null ? null : { ...wait, since: run.fresh.now },
+      );
+    case "wait":
+      return wait === null
+        ? transitionLine(run.command, from, to, options)
+        : waitLine({ ...wait, since: run.fresh.now }, options);
+    case "unwait":
+      return unwaitLine(options);
     case "handoff":
       return handoffLine(value, options);
     case "assign":
@@ -1237,7 +1450,11 @@ async function finish(
           [outcome.id, ...outcome.reached].map((id) => ({ tree: latest, id })),
         )
       : null;
-  const held = HOLDING_COMMANDS.has(command)
+  // A pause that set a wait holds the subtree as `wait` does.
+  const holding =
+    HOLDING_COMMANDS.has(command) ||
+    (command === "pause" && entry.json.waits !== undefined);
+  const held = holding
     ? descendantsOf(latest.tree, outcome.id).filter((task) =>
         isOpen(task.frontmatter.status),
       ).length
@@ -1280,10 +1497,15 @@ function illegalTransition(run: Run, task: Task, to: Status): TaskError {
   const allowed = [...FROM[run.command]];
   const details: IllegalTransitionDetails = { id: shown, from, to, allowed };
   const applies = `${run.command} applies to ${statusList(allowed)} tasks`;
+  // A task being worked takes its wait with the pause that stops the work.
+  const instead =
+    run.command === "wait" && from === "IN_PROGRESS"
+      ? ` Pause it with its wait: tasks pause ${shown} --until <event> -m <text>.`
+      : "";
   const message =
     from === to && !FIELD_COMMANDS.has(run.command)
       ? `${shown} is already ${from}; ${applies}.`
-      : `Cannot ${run.command} ${shown}: it is ${from}, and ${applies}.`;
+      : `Cannot ${run.command} ${shown}: it is ${from}, and ${applies}.${instead}`;
   return TaskError.conflict(message, {
     ...details,
     kind: "illegal-transition",
@@ -1421,6 +1643,14 @@ function cascadeClaimRefusal(
   return TaskError.conflict(
     `${run.command} ${shown} would reach work in progress: ${claimsText(claims)}. Wait for the claimant to pause, or pass --force.`,
     { ...details, kind: "cascade-claim" },
+  );
+}
+
+function notWaiting(run: Run, task: Task): TaskError {
+  const shown = run.shown(task.id);
+  return TaskError.conflict(
+    `${shown} waits for nothing; there is no wait to end.`,
+    { id: shown, kind: "not-waiting", waits: null },
   );
 }
 

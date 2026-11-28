@@ -30,9 +30,9 @@ awaiting approval is not executed. The hold ends when the ancestor is neither cl
 assigned nor waiting: a `handoff` to the approver keeps it, the approver's `unassign` releases it, and an
 `assign` back to the author keeps it until the author has reworked and handed off again. Claims
 already held beneath are unaffected. An explicit force overrides the hold; it is a judgment, not
-an invariant, so validation has nothing to check. An `assign` or `claim` on a task with open
-descendants SHOULD report, in its result, how many tasks it now holds, so that a hold is never
-taken by accident.
+an invariant, so validation has nothing to check. An `assign`, a `claim`, a `wait` or a `pause`
+that sets a wait, on a task with open descendants, SHOULD report in its result how many tasks
+it now holds, so that a hold is never taken by accident.
 
 <Callout type="info" title="Non-normative">
   The hold gives the approval flow its gate without a procedural child: the

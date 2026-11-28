@@ -52,7 +52,7 @@ interface Entry {
 }
 
 const TRANSITION_ROW =
-  "schedule [--dry-run], defer [--dry-run], claim [--next [--scope <path>]], pause -m, release, done -m, cancel -m [--dry-run], reopen -m, handoff <actor> -m, assign <actor>, unassign, priority <level>";
+  "schedule [--dry-run], defer [--dry-run], claim [--next [--scope <path>]], pause -m [--until <event> [--by <actor>]], release, done -m, cancel -m [--dry-run], reopen -m, handoff <actor> -m, assign <actor>, unassign, priority <level>, wait <event> [--by <actor>], unwait -m";
 const DEP_ROW =
   "dep add|rm|list <task> [<ref>…] and after add|rm|list <task> [<ref>…]";
 const ARCHIVE_ROW =
@@ -64,14 +64,16 @@ const OVERVIEW_ROW =
   "list [--<situation>] [--active] [--priority <level>] [--updated-before <when>] [--created-since <when>] [--sort created|updated] [--reverse] [--depth <n> | --top] [--ids full|short] [--where <key>[=<value>] …], tree [--sort created|updated] [--reverse] [--depth <n> | --top]";
 
 /**
- * A transition that requires a message, `--force` on all twelve, and
- * `--dry-run` on the three that cascade.
+ * A transition that requires a message, `--force` on every one, `--dry-run`
+ * on the three that cascade, and the options of a wait where the row names
+ * them.
  */
 function transition(
   name: string,
   args: string[],
   message: boolean,
   cascades = false,
+  own: string[] = [],
 ): Entry {
   return {
     row: TRANSITION_ROW,
@@ -80,6 +82,7 @@ function transition(
     options: [
       ...(message ? ["-m, --message <text>"] : []),
       ...(cascades ? ["--dry-run"] : []),
+      ...own,
       "--force",
       "--fields <list>",
     ],
@@ -185,7 +188,10 @@ const TABLE: Entry[] = [
     args: ["[task]"],
     options: ["--next", "--scope <path>", "--force", "--fields <list>"],
   },
-  transition("pause", ["<task>"], true),
+  transition("pause", ["<task>"], true, false, [
+    "--until <event>",
+    "--by <actor>",
+  ]),
   transition("release", ["<task>"], false),
   transition("done", ["<task>"], true),
   transition("cancel", ["<task>"], true, true),
@@ -194,6 +200,8 @@ const TABLE: Entry[] = [
   transition("assign", ["<task>", "<actor>"], false),
   transition("unassign", ["<task>"], false),
   transition("priority", ["<task>", "<level>"], false),
+  transition("wait", ["<task>", "<event>"], false, false, ["--by <actor>"]),
+  transition("unwait", ["<task>"], true),
   ...["dep", "after"].flatMap((name): Entry[] => [
     {
       row: DEP_ROW,
@@ -622,6 +630,22 @@ const RUNS: Run[] = [
   { argv: ["assign", "todo", "alice"], log: taskLog("todo") },
   { argv: ["unassign", "assigned"], log: taskLog("assigned") },
   { argv: ["priority", "todo", "high"], log: taskLog("todo") },
+  {
+    argv: ["wait", "todo", "landing", "--by", "agent"],
+    setup: (s) => s.tree({ events: { landing: "the change is merged" } }),
+    log: taskLog("todo"),
+  },
+  {
+    argv: ["unwait", "todo", "-m", "merged"],
+    setup: (s) =>
+      s.tree({
+        events: { landing: "the change is merged" },
+        tasks: {
+          todo: { created: "2026-01-01T00:00:00Z", waits: { for: "landing" } },
+        },
+      }),
+    log: taskLog("todo"),
+  },
   { argv: ["dep", "add", "todo", "target"], log: taskLog("todo") },
   { argv: ["dep", "rm", "linked", "target"], log: taskLog("linked") },
   {

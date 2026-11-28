@@ -1623,6 +1623,107 @@ describe("Self-checking", () => {
   });
 
   clause(
+    "a waiting task is absent from ready, is not taken by claim --next, holds its subtree, is claimed only with a message and stays writable by whoever could write to it",
+    async () => {
+      const s = await box({
+        events: { landing: "the change is merged" },
+        tasks: {
+          epic: {
+            status: "PAUSED",
+            state: true,
+            waits: { for: "landing", by: "alice" },
+          },
+          "epic/part": {},
+        },
+      });
+      const s1 = s.session("s1");
+      // Nothing is ready: not the waiting task, not what lies beneath it.
+      expect(ids(success<CollectionJson>(await s1("ready", "--json")))).toEqual(
+        [],
+      );
+      expect((await s1("claim", "--next", "--json")).code).toBe(3);
+      expect(refusal(await s1("claim", "epic/part", "--json"))).toMatchObject({
+        code: 4,
+        kind: "held",
+      });
+
+      // Writable as before: the wait names alice and locks nobody out.
+      feedStdin("## Done\n\nThe review comments are in.\n");
+      expect((await s1("state", "epic")).code).toBe(0);
+      expect((await s1("priority", "epic", "high")).code).toBe(0);
+      expect(await s.read(".tasks/epic/task.md")).toContain(
+        "waits: {for: landing, by: alice",
+      );
+
+      // Claimed only with the reason work resumes; no force stands in for it.
+      for (const argv of [[], ["--force"]]) {
+        const silent = await s1("claim", "epic", ...argv, "--json");
+        expect({ argv, code: silent.code }).toEqual({ argv, code: 2 });
+      }
+      expect((await frontmatterOf(s, "epic")).status).toBe("PAUSED");
+      expect(
+        (await s1("claim", "epic", "-m", "review comments to address")).code,
+      ).toBe(0);
+      expect((await frontmatterOf(s, "epic")).status).toBe("IN_PROGRESS");
+      expect(await s.read(".tasks/epic/task.md")).not.toContain("waits");
+    },
+  );
+
+  clause(
+    "the commands of a wait are refused in a tree that does not declare events",
+    async () => {
+      const s = await box({
+        tasks: {
+          worked: {
+            status: "IN_PROGRESS",
+            claimed_by: "tester",
+            claimed_session: "s1",
+            state: true,
+          },
+          free: {},
+          paused: { status: "PAUSED", state: true },
+        },
+      });
+      const s1 = s.session("s1");
+      const before = await s.read(".tasks/worked/task.md");
+      for (const argv of [
+        ["pause", "worked", "--until", "landing", "-m", "ready for commit"],
+        ["wait", "free", "landing"],
+        ["unwait", "paused", "-m", "merged"],
+      ]) {
+        const result = await s1(...argv, "--json");
+        expect({ argv, code: result.code }).toEqual({ argv, code: 2 });
+        expect(errorOf(result)).toMatchObject({
+          code: "USAGE",
+          details: { key: "events" },
+        });
+      }
+      expect(await s.read(".tasks/worked/task.md")).toBe(before);
+      expect(await s.exists(".tasks/free/log.md")).toBe(false);
+    },
+  );
+
+  clause(
+    "a waits key there survives a round trip as a key of the project's own",
+    async () => {
+      const wait = { for: "landing", by: "alice", since: FIXTURE_TIME };
+      const s = await box({ tasks: { a: { extra: { waits: wait } } } });
+      const line = `waits: {for: landing, by: alice, since: "${FIXTURE_TIME}"}`;
+      expect(await s.read(".tasks/a/task.md")).toContain(`\n${line}\n---\n`);
+
+      // A write rewrites the frontmatter; the key rides along, uninterpreted.
+      expect((await s.run("priority", "a", "high")).code).toBe(0);
+      expect(await s.read(".tasks/a/task.md")).toContain(`\n${line}\n---\n`);
+      const shown = success<ShowJson>(await s.run("show", "a", "--json"));
+      expect(shown.custom_fields).toEqual({ waits: wait });
+      expect("waits" in shown).toBe(false);
+      // The task waits for nothing: it is ready, and anyone takes it.
+      expect(shown).toMatchObject({ situation: "ready", ready: true });
+      expect((await s.session("s1")("claim", "a")).code).toBe(0);
+    },
+  );
+
+  clause(
     "a move rewrites every reference in the local tree and in listed trees and reports the ones in trees it cannot write",
     async () => {
       const s = await box({

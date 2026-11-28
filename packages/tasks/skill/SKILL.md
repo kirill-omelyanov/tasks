@@ -152,15 +152,28 @@ criteria` in place; an input received after the start goes to `## Notes`; a
   decision goes to `design.md`; a change of plan goes to `plan.md`.
 - **Children are parts of the deliverable, never phases.** Never create a child
   for planning, review or verification: the plan is `plan.md`, the review is a
-  `handoff`.
+  `handoff` or a wait.
 - A follow-up that is not part of the deliverable becomes a separate task
   **outside** the parent: `tasks new <path> "<title>" --backlog`, linking to the
   context in its body.
-- A step a person must take — review, approval, deploy — is a `handoff` to them
-  when it concerns this task, and a separate task with `--assign <them>` only
-  when other tasks must depend on it. `tasks actors` says who they are and how
-  they are named; a refused name is corrected, never added to `config.yml` on
-  your own.
+- **A step taken outside the tree is a wait, where the tree declares an event
+  for it.** When what comes next is a person's commit, merge or deploy, an
+  answer given in chat, or a third party's reply, and `events:` in
+  `.tasks/config.yml` lists an event that fits, pause into a wait:
+  `tasks pause <task> --until <event> --by <who> -m <text>` (or
+  `tasks wait <task> <event>` on a task you are not working). The task reads
+  `awaiting <event> (<who>)`, leaves `ready`, and stays yours to write. When the
+  person comes back with more work, `tasks claim <task> -m "<why work resumes>"`:
+  a waiting task is claimed only with a message. When the event has happened,
+  act by the event's description: finish the task, or
+  `tasks unwait <task> -m "<the evidence>"`. A wait ends only on evidence, and
+  the evidence goes into the message; never end a wait because it is in the
+  way, and the actor a wait names gets no permission and no prohibition from it.
+- With no fitting event declared, a step a person must take — review, approval,
+  deploy — is a `handoff` to them when it concerns this task, and a separate
+  task with `--assign <them>` only when other tasks must depend on it.
+  `tasks actors` says who they are and how they are named; a refused name is
+  corrected, never added to `config.yml` on your own.
 - A task with open children is **never cancelled, deferred or archived on your
   own initiative**: only on a person's instruction, quoted in the message.
 - **`--as <actor>` only on an explicit instruction** from that actor in this
@@ -177,7 +190,8 @@ criteria` in place; an input received after the start goes to `## Notes`; a
   person's answer included. The session ends with `pause`, `handoff` or `done`:
   the conversation closes, the harness stops you, or the task passes to someone.
   A task that cannot move without a person's decision is a `handoff` to them,
-  the question in the message and under `## Notes`. Not sure you will be back?
+  or a wait where the tree declares the event (`pause --until`), the question
+  in the message and under `## Notes`. Not sure you will be back?
   `pause`: your pause frees the task; an orphan is what to avoid.
 - End work on a task deliberately with **`pause`**, **`handoff`** or **`done`**,
   each with `-m`, the history line; the resume point is `state.md`. Never end a
@@ -224,6 +238,7 @@ tasks state <task> <<'MD'
 MD
 tasks pause <task> -m "Parser done and tested, commit 4f1c2e on parser; the import command is next."
 tasks handoff <task> alice -m "Ready for review: design.md has both options."
+tasks pause <task> --until landing --by alice -m "Ready for commit: 3 files on branch parser."
 tasks done <task> -m "Merged: commit abc123 on main; docs: engineering/auth.md updated."
 ```
 
@@ -267,8 +282,10 @@ with its syntax: `tasks <command> --help`.
   (`--oneline`: one line per entry, to scan);
   `dep list <task>`; `after list <task>`; `validate [--fix]`.
 - **Work a task:** `claim <task>` / `claim --next`; `state <task> [--edit]`;
-  `log <task> "<text>"`; `note <task> "<text>"`; `pause <task> -m <text>`;
-  `handoff <task> <actor> -m <text>`; `done <task> -m <text>`; `release <task>`.
+  `log <task> "<text>"`; `note <task> "<text>"`; `pause <task> -m <text>`
+  (`--until <event> [--by <actor>]` pauses into a wait);
+  `handoff <task> <actor> -m <text>`; `done <task> -m <text>`; `release <task>`;
+  `wait <task> <event> [--by <actor>]`; `unwait <task> -m <evidence>`.
 - **Shape the tree:**
   `new <path> <title…> [--backlog] [--assign <actor>] [--priority <level>] [--description <text>]`;
   `edit <task>` (opens a person's editor on the body: not yours, you edit the
@@ -352,7 +369,8 @@ someone else was first, or a person decided — re-read with `tasks resume`.
 | `authorization`, `already-claimed` | Not yours, or already yours: check `tasks mine`; take another task.              |
 | `start-gate`                       | `tasks dep list <task>`; the dependency is not `DONE`.                           |
 | `finish-gate`                      | Resolve the open children or `finishes_after` tasks first.                       |
-| `held`                             | An ancestor's plan is being written or awaits approval: wait.                    |
+| `held`                             | An ancestor is being planned, awaits approval or waits for an event: wait.       |
+| `not-waiting`                      | The task waits for nothing: there is no wait to end.                             |
 | `backlog-ancestor`                 | The epic is unscheduled; ask the person before `tasks schedule` on it.           |
 | `illegal-transition`               | `details.allowed` lists the statuses the command applies to.                     |
 | `cycle`, `ancestor`                | The reference would deadlock; model it differently.                              |

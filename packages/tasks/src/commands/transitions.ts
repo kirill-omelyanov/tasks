@@ -21,7 +21,7 @@ import {
 import { FIELDS_FLAG, FIELDS_HELP } from "./options.js";
 
 /**
- * The twelve transition commands of the spec's table. Each is a thin shell
+ * The transition commands of the spec's table. Each is a thin shell
  * over `core/transitions.ts`: parse, open the workspace, run the engine,
  * print the task object (with its derived conditions) or a one-line summary.
  */
@@ -31,6 +31,10 @@ interface TransitionFlags {
   force?: boolean;
   /** `defer`, `schedule` and `cancel` only. */
   dryRun?: boolean;
+  /** `pause` only: the outside event the paused task waits for. */
+  until?: string;
+  /** `wait` and `pause --until`: who is expected to make the event happen. */
+  by?: string;
   json?: boolean;
 }
 
@@ -50,6 +54,8 @@ interface Spec {
   force: string;
   /** The command reaches its subtree, so it takes `--dry-run`. */
   cascades?: true;
+  /** Options of its own, beside the ones every transition takes. */
+  options?: ReadonlyArray<readonly [flags: string, description: string]>;
 }
 
 const TASK_HELP =
@@ -64,7 +70,11 @@ const MESSAGE_REQUIRED: ReadonlySet<string> = new Set([
   "cancel",
   "reopen",
   "handoff",
+  "unwait",
 ]);
+
+const BY_HELP =
+  "the actor expected to make the event happen; it names them and gives them no right over the task";
 
 const SPECS: readonly Spec[] = [
   {
@@ -85,8 +95,15 @@ const SPECS: readonly Spec[] = [
   {
     name: "pause",
     description:
-      "pause a task you are working on (IN_PROGRESS → PAUSED); needs its state.md and a message",
+      "pause a task you are working on (IN_PROGRESS → PAUSED); needs its state.md and a message; --until <event> makes it wait for an outside event instead of going back to ready",
     force: `${AUTHORIZATION_FORCE}; never the state.md rule`,
+    options: [
+      [
+        "--until <event>",
+        "an outside event the tree declares under events: the paused task waits for it, out of ready, and stays writable by whoever could write to it",
+      ],
+      ["--by <actor>", `with --until: ${BY_HELP}`],
+    ],
   },
   {
     name: "release",
@@ -141,6 +158,23 @@ const SPECS: readonly Spec[] = [
     value: { name: "level", description: "urgent, high, normal or low" },
     force: AUTHORIZATION_FORCE,
   },
+  {
+    name: "wait",
+    description:
+      "make an open task that nobody claims wait for an outside event the tree declares: it leaves ready and holds its subtree, and who may write to it does not change",
+    value: {
+      name: "event",
+      description: "the event, as config.yml lists it under events:",
+    },
+    force: AUTHORIZATION_FORCE,
+    options: [["--by <actor>", BY_HELP]],
+  },
+  {
+    name: "unwait",
+    description:
+      "end a task's wait: the event happened, or the wait no longer applies; needs a message with the evidence",
+    force: `${AUTHORIZATION_FORCE}; never the message`,
+  },
 ];
 
 /** Every transition command, in the order of the spec's table. */
@@ -184,6 +218,9 @@ function standardCommand(spec: Spec): Command {
     .description(spec.description)
     .argument("<task>", TASK_HELP);
   if (spec.cascades === true) command.option("--dry-run", DRY_RUN_HELP);
+  for (const [flags, description] of spec.options ?? []) {
+    command.option(flags, description);
+  }
   if (spec.value === undefined) {
     withCommonOptions(command, spec.force).action(
       async (task: string, flags: TransitionFlags, self: Command) => {
@@ -221,6 +258,8 @@ async function runTransition(
     message: flags.message,
     force: flags.force,
     dryRun: flags.dryRun,
+    until: flags.until,
+    by: flags.by,
   });
   report(context, result);
 }
@@ -297,6 +336,8 @@ const FIELD_COMMANDS: ReadonlySet<string> = new Set([
   "assign",
   "unassign",
   "priority",
+  "wait",
+  "unwait",
 ]);
 
 /** Whose claim the takeover ended; the token and the timestamp are in the log. */
@@ -358,7 +399,14 @@ function report(context: CommandContext, result: TransitionResult): void {
   for (const claim of result.superseded) {
     lines.push(`  ${ui.dim(supersededText(claim))}`);
   }
-  if (result.command === "pause") {
+  const wait = result.task.waits;
+  if (wait !== undefined && !result.unchanged) {
+    // Set by `wait` or by `pause --until`: what that means for the reader.
+    lines.push(
+      `  ${ui.dim(`out of ready until the wait ends: tasks unwait ${result.task.id} -m <evidence>, or a claim with -m; whoever could write to it still can`)}`,
+    );
+  }
+  if (result.command === "pause" && wait === undefined) {
     const assignee = result.task.assignee;
     if (assignee === null) {
       lines.push(`  ${ui.dim("released: first in ready for whoever is free")}`);

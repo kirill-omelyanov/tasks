@@ -313,6 +313,28 @@ describe("completion candidates: the project's own keys", () => {
     expect(await offered("set", "a", "")).toEqual(["branch=", "pr="]);
     expect(await offered("unset", "a", "")).toEqual(["branch", "pr"]);
   });
+
+  it("offers the events the tree declares, where a wait names one", async () => {
+    sandbox = await treeSandbox({
+      actors: { alice: "maintainer", agent: null },
+      events: { landing: "the change is merged", "partner-answer": null },
+      tasks: { a: {} },
+    });
+    const events = ["landing", "partner-answer"];
+    expect(await offered("wait", "a", "")).toEqual(events);
+    expect(await offered("pause", "a", "--until", "")).toEqual(events);
+    expect(await offered("wait", "a", "p")).toEqual(["partner-answer"]);
+    // The actor a wait expects is one of the roster.
+    expect(await offered("wait", "a", "landing", "--by", "")).toEqual([
+      "alice",
+      "agent",
+    ]);
+  });
+
+  it("offers no event in a tree that declares none", async () => {
+    sandbox = await treeSandbox({ tasks: { a: {} } });
+    expect(await offered("wait", "a", "")).toEqual([]);
+  });
 });
 
 describe("completion candidates: what it reads and writes", () => {

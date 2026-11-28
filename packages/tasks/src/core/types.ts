@@ -720,6 +720,8 @@ export const TRANSITION_COMMANDS = [
   "assign",
   "unassign",
   "priority",
+  "wait",
+  "unwait",
 ] as const;
 
 export type TransitionCommand = (typeof TRANSITION_COMMANDS)[number];

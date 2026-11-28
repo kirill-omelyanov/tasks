@@ -6,6 +6,7 @@ import stringWidth from "string-width";
 import type { DerivedTask } from "./core/derive.js";
 import { pickFields } from "./core/fields.js";
 import {
+  awaitingText,
   labels,
   priorityLabel,
   referenceText,
@@ -1567,13 +1568,22 @@ function transitionHead(json: TaskWithDerivedJson, info: TransitionInfo) {
       info.command === "handoff" && json.assignee !== null
         ? ` to ${json.assignee}`
         : "";
-    return `${subject}${target}: ${info.from} → ${info.to}`;
+    // A pause that set a wait says what the task now waits for.
+    const wait =
+      info.command === "pause" && json.waits !== undefined
+        ? `, ${awaitingText(json.waits)}`
+        : "";
+    return `${subject}${target}: ${info.from} → ${info.to}${wait}`;
   }
   switch (info.command) {
     case "assign":
       return `${subject}: ${json.assignee ?? "nobody"}`;
     case "priority":
       return `${subject}: ${json.priority}`;
+    case "wait":
+      return json.waits === undefined
+        ? subject
+        : `${subject}: ${awaitingText(json.waits)}`;
     default:
       return subject;
   }

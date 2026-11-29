@@ -206,35 +206,63 @@ events:
     expect(error.message).toContain('event "001" is read by YAML as a number');
   });
 
-  it("refuses a number even where the names as written are out of reach", () => {
+  it("judges each name by its own key, whatever else the file holds", () => {
+    // None of these puts a name out of the check's reach: two keys of
+    // another mapping that read alike as text, a quoted key of the same
+    // spelling beside the plain one, a flow mapping, an explicit key.
+    const elsewhere = 'docs:\n  010: one\n  "010": two\n';
+    const cases: Array<[string, string]> = [
+      [`${elsewhere}events:\n  True: text\n`, 'event "True" must match'],
+      [
+        `${elsewhere}events:\n  001: a number\n`,
+        'event "001" is read by YAML as a number',
+      ],
+      [
+        'events:\n  "~": quoted\n  ~: plain\n  ship: shipped\n',
+        'event "~" must match',
+      ],
+      [
+        "events: { ship: shipped, 0x1f: hex }\n",
+        'event "0x1f" is read by YAML',
+      ],
+      ["events:\n  ? 1e3\n  : a number\n", 'event "1e3" is read by YAML'],
+    ];
+    for (const [source, message] of cases) {
+      expect(
+        usage(() => v2(`version: 2\n${source}`)).message,
+        source,
+      ).toContain(message);
+    }
+    expect(
+      Object.keys(
+        v2(`version: 2\n${elsewhere}events:\n  ship: shipped\n  2fa: x\n`)
+          .events ?? {},
+      ),
+    ).toEqual(["ship", "2fa"]);
+  });
+
+  it("refuses a file whose names cannot be read as written, rather than take them on trust", () => {
     const load = yaml.load.bind(yaml);
     const spy = vi.spyOn(yaml, "load").mockImplementation((text, options) => {
       // The read that types the file, and the one that asks about a name.
       if (options === undefined || options.schema === yaml.JSON_SCHEMA) {
         return load(text, options);
       }
-      throw new Error("the names as written cannot be read");
+      throw new Error("no such read");
     });
     try {
-      for (const [name, read] of [
-        ["001", "1"],
-        ["10", "10"],
-        ["1e3", "1000"],
-        ["0x1f", "31"],
+      for (const source of [
+        "events:\n  ship: shipped\n",
+        "actors:\n  alice: maintainer\n",
+        "scope: api\n",
       ]) {
-        const error = usage(() =>
-          v2(`version: 2\nevents:\n  ship: shipped\n  ${name}: a number\n`),
-        );
-        expect(error.message, name).toContain(
-          `event "${read}" is read by YAML as a number`,
+        expect(
+          usage(() => v2(`version: 2\n${source}`)).message,
+          source,
+        ).toContain(
+          "its keys cannot be read as they are written, so the names of actors and events cannot be checked",
         );
       }
-      expect(
-        Object.keys(
-          v2("version: 2\nevents:\n  ship: shipped\n  2fa: a factor\n")
-            .events ?? {},
-        ),
-      ).toEqual(["ship", "2fa"]);
     } finally {
       spy.mockRestore();
     }

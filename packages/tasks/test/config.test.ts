@@ -125,6 +125,37 @@ actors:
     ).toContain("must carry a one-line description or nothing");
   });
 
+  it("judges each name by its own key, whatever else the file holds", () => {
+    // None of these lets `007` through as `7`: two keys of another mapping
+    // that read alike as text, a quoted key of the same spelling beside it,
+    // a flow mapping, an explicit key, a tag on the key itself.
+    const sources = [
+      'docs:\n  010: one\n  "010": two\nactors:\n  007: someone\n',
+      'actors:\n  "007": quoted\n  007: plain\n',
+      'actors:\n  007: plain\n  "007": quoted\n',
+      "actors: { alice: maintainer, 007: someone }\n",
+      "actors:\n  ? 007\n  : someone\n",
+      "actors:\n  alice: maintainer\n  !!int 007: someone\n",
+      '"actors":\n  007: someone\n',
+    ];
+    for (const source of sources) {
+      expect(
+        usage(() => v2(`version: 2\n${source}`)).message,
+        source,
+      ).toContain(
+        'actor "007" is read by YAML as a number, a boolean or null, not as a name; quote it ("007")',
+      );
+    }
+    // A name YAML leaves in its spelling is the name that was typed.
+    expect(
+      Object.keys(
+        v2(
+          'version: 2\ndocs:\n  010: one\n  "010": two\nactors:\n  7: a\n  true: b\n  !!str 007: c\n  !!int 12: d\n',
+        ).actors,
+      ),
+    ).toEqual(["7", "12", "true", "007"]);
+  });
+
   it("refuses a name YAML would read as something else, and takes it quoted", () => {
     for (const raw of ["007", "True", "1.50", "1e3"]) {
       expect(

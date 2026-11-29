@@ -188,31 +188,116 @@ function relativeEntry(
   return target;
 }
 
-/**
- * The failsafe schema, which gives no scalar a type, with the tags of the
- * JSON schema known to it as text: an `!!int 30` anywhere in the file must
- * not put the names as written out of reach.
- */
-const AS_WRITTEN_SCHEMA = yaml.FAILSAFE_SCHEMA.extend(
-  ["null", "bool", "int", "float"].map(
-    (type) => new yaml.Type(`tag:yaml.org,2002:${type}`, { kind: "scalar" }),
-  ),
-);
+/** The scalar types the JSON schema gives a plain or a tagged scalar. */
+const TYPING_TAGS = ["null", "bool", "int", "float"] as const;
+
+/** Begins, and divides, the mark the as-written read leaves on a scalar. */
+const WRITTEN_MARK = "\0";
 
 /**
- * The keys of a mapping such as `actors:` as written, before YAML typing:
- * `007` or `True` reads as a number or a boolean under the JSON schema and
- * comes back as `7` or `true`, a name nobody typed. Compared against the
- * typed keys so such a name is refused rather than silently changed.
+ * The failsafe schema, which gives no scalar a type, made to say how each
+ * scalar is written: a plain one (`007`) and one under a tag of the JSON
+ * schema (`!!int 007`) come back as their text behind a mark that names the
+ * typing YAML would apply, and a quoted one (or one under `!!str`) comes
+ * back as its text alone. The tags are known to it for that, so an
+ * `!!int 30` anywhere in the file does not put the names out of reach.
  */
-function rawKeys(source: string, key: string): string[] {
+const AS_WRITTEN_SCHEMA = yaml.FAILSAFE_SCHEMA.extend({
+  implicit: [
+    new yaml.Type("tag:agenttasks.dev,2026:plain", {
+      kind: "scalar",
+      resolve: () => true,
+      construct: (text: string) => `${WRITTEN_MARK}${WRITTEN_MARK}${text}`,
+    }),
+  ],
+  explicit: TYPING_TAGS.map(
+    (type) =>
+      new yaml.Type(`tag:yaml.org,2002:${type}`, {
+        kind: "scalar",
+        construct: (text: string) =>
+          `${WRITTEN_MARK}${type}${WRITTEN_MARK}${text ?? ""}`,
+      }),
+  ),
+});
+
+/** A key of a mapping as the file writes it. */
+interface WrittenKey {
+  /** The scalar's text. */
+  text: string;
+  /**
+   * What YAML reads it by: `""` for a plain scalar, which it types by its
+   * look; the tag for a tagged one (`int`); `null` for a string, quoted or
+   * under `!!str`, which it leaves as it is.
+   */
+  typing: string | null;
+}
+
+function writtenKey(key: string): WrittenKey {
+  if (!key.startsWith(WRITTEN_MARK)) return { text: key, typing: null };
+  const cut = key.indexOf(WRITTEN_MARK, 1);
+  return { text: key.slice(cut + 1), typing: key.slice(1, cut) };
+}
+
+/** The names of the two mappings whose keys are names, as written. */
+interface WrittenNames {
+  actors: WrittenKey[];
+  events: WrittenKey[];
+}
+
+/**
+ * The keys of `actors:` and `events:` as the file writes them, before YAML
+ * typing: `007` or `True` reads as a number or a boolean under the JSON
+ * schema and comes back as `7` or `true`, a name nobody typed. Each key is
+ * read from its own place in its own mapping, so that nothing else decides
+ * whether a name is checked: not a tag or two like-looking keys elsewhere
+ * in the file, and not a quoted `"007"` beside the plain one. Keys that
+ * read alike are not this read's to refuse (`json`): the typed read has
+ * refused them already or told them apart. A file whose keys cannot be read
+ * this way is refused: a name that cannot be checked is not taken on trust.
+ */
+function writtenNames(source: string, file: string): WrittenNames {
+  let raw: unknown;
   try {
-    const raw = yaml.load(source, { schema: AS_WRITTEN_SCHEMA });
-    if (!isMapping(raw) || !isMapping(raw[key])) return [];
-    return Object.keys(raw[key]);
-  } catch {
-    return [];
+    raw = yaml.load(source, { schema: AS_WRITTEN_SCHEMA, json: true });
+  } catch (err) {
+    const reason = err instanceof yaml.YAMLException ? err.reason : String(err);
+    throw invalid(
+      file,
+      `its keys cannot be read as they are written, so the names of actors and events cannot be checked: ${reason}.`,
+    );
   }
+  const names: WrittenNames = { actors: [], events: [] };
+  if (!isMapping(raw)) return names;
+  for (const [key, value] of Object.entries(raw)) {
+    const name = writtenKey(key).text;
+    if ((name === "actors" || name === "events") && isMapping(value)) {
+      names[name] = Object.keys(value).map(writtenKey);
+    }
+  }
+  return names;
+}
+
+/**
+ * The name YAML makes of a key: the text itself, unless it is written plain
+ * or under a typing tag and reads as a number, a boolean or null, which
+ * then comes back in that value's own spelling (`007` as `7`).
+ */
+function readsAs(key: WrittenKey): string {
+  if (key.typing === null) return key.text;
+  let value: unknown;
+  try {
+    value = yaml.load(
+      key.typing === "" ? key.text : `!!${key.typing} ${key.text}`,
+      { schema: yaml.JSON_SCHEMA },
+    );
+  } catch {
+    return key.text;
+  }
+  return typeof value === "number" ||
+    typeof value === "boolean" ||
+    value === null
+    ? String(value)
+    : key.text;
 }
 
 /** Whether YAML, by its default schema, reads `text` as a number. */
@@ -396,8 +481,7 @@ function eventEntry(file: string, name: string, value: unknown): EventEntry {
 function parseV2(
   doc: Record<string, unknown>,
   file: string,
-  rawActors: readonly string[],
-  rawEvents: readonly string[],
+  written: WrittenNames,
 ): Config {
   for (const key of Object.keys(doc)) {
     if (!(CONFIG_KEYS as readonly string[]).includes(key)) {
@@ -476,11 +560,13 @@ function parseV2(
       }
       config.actors[actor] = actorEntry(file, actor, value);
     }
-    for (const raw of rawActors) {
-      if (!Object.hasOwn(config.actors, raw)) {
+    // A name is judged as it is written, key by key: one YAML reads in
+    // another spelling is a name nobody typed.
+    for (const key of written.actors) {
+      if (readsAs(key) !== key.text) {
         throw invalid(
           file,
-          `actor "${raw}" is read by YAML as a number, a boolean or null, not as a name; quote it ("${raw}").`,
+          `actor "${key.text}" is read by YAML as a number, a boolean or null, not as a name; quote it ("${key.text}").`,
           "actors",
         );
       }
@@ -576,7 +662,7 @@ function parseV2(
     config.events = Object.create(null) as Record<string, EventEntry>;
     // A name is judged as it is written: YAML gives `True` or `~` another
     // spelling, one that would pass.
-    for (const name of rawEvents) assertEventName(file, name);
+    for (const key of written.events) assertEventName(file, key.text);
     if (events !== null && events !== undefined) {
       if (!isMapping(events)) {
         throw invalid(
@@ -586,8 +672,7 @@ function parseV2(
         );
       }
       for (const [name, value] of Object.entries(events)) {
-        // And as it is read, should the names as written be out of reach: a
-        // number is one under either spelling.
+        // And as it is read: a number is one under either spelling.
         assertEventName(file, name);
         config.events[name] = eventEntry(file, name, value);
       }
@@ -691,12 +776,7 @@ export function parseConfigText(source: string, file: string): TreeVersion {
   if (version !== CONVENTION_VERSION) return { kind: "unsupported", version };
   return {
     kind: "v2",
-    config: parseV2(
-      doc,
-      file,
-      rawKeys(source, "actors"),
-      rawKeys(source, "events"),
-    ),
+    config: parseV2(doc, file, writtenNames(source, file)),
   };
 }
 

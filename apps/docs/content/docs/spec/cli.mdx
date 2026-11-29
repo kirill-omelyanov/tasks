@@ -18,6 +18,11 @@ unspecified and MUST NOT be parsed. `validate` and `session-check` report a fail
 their result document on stdout with exit `4`, not as an error (see
 [their output](/docs/spec/cli#validation-session-check-and-session-end-output)).
 
+An implementation MAY add `ignored` to any document, the error envelope included, beside `error`:
+the arguments the command line carried beyond what the command takes, a list of strings, absent
+when there are none. `show p extra --json` then answers with the task object plus
+`"ignored": ["extra"]`, and a refusal with `{ "error": { … }, "ignored": ["extra"] }`.
+
 A command whose document is a task object, or a collection of them, SHOULD accept `--fields <list>`
 beside `--json`: a comma-separated list of keys, under which each task object carries only those
 keys, in that order (the task objects under `child_tasks` included), and a collection keeps its own keys
@@ -41,6 +46,11 @@ codes. Where it cannot do its work, because it finds no tree or finds one it wou
 tree, an unsupported `version`, an invalid `config.yml`), it MAY print nothing and exit `0`,
 since a hook must not fail a session. It MUST then leave the tree untouched: the refusal comes
 from the first command a caller runs.
+
+An invocation that names no command is outside the table above. An implementation MAY answer it
+with a screen of its own or with its help and exit `0` whatever the tree is: `tasks` alone, where
+no tree is found, prints the help and why there is no status to show, with exit `0`. The
+reference implementation refuses it under `--json` as a usage error (exit `2`).
 
 ## Errors
 

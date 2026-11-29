@@ -13,6 +13,7 @@ import { isOpenTask, isResolvedTask } from "./task.js";
 import type { Tree } from "./tree.js";
 import { loadTree } from "./tree.js";
 import { PRIORITIES } from "./types.js";
+import { isTaskError } from "../errors.js";
 
 /**
  * What a shell offers when Tab is pressed: commands, options, task ids as
@@ -138,7 +139,7 @@ const OPTION_VALUES: Readonly<Record<string, Slot | readonly string[]>> = {
 /* Reading the words                                                        */
 /* ------------------------------------------------------------------------ */
 
-interface Typed {
+export interface Typed {
   /** The command the words reach, or the program itself. */
   command: Command;
   /** The command as typed: `dep add`; empty for the program. */
@@ -167,7 +168,7 @@ function findOption(command: Command, program: Command, word: string) {
 }
 
 /** Walk the words typed before the current one, as the parser would. */
-function readWords(program: Command, words: readonly string[]): Typed {
+export function readWords(program: Command, words: readonly string[]): Typed {
   const typed: Typed = {
     command: program,
     name: "",
@@ -237,11 +238,20 @@ class Reader {
   }
 
   private async load(): Promise<Projects | null> {
-    const project = await findProject(this.start, { worktree: this.worktree });
-    if (project === null) return null;
-    const detected = await detectTreeVersion(project.tasksDir);
-    if (detected.kind !== "v2") return null;
-    return new Projects(await loadTree(project, { config: detected.config }));
+    try {
+      const project = await findProject(this.start, {
+        worktree: this.worktree,
+      });
+      if (project === null) return null;
+      const detected = await detectTreeVersion(project.tasksDir);
+      if (detected.kind !== "v2") return null;
+      return new Projects(await loadTree(project, { config: detected.config }));
+    } catch (error) {
+      // A tree it cannot read (an invalid config.yml) offers no task; the
+      // commands and options still complete.
+      if (isTaskError(error)) return null;
+      throw error;
+    }
   }
 
   /** The local tree, or the listed project `alias` names; `null` if unread. */
@@ -549,9 +559,32 @@ function commandCandidates(command: Command, lines: Map<string, string>) {
   );
 }
 
+/** Where the tree the words address is looked for. */
+export interface LineStart {
+  /** `-C <dir>` among the words, against `cwd`; else `cwd` itself. */
+  dir: string;
+  /** Mirror a linked worktree into the main checkout: only without `-C`. */
+  worktree: boolean;
+}
+
+/**
+ * The directory the words address: the `-C` among them, resolved against
+ * `cwd`, where discovery is literal; else `cwd`, mirrored out of a linked
+ * worktree unless `cwdIsLiteral` (the call itself carried `-C`).
+ */
+export function lineStart(
+  typed: Typed,
+  cwd: string,
+  cwdIsLiteral = false,
+): LineStart {
+  return typed.dir === null
+    ? { dir: cwd, worktree: !cwdIsLiteral }
+    : { dir: path.resolve(cwd, typed.dir), worktree: false };
+}
+
 export interface CompleteOptions {
-  /** Where discovery starts when the words carry no `-C`. */
-  cwd: string;
+  /** Where the tree is looked for: `lineStart` of the same words. */
+  start: LineStart;
   /**
    * The short line of each top-level command, in the order the help lists
    * them: the order they are offered in, and what is said of each.
@@ -560,21 +593,18 @@ export interface CompleteOptions {
 }
 
 /**
- * The candidates for the last of `words`, the command line after `tasks` up
- * to the cursor (the last word is the one being typed, empty after a space).
- * Each starts with what was typed; an empty list leaves the shell silent.
+ * The candidates for the last word `typed` read (`readWords` of the command
+ * line after `tasks` up to the cursor; the last word is the one being typed,
+ * empty after a space). Each starts with what was typed; an empty list
+ * leaves the shell silent.
  */
 export async function complete(
   program: Command,
-  words: readonly string[],
+  typed: Typed,
   options: CompleteOptions,
 ): Promise<Candidate[]> {
-  const typed = readWords(program, words);
   const { current } = typed;
-  const reader = new Reader(
-    typed.dir === null ? options.cwd : path.resolve(options.cwd, typed.dir),
-    typed.dir === null,
-  );
+  const reader = new Reader(options.start.dir, options.start.worktree);
   const starting = (candidates: Candidate[]) =>
     candidates.filter((candidate) => candidate.value.startsWith(current));
 

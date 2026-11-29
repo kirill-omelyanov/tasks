@@ -1,5 +1,6 @@
 import { Command } from "commander";
 
+import type { GlobalOptions } from "../context.js";
 import {
   discoveryOptions,
   globalOptions,
@@ -8,10 +9,11 @@ import {
   startDirectory,
 } from "../context.js";
 import type { Candidate, Shell } from "../core/completion.js";
-import { SHELLS, complete } from "../core/completion.js";
+import type { LineStart } from "../core/completion.js";
+import { SHELLS, complete, lineStart, readWords } from "../core/completion.js";
 import { findProject } from "../core/discovery.js";
 import { assertActor, resolveSession } from "../core/sessions.js";
-import { TaskError } from "../errors.js";
+import { TaskError, isTaskError } from "../errors.js";
 import { HELP_GROUPS } from "../help.js";
 import { emitJson, writeOut } from "../output.js";
 
@@ -202,6 +204,27 @@ function shellCommand(shell: Shell): Command {
     });
 }
 
+/**
+ * The heartbeat of a known session, in the tree the line addresses. A Tab
+ * never fails for the tree's sake: where none can be read there, it leaves
+ * no heartbeat and the commands and options still complete. A bad `--as` or
+ * session is the call's own usage error, as for every command; the patterns
+ * alone are checked, since looking a name up would run git on every Tab.
+ */
+async function completionHeartbeat(
+  global: GlobalOptions,
+  start: LineStart,
+): Promise<void> {
+  if (global.as !== undefined) assertActor(global.as, "--as");
+  const session = resolveSession({ session: global.session });
+  try {
+    const project = await findProject(start.dir, { worktree: start.worktree });
+    if (project) await heartbeatAt(project, session);
+  } catch (error) {
+    if (!isTaskError(error)) throw error;
+  }
+}
+
 function candidatesCommand(): Command {
   return new Command("candidates")
     .description(
@@ -219,24 +242,24 @@ function candidatesCommand(): Command {
         command: Command,
       ) => {
         const global = globalOptions(command);
-        // The patterns alone: looking a name up would run git on every Tab.
-        if (global.as !== undefined) assertActor(global.as, "--as");
-        const session = resolveSession({ session: global.session });
-        const start = startDirectory(global);
-        const project = await findProject(start, discoveryOptions(global));
-        if (project) await heartbeatAt(project, session);
-
         const program = command.parent?.parent ?? command;
+        // The line is read once: a `-C` on it names the tree the candidates
+        // come from and the one a known session's heartbeat goes to.
+        const typed = readWords(program, words);
+        const start = lineStart(
+          typed,
+          startDirectory(global),
+          !discoveryOptions(global).worktree,
+        );
+        await completionHeartbeat(global, start);
+
         // The commands in the order of the help, each with its line there.
         const lines = new Map(
           HELP_GROUPS.flatMap((group) =>
             group.commands.map(([name, text]) => [name, text] as const),
           ),
         );
-        const candidates = await complete(program, words, {
-          cwd: start,
-          lines,
-        });
+        const candidates = await complete(program, typed, { start, lines });
         if (global.json === true) {
           emitJson({ candidates });
           return;

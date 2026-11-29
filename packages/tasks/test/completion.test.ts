@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { afterEach, describe, expect, it } from "vitest";
 
 import { buildCli } from "../src/cli.js";
@@ -451,6 +453,69 @@ describe("completion candidates: what it reads and writes", () => {
     );
     expect(result.code).toBe(0);
     expect((await readSession(sandbox.tasksDir, "s1")).exists).toBe(true);
+  });
+
+  it("leaves the heartbeat in the tree -C names among the words, and only there", async () => {
+    sandbox = await treeSandbox(TREE);
+    const target = await sandbox.project("target", "../target tree", {
+      tasks: { umbrella: { title: "The umbrella" } },
+    });
+    const tab = (session: string) =>
+      sandbox.runWith(
+        { env: { TASKS_SESSION: session } },
+        "completion",
+        "candidates",
+        "--",
+        "-C",
+        "../target tree",
+        "show",
+        "umb",
+      );
+    const directed = await tab("directed-tab");
+    expect(directed.code).toBe(0);
+    expect(directed.stdout).toBe("umbrella\tThe umbrella\n");
+    const there = path.join(target, ".tasks");
+    expect((await readSession(there, "directed-tab")).exists).toBe(true);
+    expect((await readSession(sandbox.tasksDir, "directed-tab")).exists).toBe(
+      false,
+    );
+
+    // A tree it cannot read where the call starts stands in the way of
+    // nothing: the line names another.
+    await sandbox.write(".tasks/config.yml", "version: 2\nactors: [oops\n");
+    const fromInvalid = await tab("from-invalid");
+    expect(fromInvalid.code).toBe(0);
+    expect(fromInvalid.stderr).toBe("");
+    expect(fromInvalid.stdout).toBe("umbrella\tThe umbrella\n");
+    expect((await readSession(there, "from-invalid")).exists).toBe(true);
+  });
+
+  it("never fails a Tab for the tree's sake", async () => {
+    sandbox = await treeSandbox(TREE);
+    await sandbox.write(".tasks/config.yml", "version: 2\nactors: [oops\n");
+    for (const session of ["s1", "s2"]) {
+      const tab = (...words: string[]) =>
+        sandbox.runWith(
+          { env: { TASKS_SESSION: session } },
+          "completion",
+          "candidates",
+          "--",
+          ...words,
+        );
+      for (const [words, first] of [
+        [["sho"], "show"],
+        [["list", "--to"], "--top"],
+        [["show", ""], ""],
+      ] as const) {
+        const result = await tab(...words);
+        const where = `${session}: ${words.join(" ")}`;
+        expect({ code: result.code, err: result.stderr }, where).toEqual({
+          code: 0,
+          err: "",
+        });
+        expect(result.stdout.split("\t")[0], where).toBe(first);
+      }
+    }
   });
 
   it("reads the tree -C names among the words, and is silent where there is none to read", async () => {

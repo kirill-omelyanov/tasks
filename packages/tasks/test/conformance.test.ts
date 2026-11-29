@@ -1778,12 +1778,12 @@ ${body}
 }`;
 
   clause(
-    "check, where it runs a project's commands, changes no file of the tree",
+    "events check, where it runs a project's commands, changes no file of the tree",
     async () => {
       const s = await checkedBox(PRINTS_THE_MERGED);
       const before = await committedFiles(s);
       const report = success<CheckJson>(
-        await s.session("s1")("check", "--json"),
+        await s.session("s1")("events", "check", "--json"),
       );
       expect(
         report.events[0]!.waiting.map((wait) => [
@@ -1813,7 +1813,7 @@ ${body}
         `${PRINTS_THE_MERGED}\nconsole.log("free\\tmerged as def456");`,
       ]) {
         const s = await checkedBox(body);
-        const result = await s.run("check", "--json");
+        const result = await s.run("events", "check", "--json");
         expect({ body, code: result.code }).toEqual({ body, code: 0 });
         const report = success<CheckJson>(result);
         expect(report).toMatchObject({ happened: 0, open: 2, failed: 1 });
@@ -1832,7 +1832,7 @@ ${body}
     },
   );
 
-  clause("no command but check runs a check", async () => {
+  clause("no command but events check runs a check", async () => {
     const s = await checkedBox(PRINTS_THE_MERGED);
     const s1 = s.session("s1");
     for (const argv of [
@@ -1855,7 +1855,7 @@ ${body}
       expect({ argv, code: result.code }).toEqual({ argv, code: 0 });
     }
     expect(await s.exists("check-ran.log")).toBe(false);
-    expect((await s1("check", "--json")).code).toBe(0);
+    expect((await s1("events", "check", "--json")).code).toBe(0);
     expect(await s.exists("check-ran.log")).toBe(true);
   });
 

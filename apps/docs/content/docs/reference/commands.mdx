@@ -443,12 +443,13 @@ A task that waits while another situation comes first (`parked`, `backlog`, `hel
 with that word. An event a task still waits for although the list no longer has it is shown
 after the others, flagged as not listed. The command reads this tree alone, since each tree
 declares its own events, and it runs nothing: whether an event has happened is the question
-of [`tasks check`](#tasks-check). In a tree that declares no events it says so and exits `0`.
+of its one subcommand, [`tasks events check`](#tasks-events-check). In a tree that declares
+no events it says so and exits `0`.
 
-### `tasks check`
+### `tasks events check`
 
 ```sh
-tasks check [<event>…] [--every <age>] [--timeout <seconds>] [--brief] [--json]
+tasks events check [<event>…] [--every <age>] [--timeout <seconds>] [--brief] [--json]
 ```
 
 Whether what the tree waits for has happened. It lists every open wait by event, as
@@ -480,7 +481,7 @@ that finishes the task, `tasks claim -m` when work remains, `tasks unwait` other
 the report repeats until someone acts.
 
 **The check command.** A check is a command of the repository, written by the project: the
-CLI knows nothing of commits, pull requests or deploys. `tasks check` runs it through the
+CLI knows nothing of commits, pull requests or deploys. `tasks events check` runs it through the
 shell, from the project root, once for the event, with the tasks that wait for it on
 standard input as a JSON array of [task objects](/docs/reference/json-contract#the-task-object),
 so it reads each task's `waits` and the project's own keys under `custom_fields`. It prints
@@ -541,13 +542,13 @@ The checks run one after another. A command that has ended is taken at its word 
 whatever it left running in the background; one that runs past its time is stopped with
 everything it started in its process group.
 
-**Only `tasks check` runs a check.** No other command executes anything from the tree:
+**Only `tasks events check` runs a check.** No other command executes anything from the tree:
 `mine`, `events`, `list`, `show`, `resume` and `validate` read it and run nothing. A check is
 code of the repository, trusted as its hooks are: read it before the first run in a
 repository you do not know. The command reads this tree alone, and in a tree that declares
 no events it reports nothing and exits `0`. The overviews span the projects a tree lists
-and `check` does not, since it would run another repository's commands: a listed project
-checks its own events, `tasks -C ../backend check`, and the report names that command for
+and `events check` does not, since it would run another repository's commands: a listed project
+checks its own events, `tasks -C ../backend events check`, and the report names that command for
 each project the tree lists.
 
 ### `tasks list`

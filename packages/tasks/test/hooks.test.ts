@@ -142,7 +142,7 @@ describe("hooks install", () => {
     expect(entries[0]!.hooks).toHaveLength(1);
     const line = entries[0]!.hooks[0]!.command;
     expect(SESSION_START_FIELDS.split(",")).toContain("waits");
-    expect(SESSION_START_CHECK).toBe("check --every 12h --brief");
+    expect(SESSION_START_CHECK).toBe("events check --every 12h --brief");
 
     // `mine` first, with the note, and only where it answered: then what
     // `check` printed, nothing when it printed nothing, and a line saying so
@@ -152,7 +152,7 @@ describe("hooks install", () => {
     );
     expect(
       line.endsWith(
-        String.raw`\n%s\n' "$mine"; checks=$(TASKS_ACTOR=agent tasks ${SESSION_START_CHECK} 2>/dev/null) || checks='tasks ${SESSION_START_CHECK} could not be run here: run tasks check to see why.'; [ -n "$checks" ] && printf '%s\n' "$checks"; }; exit 0`,
+        String.raw`\n%s\n' "$mine"; checks=$(TASKS_ACTOR=agent tasks ${SESSION_START_CHECK} 2>/dev/null) || checks='tasks ${SESSION_START_CHECK} could not be run here: run tasks events check to see why.'; [ -n "$checks" ] && printf '%s\n' "$checks"; }; exit 0`,
       ),
     ).toBe(true);
 

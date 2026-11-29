@@ -151,8 +151,8 @@ const TABLE: Entry[] = [
   },
   { row: "events", path: ["events"], args: [], options: [] },
   {
-    row: "check [<event>…] [--every <age>] [--timeout <seconds>] [--brief]",
-    path: ["check"],
+    row: "events check [<event>…] [--every <age>] [--timeout <seconds>] [--brief]",
+    path: ["events", "check"],
     args: ["[event...]"],
     options: ["--every <age>", "--timeout <seconds>", "--brief"],
   },
@@ -615,7 +615,7 @@ const RUNS: Run[] = [
   },
   {
     // No event of this tree has a check: the waits are reported as recorded.
-    argv: ["check", "landing", "--every", "12h"],
+    argv: ["events", "check", "landing", "--every", "12h"],
     setup: (s) =>
       s.tree({
         events: { landing: "the change is merged" },
@@ -842,7 +842,9 @@ describe("every command", () => {
   it("of the table has a run below", () => {
     const run = new Set(
       RUNS.map((entry) =>
-        ["dep", "after", "completion"].includes(entry.argv[0]!)
+        ["dep", "after", "completion"].includes(entry.argv[0]!) ||
+        // `events` lists by itself, and has one subcommand.
+        entry.argv.slice(0, 2).join(" ") === "events check"
           ? entry.argv.slice(0, 2).join(" ")
           : entry.argv[0],
       ),

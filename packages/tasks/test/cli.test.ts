@@ -334,7 +334,21 @@ describe("the top-level help", () => {
     const grouped = HELP_GROUPS.flatMap((group) =>
       group.commands.map(([name]) => name),
     );
-    expect([...grouped].sort()).toEqual(registered);
+    // A subcommand may have a line of its own, named with its command
+    // (`events check`): it is one of that command's, and beside its line.
+    const subcommands = grouped.filter((name) => name.includes(" "));
+    expect(subcommands).toEqual(["events check"]);
+    for (const name of subcommands) {
+      const [top, sub] = name.split(" ");
+      const parent = buildCli().commands.find(
+        (command) => command.name() === top,
+      );
+      expect(parent?.commands.map((command) => command.name())).toContain(sub);
+      expect(grouped.indexOf(name)).toBe(grouped.indexOf(top!) + 1);
+    }
+    expect(grouped.filter((name) => !name.includes(" ")).sort()).toEqual(
+      registered,
+    );
     expect(new Set(grouped).size).toBe(grouped.length);
   });
 
@@ -344,12 +358,19 @@ describe("the top-level help", () => {
     expect(result.code).toBe(ExitCode.Success);
     expect(result.stderr).toBe("");
     const lines = result.stdout.split("\n");
+    const subcommandLines = HELP_GROUPS.flatMap((group) =>
+      group.commands.map(([name]) => name).filter((name) => name.includes(" ")),
+    );
     for (const command of buildCli().commands) {
       const name = command.name();
       const rows = lines.filter((line) =>
         new RegExp(`^ {2}${name}(?: |$)`).test(line),
       );
-      expect(rows, name).toHaveLength(1);
+      // Its own line, and one for each subcommand the groups give a line.
+      const own = subcommandLines.filter((entry) =>
+        entry.startsWith(`${name} `),
+      );
+      expect(rows, name).toHaveLength(1 + own.length);
     }
     // No command fell outside the groups, and nothing wraps at 80 columns.
     expect(result.stdout).not.toContain("Other:");

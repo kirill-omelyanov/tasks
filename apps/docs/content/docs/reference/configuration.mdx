@@ -316,7 +316,7 @@ says, in one line each, what counts as the event having happened. Names match
   `tasks validate` warns `rule-missing` when it does not.
 - `check`: a command of the project that tells whether the event has happened. An event
   that has one is a checked event; one without is reported by a person or an agent. Only
-  [`tasks check`](/docs/reference/commands#tasks-check) runs it: through the shell, from the
+  [`tasks events check`](/docs/reference/commands#tasks-events-check) runs it: through the shell, from the
   project root, with the tasks that wait for the event on standard input as JSON; it prints
   the id of each task whose event has happened, a tab, and the evidence. It is code of the
   repository, trusted as its hooks are, and no other command executes it.

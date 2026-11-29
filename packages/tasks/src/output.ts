@@ -1054,7 +1054,7 @@ function stderrLines(failure: CheckFailureJson): string[] {
     .filter((line) => line.trim() !== "");
 }
 
-/** What the report of `check` says of an event beside its name. */
+/** What the report of `events check` says of an event beside its name. */
 function checkNotes(row: CheckEventJson, now: Date): string {
   if (!row.listed) {
     return `${out.yellow("!")} not listed in this tree's config.yml, so nothing checks it`;
@@ -1077,7 +1077,7 @@ function checkNotes(row: CheckEventJson, now: Date): string {
 }
 
 /**
- * The report of `check`: every open wait by event, as `events` lists them,
+ * The report of `events check`: every open wait by event, as `events` lists them,
  * with what the project's check said. Each row begins with the verdict, what
  * the command is run for: a task whose event has happened says so, with the
  * evidence on a line of its own, where it is never cut; the others are
@@ -1097,7 +1097,7 @@ export function renderCheck(
     paths.length === 0
       ? null
       : ui.dim(
-          `This tree alone: a project it lists checks its own events (${paths.map((dir) => `tasks -C ${dir} check`).join(", ")}).`,
+          `This tree alone: a project it lists checks its own events (${paths.map((dir) => `tasks -C ${dir} events check`).join(", ")}).`,
         );
   if (result.events.length === 0) {
     const nothing = ui.dim(
@@ -1154,7 +1154,7 @@ export function renderCheck(
 }
 
 /**
- * The short form of `check`, which a session start prints: what needs
+ * The short form of `events check`, which a session start prints: what needs
  * action and nothing else. A line for each wait whose event has happened,
  * with the evidence; one for each check that failed; the number of waits
  * still open; and nothing at all where no task waits.

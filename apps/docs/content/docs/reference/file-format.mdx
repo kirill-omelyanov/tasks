@@ -286,7 +286,7 @@ Transient, private to one working copy, and never committed:
 | ---------------------------- | ---------------------------------------------------------------------------------------------- |
 | `.locks/tree.lock`           | The tree lock, created exclusively for each write and removed after it. The holder touches it every 2.5 seconds; one older than 10 seconds belongs to a dead process and is reclaimed. |
 | `.locks/sessions/<token>`    | A session's heartbeat: its modification time is the session's last activity. Empty while the session runs; the single line `ended` after `session-end`. Tokens are file names: two that differ only in case share one file on a case-insensitive filesystem, and a name Windows reserves (`CON`, `NUL`) cannot be a token there. |
-| `.locks/checks.json`         | What the last run of each event's check said, kept by [`tasks check`](/docs/reference/commands#tasks-check) so that `--every` can spare a run: when it ran, whether it failed, and its result for each waiting task. It decides nothing, and deleting it costs one run. |
+| `.locks/checks.json`         | What the last run of each event's check said, kept by [`tasks events check`](/docs/reference/commands#tasks-events-check) so that `--every` can spare a run: when it ran, whether it failed, and its result for each waiting task. It decides nothing, and deleting it costs one run. |
 
 A heartbeat file that no claim names is removed by later commands once it is older than
 the session timeout or marked `ended`; one a claim names stays at any age, because it is

@@ -258,7 +258,7 @@ set; situation flags combine with OR.
 
 </Accordion>
 
-<Accordion title="tasks check says a check failed">
+<Accordion title="tasks events check says a check failed">
 
 The command `config.yml` names as an event's `check` ended with a code other than zero, ran
 past its time, or printed a line that is not `<task id><tab><evidence>` for a task that
@@ -272,7 +272,7 @@ tasks list --all --local --event landing --json | jq .tasks | .tasks/rules/landi
 
 Under `--every`, a failed run is kept and reported until the interval has passed, so that a
 check that hangs is not paid for at every session start. Once the check is mended, run
-`tasks check` without the option: it runs every check again and keeps the new result.
+`tasks events check` without the option: it runs every check again and keeps the new result.
 
 </Accordion>
 

@@ -256,13 +256,13 @@ rule is written, `check` a command of the project that tells whether the event
 has happened. The key declares by being there, even empty; without it no task
 waits and the commands of a wait are usage errors.
 
-Only `tasks check` runs a check, once for an event with a waiting task:
+Only `tasks events check` runs a check, once for an event with a waiting task:
 through the shell, from the project root, the event's waiting tasks on stdin
 as a JSON array of task objects (`waits`, `custom_fields`). The command prints
 `<task id><tab><evidence>` for each task whose event has happened; exit `0`
 means it ran, and any other exit, a run past the time limit (`--timeout`, 20
 seconds by default) or a line that is no such result means it failed: the
-report says so, with its stderr, and concludes nothing. `check` changes
+report says so, with its stderr, and concludes nothing. `events check` changes
 nothing in the tree and exits `0` either way; whoever reads the report ends
 the wait with the evidence. `--every 12h` keeps to a recent run
 (`.locks/checks.json`, transient, holds no truth) unless a wait was set since;

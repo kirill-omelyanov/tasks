@@ -54,9 +54,10 @@ function timeoutSeconds(arg: string | undefined): number {
 }
 
 /**
- * Which awaited events have happened: every open wait of this tree by
- * event, and for an event with a check the project's own answer. The one
- * command that runs anything from the tree: an event's `check` is a command
+ * `tasks events check`, the subcommand of `events`. Which awaited events
+ * have happened: every open wait of this tree by event, and for an event
+ * with a check the project's own answer. The one command that runs anything
+ * from the tree: an event's `check` is a command
  * of the repository, trusted as its hooks are, run once with the event's
  * waiting tasks on standard input. It reports and changes nothing: whoever
  * reads the report ends the wait, with the evidence in the message. A check

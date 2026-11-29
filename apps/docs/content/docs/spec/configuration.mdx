@@ -110,7 +110,7 @@ any other key in it MUST be rejected as a usage error.
   it names; validation reports an absent one as a warning.
 - `check` is a command of the project that tells whether the event has happened. An event that
   has one is a **checked** event; one without is reported by an actor. There is no type field:
-  the presence of `check` is the type. Only the `check` command runs it, as
+  the presence of `check` is the type. Only the `events check` command runs it, as
   [Checks](/docs/spec/cli#checks) defines; running checks is OPTIONAL, and an implementation
   that runs none still accepts the key.
 

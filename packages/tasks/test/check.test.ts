@@ -13,7 +13,7 @@ import type { CliResult, Sandbox } from "./helpers.js";
 import { PLAIN_TERMINAL_ENV, treeSandbox } from "./helpers.js";
 
 /**
- * `tasks check`: the one command that runs anything from the tree. An
+ * `tasks events check`: the one command that runs anything from the tree. An
  * event's check is a command of the repository; the checks here are small
  * Node scripts, started as a project would start its own.
  */
@@ -147,11 +147,13 @@ async function treeFiles(box: Sandbox): Promise<Record<string, string>> {
 
 const MEMO = `.tasks/${LOCKS_DIRNAME}/${CHECK_MEMO_FILENAME}`;
 
-describe("tasks check", () => {
+describe("tasks events check", () => {
   it("runs an event's check once and reports which of its waiting tasks' event has happened, with the evidence", async () => {
     sandbox = await checked();
     const before = await treeFiles(sandbox);
-    const result = await report(as(sandbox, "agent")("check", "--json"));
+    const result = await report(
+      as(sandbox, "agent")("events", "check", "--json"),
+    );
 
     expect(result.declared).toBe(true);
     expect(result.events.map((event) => event.event)).toEqual([
@@ -210,7 +212,7 @@ describe("tasks check", () => {
 
   it("gives the command the waiting tasks as task objects, with the wait and the project's own keys", async () => {
     sandbox = await checked();
-    await report(as(sandbox, "agent")("check", "--json"));
+    await report(as(sandbox, "agent")("events", "check", "--json"));
     const given = JSON.parse(
       await sandbox.read(GIVEN),
     ) as TaskWithDerivedJson[];
@@ -238,6 +240,7 @@ describe("tasks check", () => {
         env: { [ACTOR_ENV]: "agent" },
         cwd: path.join(sandbox.dir, "src/deep"),
       },
+      "events",
       "check",
       "--json",
     );
@@ -257,7 +260,9 @@ describe("tasks check", () => {
         },
       },
     });
-    const result = await report(as(sandbox, "agent")("check", "--json"));
+    const result = await report(
+      as(sandbox, "agent")("events", "check", "--json"),
+    );
     expect(verdicts(result)).toContainEqual([
       "landing",
       "shelved",
@@ -273,7 +278,9 @@ describe("tasks check", () => {
         `process.stdout.write("\\n  merged \\t  \\u001b[31mmerged\\u001b[0m as\\tabc123  \\r\\nmerged\\tagain\\n");`,
       ),
     );
-    const result = await report(as(sandbox, "agent")("check", "--json"));
+    const result = await report(
+      as(sandbox, "agent")("events", "check", "--json"),
+    );
     expect(verdicts(result).slice(0, 2)).toEqual([
       ["landing", "merged", true, "merged as abc123"],
       ["landing", "pending", false, null],
@@ -283,11 +290,11 @@ describe("tasks check", () => {
   it("names the events to report: theirs alone, and only their checks run", async () => {
     sandbox = await checked();
     const agent = as(sandbox, "agent");
-    const answer = await report(agent("check", "answer", "--json"));
+    const answer = await report(agent("events", "check", "answer", "--json"));
     expect(answer.events.map((event) => event.event)).toEqual(["answer"]);
     expect(await runs(sandbox)).toBe(0);
     const both = await report(
-      agent("check", "answer", "landing", "answer", "--json"),
+      agent("events", "check", "answer", "landing", "answer", "--json"),
     );
     expect(both.events.map((event) => event.event)).toEqual([
       "answer",
@@ -302,14 +309,14 @@ describe("tasks check", () => {
       tasks: { free: {}, done: { status: "DONE" } },
     });
     const agent = as(sandbox, "agent");
-    expect(await report(agent("check", "--json"))).toEqual({
+    expect(await report(agent("events", "check", "--json"))).toEqual({
       declared: true,
       events: [],
       happened: 0,
       open: 0,
       failed: 0,
     });
-    const named = await report(agent("check", "landing", "--json"));
+    const named = await report(agent("events", "check", "landing", "--json"));
     expect(named.events).toMatchObject([
       { event: "landing", checked: true, check: null, waiting: [] },
     ]);
@@ -322,7 +329,7 @@ describe("tasks check", () => {
       events: { answer: "a person answers outside the tree" },
     });
     const agent = as(sandbox, "agent");
-    const result = await report(agent("check", "--json"));
+    const result = await report(agent("events", "check", "--json"));
     expect(
       result.events.map((event) => [event.event, event.listed, event.check]),
     ).toEqual([
@@ -337,7 +344,7 @@ describe("tasks check", () => {
     expect(await runs(sandbox)).toBe(0);
     // It can be named although the list lacks it: tasks wait for it.
     expect(
-      (await report(agent("check", "landing", "--json"))).events,
+      (await report(agent("events", "check", "landing", "--json"))).events,
     ).toHaveLength(1);
   });
 
@@ -347,7 +354,9 @@ describe("tasks check", () => {
       events: { landing: { check: "node nothing-here.mjs" } },
       tasks: { api: { waits: { for: "landing" } } },
     });
-    const result = await report(as(sandbox, "agent")("check", "--json"));
+    const result = await report(
+      as(sandbox, "agent")("events", "check", "--json"),
+    );
     expect(verdicts(result).map(([, id]) => id)).toEqual([
       "merged",
       "pending",
@@ -357,14 +366,16 @@ describe("tasks check", () => {
   });
 });
 
-describe("tasks check --every", () => {
+describe("tasks events check --every", () => {
   it("keeps to the last run while it is young and covers every task that waits now", async () => {
     sandbox = await checked();
     const agent = as(sandbox, "agent");
-    const first = await report(agent("check", "--json"));
+    const first = await report(agent("events", "check", "--json"));
     expect(await runs(sandbox)).toBe(1);
 
-    const kept = await report(agent("check", "--every", "12h", "--json"));
+    const kept = await report(
+      agent("events", "check", "--every", "12h", "--json"),
+    );
     expect(await runs(sandbox)).toBe(1);
     expect(verdicts(kept)).toEqual(verdicts(first));
     expect(kept.events[0]!.check).toEqual({
@@ -378,14 +389,16 @@ describe("tasks check --every", () => {
   it("runs again for a wait set since the last run, or ended and set again", async () => {
     sandbox = await checked();
     const agent = as(sandbox, "agent");
-    await report(agent("check", "--every", "12h", "--json"));
+    await report(agent("events", "check", "--every", "12h", "--json"));
     expect(await runs(sandbox)).toBe(1);
 
     // A third task starts to wait: the kept run says nothing of it.
     expect(
       (await agent("wait", "free", "landing", "-m", "ready for commit")).code,
     ).toBe(0);
-    const third = await report(agent("check", "--every", "12h", "--json"));
+    const third = await report(
+      agent("events", "check", "--every", "12h", "--json"),
+    );
     expect(await runs(sandbox)).toBe(2);
     expect(third.events[0]!.check!.fresh).toBe(true);
     expect(verdicts(third).map(([, id]) => id)).toEqual([
@@ -394,18 +407,20 @@ describe("tasks check --every", () => {
       "free",
       "asked",
     ]);
-    await report(agent("check", "--every", "12h", "--json"));
+    await report(agent("events", "check", "--every", "12h", "--json"));
     expect(await runs(sandbox)).toBe(2);
 
     // The same task and the same event, and another wait: its `since` differs.
     await agent("unwait", "pending", "-m", "alice: needs another round");
     await agent("wait", "pending", "landing", "--by", "alice", "-m", "again");
-    await report(agent("check", "--every", "12h", "--json"));
+    await report(agent("events", "check", "--every", "12h", "--json"));
     expect(await runs(sandbox)).toBe(3);
 
     // A wait that ended asks for nothing: the kept run still covers the rest.
     await agent("unwait", "free", "-m", "alice: dropped");
-    const fewer = await report(agent("check", "--every", "12h", "--json"));
+    const fewer = await report(
+      agent("events", "check", "--every", "12h", "--json"),
+    );
     expect(await runs(sandbox)).toBe(3);
     expect(fewer.events[0]!.check!.fresh).toBe(false);
     expect(verdicts(fewer).map(([, id]) => id)).toEqual([
@@ -418,19 +433,19 @@ describe("tasks check --every", () => {
   it("runs every command when the option is absent, and keeps what each run said", async () => {
     sandbox = await checked();
     const agent = as(sandbox, "agent");
-    await report(agent("check", "--json"));
-    await report(agent("check", "--json"));
-    await report(agent("check", "landing", "--json"));
+    await report(agent("events", "check", "--json"));
+    await report(agent("events", "check", "--json"));
+    await report(agent("events", "check", "landing", "--json"));
     expect(await runs(sandbox)).toBe(3);
     // The run without the option is the one a later `--every` keeps to.
-    await report(agent("check", "--every", "12h", "--json"));
+    await report(agent("events", "check", "--every", "12h", "--json"));
     expect(await runs(sandbox)).toBe(3);
   });
 
   it("runs again once the interval has passed, or when config.yml names another command", async () => {
     sandbox = await checked();
     const agent = as(sandbox, "agent");
-    await report(agent("check", "--json"));
+    await report(agent("events", "check", "--json"));
     const memo = JSON.parse(await sandbox.read(MEMO)) as {
       events: Record<string, { ran: string }>;
     };
@@ -438,9 +453,11 @@ describe("tasks check --every", () => {
       .toISOString()
       .replace(/\.\d+Z$/, "Z");
     await sandbox.write(MEMO, JSON.stringify(memo));
-    await report(agent("check", "--every", "2d", "--json"));
+    await report(agent("events", "check", "--every", "2d", "--json"));
     expect(await runs(sandbox)).toBe(1);
-    const again = await report(agent("check", "--every", "12h", "--json"));
+    const again = await report(
+      agent("events", "check", "--every", "12h", "--json"),
+    );
     expect(await runs(sandbox)).toBe(2);
     expect(again.events[0]!.check!.fresh).toBe(true);
 
@@ -448,14 +465,14 @@ describe("tasks check --every", () => {
       ...TREE,
       events: { ...TREE.events, landing: { check: `${COMMAND} --strict` } },
     });
-    await report(agent("check", "--every", "12h", "--json"));
+    await report(agent("events", "check", "--every", "12h", "--json"));
     expect(await runs(sandbox)).toBe(3);
   });
 
   it("keeps its memo under .locks/, runs when the memo does not read, and drops what no check answers for", async () => {
     sandbox = await checked();
     const agent = as(sandbox, "agent");
-    await report(agent("check", "--json"));
+    await report(agent("events", "check", "--json"));
     const memo = JSON.parse(await sandbox.read(MEMO)) as {
       version: number;
       events: Record<string, unknown>;
@@ -489,7 +506,9 @@ describe("tasks check --every", () => {
     ]) {
       const before = await runs(sandbox);
       await sandbox.write(MEMO, broken);
-      const result = await report(agent("check", "--every", "12h", "--json"));
+      const result = await report(
+        agent("events", "check", "--every", "12h", "--json"),
+      );
       expect(result.events[0]!.check!.fresh, broken).toBe(true);
       expect(await runs(sandbox), broken).toBe(before + 1);
     }
@@ -500,7 +519,7 @@ describe("tasks check --every", () => {
       events: { ...TREE.events, deploy: { check: COMMAND } },
       tasks: { ...TREE.tasks, rollout: { waits: { for: "deploy" } } },
     });
-    await report(agent("check", "--json"));
+    await report(agent("events", "check", "--json"));
     expect(
       Object.keys(
         (JSON.parse(await sandbox.read(MEMO)) as typeof memo).events,
@@ -511,7 +530,7 @@ describe("tasks check --every", () => {
       events: { ...TREE.events, deploy: "ops roll the release out" },
       tasks: { ...TREE.tasks, rollout: { waits: { for: "deploy" } } },
     });
-    await report(agent("check", "--json"));
+    await report(agent("events", "check", "--json"));
     expect(
       Object.keys((JSON.parse(await sandbox.read(MEMO)) as typeof memo).events),
     ).toEqual(["landing"]);
@@ -526,7 +545,7 @@ describe("a working copy that cannot keep the memo", () => {
     await fs.chmod(locks, 0o555);
     try {
       const result = await report(
-        as(sandbox, "agent")("check", "--every", "12h", "--json"),
+        as(sandbox, "agent")("events", "check", "--every", "12h", "--json"),
       );
       expect(result).toMatchObject({ happened: 1, open: 2, failed: 0 });
     } finally {
@@ -601,7 +620,7 @@ console.log("free\\tmerged as def456 (#13)");`,
       sandbox = await checked(TREE, script);
       const agent = as(sandbox, "agent");
       const before = await treeFiles(sandbox);
-      const result = await agent("check", ...options, "--json");
+      const result = await agent("events", "check", ...options, "--json");
       // A failed check is part of the report: the exit code stays 0.
       expect(result.code, result.stderr).toBe(0);
       const failed = result.json<CheckJson>();
@@ -623,7 +642,7 @@ console.log("free\\tmerged as def456 (#13)");`,
 
       // The failure is kept: a check that hangs costs its time once.
       const kept = await report(
-        agent("check", "--every", "12h", ...options, "--json"),
+        agent("events", "check", "--every", "12h", ...options, "--json"),
       );
       expect(await runs(sandbox)).toBe(1);
       expect(kept.events[0]!.check).toEqual({
@@ -634,7 +653,7 @@ console.log("free\\tmerged as def456 (#13)");`,
 
       // Without the option it runs, and a check that now works is believed.
       await sandbox.write(SCRIPT, MERGED);
-      const mended = await report(agent("check", "--json"));
+      const mended = await report(agent("events", "check", "--json"));
       expect(await runs(sandbox)).toBe(2);
       expect(mended).toMatchObject({ happened: 1, open: 2, failed: 0 });
     },
@@ -645,7 +664,9 @@ console.log("free\\tmerged as def456 (#13)");`,
       ...TREE,
       events: { ...TREE.events, landing: { check: "no-such-command-here" } },
     });
-    const result = await report(as(sandbox, "agent")("check", "--json"));
+    const result = await report(
+      as(sandbox, "agent")("events", "check", "--json"),
+    );
     expect(result.events[0]!.check!.failure).toMatchObject({
       reason: "exit",
       exit: 127,
@@ -665,7 +686,7 @@ setTimeout(() => {}, 60_000);`,
     );
     const started = Date.now();
     const result = await report(
-      as(sandbox, "agent")("check", "--timeout", "1", "--json"),
+      as(sandbox, "agent")("events", "check", "--timeout", "1", "--json"),
     );
     expect(result.events[0]!.check!.failure!.reason).toBe("timeout");
     // The report does not wait for what the command left behind.
@@ -682,7 +703,9 @@ setTimeout(() => {}, 60_000);`,
 process.exit(1);`,
       ),
     );
-    const result = await report(as(sandbox, "agent")("check", "--json"));
+    const result = await report(
+      as(sandbox, "agent")("events", "check", "--json"),
+    );
     const { stderr } = result.events[0]!.check!.failure!;
     expect(stderr.length).toBe(2001);
     expect(stderr.startsWith("…")).toBe(true);
@@ -699,7 +722,7 @@ describe("what a check may not do to the report", () => {
       ),
     );
     const agent = as(sandbox, "agent");
-    const result = await report(agent("check", "--json"));
+    const result = await report(agent("events", "check", "--json"));
     const { message } = result.events[0]!.check!.failure!;
     // The escape sequence is gone, and so is the bell.
     expect(message).toBe(
@@ -710,12 +733,12 @@ describe("what a check may not do to the report", () => {
       SCRIPT,
       check(`console.log("<html>" + "x".repeat(5000));`),
     );
-    const long = await report(agent("check", "--json"));
+    const long = await report(agent("events", "check", "--json"));
     expect(long.events[0]!.check!.failure!.message).toBe(
       `line 1 of its output names "<html>${"x".repeat(74)}…", which is not a task that waits for landing`,
     );
     // The short form, which a session start prints, stays a line.
-    const brief = await agent("check", "--every", "12h", "--brief");
+    const brief = await agent("events", "check", "--every", "12h", "--brief");
     expect(brief.stdout.split("\n")[0]!.length).toBeLessThan(200);
   });
 
@@ -724,7 +747,9 @@ describe("what a check may not do to the report", () => {
       TREE,
       check(`console.log("merged\\tmerged as " + "a".repeat(1000));`),
     );
-    const result = await report(as(sandbox, "agent")("check", "--json"));
+    const result = await report(
+      as(sandbox, "agent")("events", "check", "--json"),
+    );
     const [merged] = result.events[0]!.waiting;
     expect(merged!.happened).toBe(true);
     expect(merged!.evidence).toBe(`merged as ${"a".repeat(390)}…`);
@@ -737,7 +762,9 @@ describe("how a check ends", () => {
       TREE,
       check(`process.kill(process.pid, "SIGKILL");`),
     );
-    const result = await report(as(sandbox, "agent")("check", "--json"));
+    const result = await report(
+      as(sandbox, "agent")("events", "check", "--json"),
+    );
     expect(result.events[0]!.check!.failure).toEqual({
       reason: "signal",
       exit: null,
@@ -762,7 +789,7 @@ console.log("merged\\tmerged as abc123 (#12)");`),
     );
     const started = Date.now();
     const result = await report(
-      as(sandbox, "agent")("check", "--timeout", "5", "--json"),
+      as(sandbox, "agent")("events", "check", "--timeout", "5", "--json"),
     );
     // Its answer is its own: no time limit was passed, and none is waited.
     expect(result.events[0]!.check!.failure).toBeNull();
@@ -783,14 +810,14 @@ setTimeout(() => {}, 60_000);`),
     );
     const started = Date.now();
     const result = await report(
-      as(sandbox, "agent")("check", "--timeout", "1", "--json"),
+      as(sandbox, "agent")("events", "check", "--timeout", "1", "--json"),
     );
     expect(result.events[0]!.check!.failure!.reason).toBe("timeout");
     expect(Date.now() - started).toBeLessThan(4500);
   }, 15_000);
 });
 
-describe("what tasks check keeps as it goes", () => {
+describe("what tasks events check keeps as it goes", () => {
   /** Two checked events, each with a task that waits for it. */
   const TWO: TreeSpec = {
     ...TREE,
@@ -815,7 +842,7 @@ try {
 fs.writeFileSync("kept-when-deploy-ran.txt", kept);
 `,
     );
-    await report(as(sandbox, "agent")("check", "--json"));
+    await report(as(sandbox, "agent")("events", "check", "--json"));
     // A report cut short there would have kept the first check's answer.
     expect(await sandbox.read("kept-when-deploy-ran.txt")).toBe("landing");
     expect(
@@ -848,9 +875,11 @@ fs.writeFileSync(${JSON.stringify(MEMO)}, JSON.stringify({
 console.log("merged\\tmerged as abc123 (#12)");`),
     );
     const agent = as(sandbox, "agent");
-    await report(agent("check", "landing", "--json"));
+    await report(agent("events", "check", "landing", "--json"));
     // Both are there: the kept run of `deploy` stands in for a new one.
-    const kept = await report(agent("check", "--every", "12h", "--json"));
+    const kept = await report(
+      agent("events", "check", "--every", "12h", "--json"),
+    );
     expect(
       kept.events.map((event) => [event.event, event.check?.fresh]),
     ).toEqual([
@@ -867,7 +896,7 @@ console.log("merged\\tmerged as abc123 (#12)");`),
   });
 });
 
-describe("what tasks check prints", () => {
+describe("what tasks events check prints", () => {
   const plain = (box: Sandbox, ...argv: string[]) =>
     box.runWith(
       { env: { ...PLAIN_TERMINAL_ENV, [ACTOR_ENV]: "agent" } },
@@ -876,7 +905,7 @@ describe("what tasks check prints", () => {
 
   it("lists every open wait by event, with what the check said", async () => {
     sandbox = await checked();
-    const printed = await plain(sandbox, "check");
+    const printed = await plain(sandbox, "events", "check");
     expect(printed.code, printed.stderr).toBe(0);
     const lines = printed.stdout.trimEnd().split("\n");
     expect(lines[0]).toBe("landing  checked just now");
@@ -890,7 +919,7 @@ describe("what tasks check prints", () => {
     expect(lines.at(-2)).toBe("1 happened · 2 still waiting");
     expect(lines.at(-1)).toContain("tasks done <task> -m");
 
-    const kept = await plain(sandbox, "check", "--every", "12h");
+    const kept = await plain(sandbox, "events", "check", "--every", "12h");
     expect(kept.stdout.split("\n")[0]).toBe(
       "landing  checked just now, not run again",
     );
@@ -904,7 +933,7 @@ describe("what tasks check prints", () => {
 process.exit(3);`,
       ),
     );
-    const printed = await plain(sandbox, "check");
+    const printed = await plain(sandbox, "events", "check");
     expect(printed.code).toBe(0);
     const lines = printed.stdout.trimEnd().split("\n");
     expect(lines.slice(0, 4)).toEqual([
@@ -919,7 +948,14 @@ process.exit(3);`,
 
   it("--brief prints a line for each wait whose event has happened, one for each failed check, and the number still open", async () => {
     sandbox = await checked();
-    const happened = await plain(sandbox, "check", "--every", "12h", "--brief");
+    const happened = await plain(
+      sandbox,
+      "events",
+      "check",
+      "--every",
+      "12h",
+      "--brief",
+    );
     expect(happened.code, happened.stderr).toBe(0);
     expect(happened.stdout).toBe(
       "merged: landing happened: merged as abc123 (#12)\n2 waits still open\n",
@@ -930,7 +966,7 @@ process.exit(3);`,
       check(`console.error("fatal: unable to reach the forge");
 process.exit(3);`),
     );
-    const failed = await plain(sandbox, "check", "--brief");
+    const failed = await plain(sandbox, "events", "check", "--brief");
     expect(failed.code).toBe(0);
     expect(failed.stdout).toBe(
       "check of landing failed: exit code 3: fatal: unable to reach the forge\n3 waits still open\n",
@@ -939,12 +975,26 @@ process.exit(3);`),
 
   it("--brief prints nothing at all where no task waits, and the count alone where none has happened", async () => {
     sandbox = await checked({ ...TREE, tasks: { free: {} } });
-    const none = await plain(sandbox, "check", "--every", "12h", "--brief");
+    const none = await plain(
+      sandbox,
+      "events",
+      "check",
+      "--every",
+      "12h",
+      "--brief",
+    );
     expect(none.code, none.stderr).toBe(0);
     expect(none.stdout).toBe("");
 
     await as(sandbox, "agent")("wait", "free", "answer", "-m", "asked alice");
-    const one = await plain(sandbox, "check", "--every", "12h", "--brief");
+    const one = await plain(
+      sandbox,
+      "events",
+      "check",
+      "--every",
+      "12h",
+      "--brief",
+    );
     expect(one.stdout).toBe("1 wait still open\n");
   });
 
@@ -954,11 +1004,11 @@ process.exit(3);`),
       events: { landing: "merged" },
       tasks: { api: { waits: { for: "landing" } } },
     });
-    const printed = await plain(sandbox, "check");
+    const printed = await plain(sandbox, "events", "check");
     expect(printed.code, printed.stderr).toBe(0);
     // The overviews beside it span the listed project; this report does not.
     expect(printed.stdout.trimEnd().split("\n").at(-1)).toBe(
-      "This tree alone: a project it lists checks its own events (tasks -C ../backend check).",
+      "This tree alone: a project it lists checks its own events (tasks -C ../backend events check).",
     );
     expect(printed.stdout).not.toContain("api");
     // The directory is the one to type from where the caller stands.
@@ -968,35 +1018,40 @@ process.exit(3);`),
         env: { ...PLAIN_TERMINAL_ENV, [ACTOR_ENV]: "agent" },
         cwd: path.join(sandbox.dir, "src/deep"),
       },
+      "events",
       "check",
     );
     expect(below.stdout.trimEnd().split("\n").at(-1)).toContain(
-      "(tasks -C ../../../backend check)",
+      "(tasks -C ../../../backend events check)",
     );
 
     // The same where this tree has nothing to check, and never in the
     // short form, which says what needs action here and nothing else.
     await sandbox.tree({ projects: { backend: "../backend" } });
-    const nothing = await plain(sandbox, "check");
+    const nothing = await plain(sandbox, "events", "check");
     expect(nothing.stdout.trimEnd().split("\n")).toEqual([
       "This tree declares no events, so no task of it waits for one: nothing to check.",
-      expect.stringMatching(/^This tree alone: .*\(tasks -C \S+ check\)\.$/),
+      expect.stringMatching(
+        /^This tree alone: .*\(tasks -C \S+ events check\)\.$/,
+      ),
     ]);
-    expect((await plain(sandbox, "check", "--brief")).stdout).toBe("");
+    expect((await plain(sandbox, "events", "check", "--brief")).stdout).toBe(
+      "",
+    );
   });
 
   it("--json carries the whole report whatever the text form", async () => {
     sandbox = await checked();
     const agent = as(sandbox, "agent");
-    const whole = await report(agent("check", "--json"));
+    const whole = await report(agent("events", "check", "--json"));
     const brief = await report(
-      agent("check", "--every", "12h", "--brief", "--json"),
+      agent("events", "check", "--every", "12h", "--brief", "--json"),
     );
     expect(verdicts(brief)).toEqual(verdicts(whole));
   });
 });
 
-describe("tasks check in a tree that declares no events", () => {
+describe("tasks events check in a tree that declares no events", () => {
   const BARE: TreeSpec = {
     tasks: {
       change: { extra: { waits: { for: "landing", by: "alice" } } },
@@ -1006,17 +1061,17 @@ describe("tasks check in a tree that declares no events", () => {
   it("exits 0 and reports nothing, in every form", async () => {
     sandbox = await treeSandbox(BARE);
     const agent = as(sandbox, "agent");
-    expect(await report(agent("check", "--json"))).toEqual({
+    expect(await report(agent("events", "check", "--json"))).toEqual({
       declared: false,
       events: [],
       happened: 0,
       open: 0,
       failed: 0,
     });
-    const brief = await agent("check", "--every", "12h", "--brief");
+    const brief = await agent("events", "check", "--every", "12h", "--brief");
     expect(brief.code, brief.stderr).toBe(0);
     expect(brief.stdout).toBe("");
-    const text = await agent("check");
+    const text = await agent("events", "check");
     expect(text.code).toBe(0);
     expect(text.stdout).toContain("This tree declares no events");
     // Nothing ran, so nothing was kept.
@@ -1025,16 +1080,26 @@ describe("tasks check in a tree that declares no events", () => {
 
   it("refuses an event named there, as it refuses an unknown one elsewhere", async () => {
     sandbox = await treeSandbox(BARE);
-    const bare = await as(sandbox, "agent")("check", "landing", "--json");
+    const bare = await as(sandbox, "agent")(
+      "events",
+      "check",
+      "landing",
+      "--json",
+    );
     expect(bare.code).toBe(2);
     expect(bare.json<ErrorJson>().error).toMatchObject({
       code: "USAGE",
-      details: { command: "check", key: "events" },
+      details: { command: "events check", key: "events" },
     });
     await sandbox.cleanup();
 
     sandbox = await checked();
-    const unknown = await as(sandbox, "agent")("check", "deploy", "--json");
+    const unknown = await as(sandbox, "agent")(
+      "events",
+      "check",
+      "deploy",
+      "--json",
+    );
     expect(unknown.code).toBe(2);
     expect(unknown.json<ErrorJson>().error).toMatchObject({
       code: "USAGE",
@@ -1048,7 +1113,7 @@ describe("tasks check in a tree that declares no events", () => {
   });
 });
 
-describe("the options of tasks check", () => {
+describe("the options of tasks events check", () => {
   it.each([
     [["--every", "soon"], "--every"],
     [["--every", "12"], "--every"],
@@ -1058,7 +1123,12 @@ describe("the options of tasks check", () => {
     [["--timeout", "soon"], "--timeout"],
   ])("refuses %j as a usage error", async (argv, option) => {
     sandbox = await checked();
-    const result = await as(sandbox, "agent")("check", ...argv, "--json");
+    const result = await as(sandbox, "agent")(
+      "events",
+      "check",
+      ...argv,
+      "--json",
+    );
     expect(result.code).toBe(2);
     expect(result.json<ErrorJson>().error).toMatchObject({
       code: "USAGE",
@@ -1148,12 +1218,12 @@ describe("a project that works through pull requests", () => {
     ).toMatchObject([{ event: "landing", waiting: [{ id: "change" }] }]);
 
     // Not merged yet: the check runs and says so.
-    expect(verdicts(await report(agent("check", "--json")))).toEqual([
+    expect(verdicts(await report(agent("events", "check", "--json")))).toEqual([
       ["landing", "change", false, null],
     ]);
     // alice opens the pull request, and it is merged.
     expect((await alice("set", "change", "pr=12")).code).toBe(0);
-    expect(verdicts(await report(agent("check", "--json")))).toEqual([
+    expect(verdicts(await report(agent("events", "check", "--json")))).toEqual([
       ["landing", "change", true, "merged as abc123 (#12)"],
     ]);
 
@@ -1179,7 +1249,7 @@ describe("a project that works through pull requests", () => {
 });
 
 describe("the commands that read a tree", () => {
-  it("never run a check: only tasks check does", async () => {
+  it("never run a check: only tasks events check does", async () => {
     sandbox = await checked();
     const agent = as(sandbox, "agent");
     const alice = as(sandbox, "alice");
@@ -1217,7 +1287,7 @@ describe("the commands that read a tree", () => {
     expect(await sandbox.exists(RUNS)).toBe(false);
     expect(await sandbox.exists(MEMO)).toBe(false);
 
-    await report(agent("check", "--json"));
+    await report(agent("events", "check", "--json"));
     expect(await runs(sandbox)).toBe(1);
   });
 });

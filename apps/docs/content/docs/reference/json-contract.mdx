@@ -524,7 +524,7 @@ oldest wait first, each with `id`, `title`, `situation`, `by` (the actor the wai
 follows, by name, with `listed: false`. The document describes this tree alone; in a tree
 that declares no events it is `{ "declared": false, "events": [] }`.
 
-### `check`
+### `events check`
 
 ```json
 { "declared": true, "events": [ { "event": "landing", "listed": true, "description": "alice commits and opens the pull request; over when it is merged", "rule": { "path": "docs/tasks-rules.md", "present": true }, "checked": true, "check": { "ran": "2026-11-28T09:14:00Z", "fresh": true, "failure": null }, "waiting": [ { "id": "payments/refund-rounding", "title": "Round refunds to the cent", "situation": "pending", "by": "alice", "since": "2026-11-25T23:48:15Z", "happened": true, "evidence": "merged as abc123 (#12)" } ] } ], "happened": 1, "open": 0, "failed": 0 }

@@ -170,7 +170,8 @@ export interface EventEntry {
   rule: string | null;
   /**
    * The project's command that tells whether the event has happened; an
-   * event that has one is a checked event. Only `tasks check` runs it.
+   * event that has one is a checked event. Only `tasks events check` runs
+   * it.
    */
   check: string | null;
 }
@@ -582,7 +583,7 @@ export interface EventJson {
    * on this machine; `null` for an event without one.
    */
   rule: { path: string; present: boolean } | null;
-  /** The event has a check: `tasks check` can ask the project about it. */
+  /** The event has a check: `tasks events check` asks the project. */
   checked: boolean;
   /** The open tasks that wait for it, oldest wait first. */
   waiting: EventWaitJson[];
@@ -631,7 +632,7 @@ export interface CheckRunJson {
   failure: CheckFailureJson | null;
 }
 
-/** One open wait in the report of `check`. */
+/** One open wait in the report of `events check`. */
 export interface CheckWaitJson extends EventWaitJson {
   /**
    * `true`: the check reported that the event has happened for this task;
@@ -644,7 +645,7 @@ export interface CheckWaitJson extends EventWaitJson {
 }
 
 /**
- * One event of the report of `check`: a row of the events object, with the
+ * One event of the report of `events check`: a row of the events object, with the
  * run its report rests on and, for each waiting task, what that run said.
  */
 export interface CheckEventJson extends Omit<EventJson, "waiting"> {

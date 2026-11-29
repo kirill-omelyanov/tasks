@@ -25,15 +25,15 @@ as the example:
   compaction, so what it prints stays small; the rest of a task comes with `resume`. A hook
   installed before `last_entry` joined these keys prints rows without it, and the agent runs
   `mine` once in its place. In the same command line, since the harness takes one hook of the
-  tooling for an event, it then runs `tasks check --every 12h --brief`
+  tooling for an event, it then runs `tasks events check --every 12h --brief`
   ([Checks](/docs/spec/cli#checks)): one line for each wait whose event has happened, with the
   evidence, one for each failed check, the number of waits still open, and nothing where no task
   waits or the tree declares no `events`. A session start thus pays for what needs action and
   nothing else, and `--every` keeps it from running a project's commands at every start, resume
   and compaction, a failed or hanging check included. The hook's note names both commands, so
-  the agent knows the report was made also when it is empty, and where `check` itself cannot be
+  the agent knows the report was made also when it is empty, and where `events check` itself cannot be
   run the hook says so in its place; a hook installed before that names
-  `mine` alone, and the agent runs `check` itself. A check is code of the repository, trusted as
+  `mine` alone, and the agent runs `events check` itself. A check is code of the repository, trusted as
   its hooks are: this hook is where it runs unasked.
 - **PostToolUse** runs `tasks heartbeat --session <id>`, so liveness reflects activity. It fires
   only when a tool returns, so a long-running command — a ten-minute test run — produces no

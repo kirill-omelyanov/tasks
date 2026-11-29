@@ -16,7 +16,7 @@ enforces it. Four hooks are enough:
 
 | Hook           | Runs                              | So that                                                                 |
 | -------------- | --------------------------------- | ----------------------------------------------------------------------- |
-| `SessionStart` | exports the session, `tasks mine`, `tasks check` | every shell command carries the session token, entry needs no kickoff phrase, and a wait whose event has happened is seen |
+| `SessionStart` | exports the session, `tasks mine`, `tasks events check` | every shell command carries the session token, entry needs no kickoff phrase, and a wait whose event has happened is seen |
 | `PostToolUse`  | `tasks heartbeat`                 | liveness reflects activity                                              |
 | `Stop`         | `tasks session-check`             | a turn cannot end with a claimed task that has no `state.md`            |
 | `SessionEnd`   | `tasks session-end`               | a session that ends without `pause` hands its claims over at once       |
@@ -53,7 +53,7 @@ reaches the main checkout's tree by discovery, so the heartbeat, the end-of-turn
         "hooks": [
           {
             "type": "command",
-            "command": "sid=$(jq -r .session_id); [ -n \"$CLAUDE_ENV_FILE\" ] && printf 'export TASKS_SESSION=%s\\nexport TASKS_ACTOR=agent\\n' \"$sid\" >> \"$CLAUDE_ENV_FILE\"; mine=$(TASKS_ACTOR=agent tasks mine --json --fields id,title,yours,situation,liveness,effective_priority,last_entry,waits --session \"$sid\" 2>/dev/null) && { printf 'Your tasks in this tree (tasks mine --json --fields id,title,yours,situation,liveness,effective_priority,last_entry,waits), the entry step: do not run mine again for this tree. Resume a claimed task with tasks resume <id> before taking new work; a task only assigned to you is your inbox, and one whose yours is awaited waits for a step of yours. Below the document, the report of tasks check --every 12h --brief, empty when nothing waits for an outside event: a wait whose event has happened is ended on that evidence, by the rule of the event.\\n%s\\n' \"$mine\"; checks=$(TASKS_ACTOR=agent tasks check --every 12h --brief 2>/dev/null) || checks='tasks check --every 12h --brief could not be run here: run tasks check to see why.'; [ -n \"$checks\" ] && printf '%s\\n' \"$checks\"; }; exit 0"
+            "command": "sid=$(jq -r .session_id); [ -n \"$CLAUDE_ENV_FILE\" ] && printf 'export TASKS_SESSION=%s\\nexport TASKS_ACTOR=agent\\n' \"$sid\" >> \"$CLAUDE_ENV_FILE\"; mine=$(TASKS_ACTOR=agent tasks mine --json --fields id,title,yours,situation,liveness,effective_priority,last_entry,waits --session \"$sid\" 2>/dev/null) && { printf 'Your tasks in this tree (tasks mine --json --fields id,title,yours,situation,liveness,effective_priority,last_entry,waits), the entry step: do not run mine again for this tree. Resume a claimed task with tasks resume <id> before taking new work; a task only assigned to you is your inbox, and one whose yours is awaited waits for a step of yours. Below the document, the report of tasks events check --every 12h --brief, empty when nothing waits for an outside event: a wait whose event has happened is ended on that evidence, by the rule of the event.\\n%s\\n' \"$mine\"; checks=$(TASKS_ACTOR=agent tasks events check --every 12h --brief 2>/dev/null) || checks='tasks events check --every 12h --brief could not be run here: run tasks events check to see why.'; [ -n \"$checks\" ] && printf '%s\\n' \"$checks\"; }; exit 0"
           }
         ]
       }
@@ -128,7 +128,7 @@ with `resume`. Without a `.tasks/` tree it prints nothing. A hook installed befo
 place, and `tasks hooks install --force` brings the hook up to date.
 
 The same command line then runs
-[`tasks check --every 12h --brief`](/docs/reference/commands#tasks-check), since Claude
+[`tasks events check --every 12h --brief`](/docs/reference/commands#tasks-events-check), since Claude
 Code takes one tasks hook for an event: which of the outside events the tree waits for have
 happened. It prints one line for each wait whose event has happened, with the evidence, one
 for each check that failed, and the number of waits still open:
@@ -139,14 +139,14 @@ payments/refund-rounding: landing happened: merged as abc123 (#12)
 ```
 
 A session start pays for what needs action and nothing else: where no task waits, and in a
-tree that declares no `events`, it prints nothing, and `tasks check` by hand gives the
+tree that declares no `events`, it prints nothing, and `tasks events check` by hand gives the
 whole report. `--every 12h` keeps to a check's last run while it is younger than that and
 covers every task waiting now, so a start, resume, clear or compaction does not run the
 project's commands again, and a check that failed or hung is not paid for a second time
 until the interval has passed. The note above the output names both commands, so the agent
-knows that the report was made, also when it is empty; where `tasks check` itself cannot be
+knows that the report was made, also when it is empty; where `tasks events check` itself cannot be
 run, the hook prints one line saying so in its place. A hook installed before this prints
-no report, and its note names `mine` alone: the agent runs `tasks check --every 12h
+no report, and its note names `mine` alone: the agent runs `tasks events check --every 12h
 --brief` itself, and `tasks hooks install --force` brings the hook up to date.
 
 The command line is written for the version of `tasks` that installed it. The file is
@@ -228,10 +228,10 @@ unless `--force`.
   `TASKS_ACTOR` itself: `mine` answers for that actor, and the other three act on the
   session alone.
 - **No checks at session start.** In the SessionStart command, replace
-  `tasks check --every 12h --brief` with `true`, and take the sentence about it out of the
-  note. The agent then runs `tasks check` itself where the tree waits for outside events,
+  `tasks events check --every 12h --brief` with `true`, and take the sentence about it out of the
+  note. The agent then runs `tasks events check` itself where the tree waits for outside events,
   as its protocol says. To run the checks less often, change `12h`.
-- **Listed projects.** `tasks check` reads the tree it runs in, and so does the hook: a
+- **Listed projects.** `tasks events check` reads the tree it runs in, and so does the hook: a
   session rooted in a [tracker repository](/docs/guides/projects) sees a product task that
   waits in `tasks list --pending`, and hears nothing of it at its start. To have the start
   report the waits of a project this tree lists, give `SessionStart` a second hook of its
@@ -239,7 +239,7 @@ unless `--force`.
 
   ```sh
   # A second SessionStart hook: the waits of the listed project in ../backend.
-  out=$(TASKS_ACTOR=agent tasks -C ../backend check --every 12h --brief 2>/dev/null) && [ -n "$out" ] && printf 'Waits in ../backend, by tasks -C ../backend check --every 12h --brief (ids as that tree names them):\n%s\n' "$out"; exit 0
+  out=$(TASKS_ACTOR=agent tasks -C ../backend events check --every 12h --brief 2>/dev/null) && [ -n "$out" ] && printf 'Waits in ../backend, by tasks -C ../backend events check --every 12h --brief (ids as that tree names them):\n%s\n' "$out"; exit 0
   ```
 
   One hook for each project, on purpose: it runs the checks of that repository at every

@@ -344,7 +344,7 @@ for (const task of tasks) {
       expect(first.note).toMatch(
         /^Your tasks in this tree \(tasks mine --json --fields \S+,waits\), the entry step: /,
       );
-      expect(first.note).toContain("tasks check --every 12h --brief");
+      expect(first.note).toContain("tasks events check --every 12h --brief");
       // A step awaited from the agent is on it, and the row names its event.
       expect(first.mine!.tasks).toEqual([
         expect.objectContaining({
@@ -396,7 +396,7 @@ for (const task of tasks) {
           code: 0,
           stderr: "",
         });
-        expect(run.note).toContain("tasks check --every 12h --brief");
+        expect(run.note).toContain("tasks events check --every 12h --brief");
         expect(run.mine!.tasks).toEqual([]);
         expect(run.report).toEqual([]);
       }
@@ -414,7 +414,7 @@ for (const task of tasks) {
             tasks: { waiting: { waits: { for: "landing" } } },
           },
           {},
-          { check: 1 },
+          { events: 1 },
         )
       )();
       expect({ code: run.code, stderr: run.stderr }).toEqual({
@@ -423,7 +423,7 @@ for (const task of tasks) {
       });
       expect(run.mine).not.toBeNull();
       expect(run.report).toEqual([
-        "tasks check --every 12h --brief could not be run here: run tasks check to see why.",
+        "tasks events check --every 12h --brief could not be run here: run tasks events check to see why.",
       ]);
     },
     30_000,
@@ -438,7 +438,7 @@ for (const task of tasks) {
           "hook-older-binary",
           { tasks: { free: {} } },
           {},
-          { mine: 2, check: 2 },
+          { mine: 2, events: 2 },
         )
       )();
       expect({
@@ -552,12 +552,12 @@ for (const task of JSON.parse(fs.readFileSync(0, "utf8"))) {
         stderr: "",
       });
       expect(waiting.stdout.split("\n")).toEqual([
-        "Waits in ../backend, by tasks -C ../backend check --every 12h --brief (ids as that tree names them):",
+        "Waits in ../backend, by tasks -C ../backend events check --every 12h --brief (ids as that tree names them):",
         "kernel/claims-api: landing happened: merged as abc123 (#12)",
         "",
       ]);
       // The tracker's own check reads its own tree, and ran nothing there.
-      const own = await runBin(["-C", tracker, "check", "--json"]);
+      const own = await runBin(["-C", tracker, "events", "check", "--json"]);
       expect(JSON.parse(own.stdout)).toMatchObject({
         declared: false,
         events: [],
@@ -656,7 +656,7 @@ esac
       await fs.writeFile(script, await landingCheckScript(), { mode: 0o755 });
 
       const check = async () => {
-        const result = await runBin(["-C", tree, "check", "--json"], {
+        const result = await runBin(["-C", tree, "events", "check", "--json"], {
           env: { PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}` },
         });
         expect(result.code).toBe(ExitCode.Success);

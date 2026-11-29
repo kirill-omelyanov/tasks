@@ -59,8 +59,12 @@ describe("completion candidates: commands and options", () => {
     sandbox = await treeSandbox(TREE);
     const result = await sandbox.run("completion", "candidates", "--", "");
     const lines = result.stdout.trimEnd().split("\n");
+    // A subcommand with a line of its own (`events check`) is offered after
+    // its command, not here.
     const grouped = HELP_GROUPS.flatMap((group) =>
-      group.commands.map(([name, line]) => `${name}\t${line}`),
+      group.commands
+        .filter(([name]) => !name.includes(" "))
+        .map(([name, line]) => `${name}\t${line}`),
     );
     expect(lines).toEqual(grouped);
     expect(await offered("sh")).toEqual(["show"]);
@@ -77,6 +81,17 @@ describe("completion candidates: commands and options", () => {
   it("offers the subcommands of a group, and the shells of completion", async () => {
     sandbox = await treeSandbox(TREE);
     expect(await offered("dep", "")).toEqual(["add", "rm", "list"]);
+    // `events` lists by itself and has one subcommand, with the help's line.
+    const events = await sandbox.run(
+      "completion",
+      "candidates",
+      "--",
+      "events",
+      "",
+    );
+    expect(events.stdout.trimEnd()).toBe(
+      "check\task the project which of them have happened",
+    );
     expect(await offered("skill", "")).toEqual(["install"]);
     // The scripts' own call is not something a person completes.
     expect(await offered("completion", "")).toEqual([...SHELLS]);
@@ -325,8 +340,10 @@ describe("completion candidates: the project's own keys", () => {
     expect(await offered("pause", "a", "--until", "")).toEqual(events);
     expect(await offered("wait", "a", "p")).toEqual(["partner-answer"]);
     // `check` takes any number of them.
-    expect(await offered("check", "")).toEqual(events);
-    expect(await offered("check", "landing", "p")).toEqual(["partner-answer"]);
+    expect(await offered("events", "check", "")).toEqual(events);
+    expect(await offered("events", "check", "landing", "p")).toEqual([
+      "partner-answer",
+    ]);
     expect(await offered("list", "--event", "")).toEqual(events);
     // The actor a wait expects is one of the roster.
     expect(await offered("wait", "a", "landing", "--by", "")).toEqual([

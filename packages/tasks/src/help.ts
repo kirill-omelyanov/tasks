@@ -26,8 +26,12 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
       ["resume", "one task: everything it takes to continue it"],
       ["log", "a task's history, or everything since a time"],
       ["actors", "who is around, and what each has"],
-      ["events", "what the tree waits for outside it, and which tasks wait"],
-      ["check", "which awaited events have happened, by the project's checks"],
+      ["events", "the outside events, and the tasks that wait", "events"],
+      [
+        "events check",
+        "ask the project which of them have happened",
+        "events check [event…]",
+      ],
     ],
   },
   {
@@ -167,7 +171,14 @@ export function rootHelp(program: Command, helper: Help): string {
   for (const group of HELP_GROUPS) {
     const rows: Array<[string, string]> = [];
     for (const [name, line, term] of group.commands) {
-      const command = visible.get(name);
+      // A subcommand with a line of its own is named with its command:
+      // `events check`.
+      const [top = "", sub] = name.split(" ");
+      const parent = visible.get(top);
+      const command =
+        sub === undefined
+          ? parent
+          : parent?.commands.find((child) => child.name() === sub);
       if (command === undefined || placed.has(name)) continue;
       placed.add(name);
       rows.push([term ?? termOf(command), line]);
@@ -177,6 +188,7 @@ export function rootHelp(program: Command, helper: Help): string {
   const rest = [...visible.values()].filter(
     (command) => !placed.has(command.name()),
   );
+  // (A subcommand without a line of its own shows with its command.)
   if (rest.length > 0) {
     sections.push({
       title: UNGROUPED,

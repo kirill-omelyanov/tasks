@@ -1,6 +1,7 @@
 import { Command } from "commander";
 
 import { eventsOf } from "../core/events.js";
+import { checkCommand } from "./check.js";
 import { emitJson, renderEvents, writeOut } from "../output.js";
 import { openSpan, spanTasks } from "./overview.js";
 
@@ -13,12 +14,13 @@ interface EventsOptions {
  * with its rule in plain words, where that rule is written, whether the
  * project can check it, and the open tasks that wait for it, oldest first;
  * the counterpart of `actors`. It reads the local tree and runs nothing:
- * whether an event has happened is `tasks check`'s question.
+ * whether an event has happened is the question of its one subcommand,
+ * `tasks events check`, the only command that runs anything from the tree.
  */
 export function eventsCommand(): Command {
-  return new Command("events")
+  const events = new Command("events")
     .description(
-      "the outside events config.yml declares, each with its rule and the open tasks that wait for it; reads this tree and runs nothing",
+      "the outside events config.yml declares, each with its rule and the open tasks that wait for it; reads this tree and runs nothing (events check asks whether they have happened)",
     )
     .option("--json", "emit machine-readable JSON")
     .action(async (_options: EventsOptions, command: Command) => {
@@ -33,4 +35,6 @@ export function eventsCommand(): Command {
       }
       writeOut(renderEvents(result, span.now));
     });
+  events.addCommand(checkCommand());
+  return events;
 }

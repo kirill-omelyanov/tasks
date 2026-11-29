@@ -110,7 +110,7 @@ export const COMMAND_ARGUMENTS: Readonly<Record<string, Arguments>> = {
   unset: { slots: ["open"], rest: "key" },
   wait: { slots: ["open", "event"] },
   unwait: ONE_OPEN,
-  check: { slots: [], rest: "event" },
+  "events check": { slots: [], rest: "event" },
   migrate: { slots: ["alias"] },
 };
 
@@ -479,11 +479,14 @@ function commandCandidates(command: Command, lines: Map<string, string>) {
   const rank = (name: string) =>
     order.includes(name) ? order.indexOf(name) : order.length;
   if (top) visible.sort((a, b) => rank(a.name()) - rank(b.name()));
+  // A subcommand the help gives a line of its own is listed there with its
+  // command: `events check`.
+  const within = top ? "" : `${command.name()} `;
   return visible.map(
     (sub): Candidate => ({
       value: sub.name(),
       description:
-        (top ? lines.get(sub.name()) : undefined) ??
+        lines.get(`${within}${sub.name()}`) ??
         (sub.summary() || sub.description() || null),
     }),
   );

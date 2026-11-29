@@ -23,7 +23,7 @@ import type {
 import { LOCKS_DIRNAME } from "./types.js";
 
 /**
- * `tasks check`: every open wait of one tree, grouped by event, and for the
+ * `tasks events check`: every open wait of one tree, grouped by event, and for the
  * events that have a check the project's own answer. A check is a command of
  * the repository, run through the shell from the project root with the
  * event's waiting tasks on standard input as a JSON array of task objects;
@@ -496,7 +496,7 @@ function namedEvents(
     if (declared === null) {
       throw TaskError.usage(
         `This tree declares no events, so there is none named "${name}" to check: list the outside events under events: in ${file}.`,
-        { command: "check", file, key: "events" },
+        { command: "events check", file, key: "events" },
       );
     }
     if (!Object.hasOwn(declared, name) && !waited.has(name)) {

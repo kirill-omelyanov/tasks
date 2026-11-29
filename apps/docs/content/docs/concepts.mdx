@@ -259,7 +259,7 @@ tasks done refund-rounding -m "merged as abc123 (#12); docs: none needed"
 ```
 
 An event may carry a **check**: a command of the project that tells whether it has
-happened. [`tasks check`](/docs/reference/commands#tasks-check) runs the checks and reports
+happened. [`tasks events check`](/docs/reference/commands#tasks-events-check) runs the checks and reports
 which waiting tasks' event has happened, with the evidence each check gave; the
 [session-start hook](/docs/guides/harness) prints that report, so an agent sees it on
 entry:

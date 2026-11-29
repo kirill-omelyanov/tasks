@@ -77,11 +77,15 @@ with the full sentence and the remedy.
 
 A tree may write into a project it lists — transitions, `new`, dependency edits,
 `state`, `log`, archive commands — addressing the task by alias. Every such write takes
-**that** tree's lock; there are no cross-tree transactions. A `move` or a `migrate` run
+**that** tree's lock; there are no cross-tree transactions. The write is decided by this
+tree's `config.yml` as it is once that lock is held, since it is what lists the project: a
+command that waited while the alias was removed or pointed at another checkout, or while its
+actor was dropped from the roster, writes nothing. A `move` or a `migrate` run
 from here also rewrites references in every listed tree, one tree at a time under each
 tree's lock. After a write into a listed tree, this tree's `index.md` is regenerated under
-its own lock, since what changed there may show here. When that lock stays busy the write
-stands, and a warning on stderr says the index was not refreshed; `tasks reindex` or the
+its own lock, from this tree and its `config.yml` as they are then, since what changed there
+may show here. When that lock stays busy, or `config.yml` can no longer be read there, the
+write stands, and a warning on stderr says the index was not refreshed; `tasks reindex` or the
 next local write regenerates it. A write made from inside a listed tree's own folder does
 not reach this tree's `index.md` at all; `validate` reports it as `index-stale`.
 

@@ -1,4 +1,5 @@
 import type { CommandContext } from "../context.js";
+import { isTaskError } from "../errors.js";
 import { assertActingActorListed } from "./actors.js";
 import type { Config } from "./config.js";
 import { loadConfig } from "./config.js";
@@ -165,29 +166,40 @@ async function grantInForce(
 /**
  * The write is done by now, so a local lock that stays busy fails nothing:
  * it only leaves `index.md` behind, which `validate` reports and the next
- * local write or `reindex` regenerates. Anything else is still an error.
+ * local write or `reindex` regenerates. The index is regenerated from the
+ * local tree and its `config.yml` as they are inside the local lock, which
+ * may have changed while the foreign write ran; a configuration that cannot
+ * be read there any more leaves the index behind the same way. Anything
+ * else is still an error.
  */
 async function refreshLocalIndex(
   context: CommandContext,
   written: LoadedTree,
 ): Promise<void> {
   const local = context.projects.local;
+  const notRefreshed = (why: string, then: string): void => {
+    context.diagnose(
+      `${context.projects.qualifier(written) ?? written.project.root} was written, but this tree's index.md was not refreshed: ${why}. Run \`tasks reindex\` once ${then}.`,
+    );
+  };
   try {
     await withTreeLock(local.project.tasksDir, async () => {
-      await context.projects.reload(local, { config: local.tree.config });
+      let fresh: LoadedTree;
+      try {
+        fresh = await context.projects.reload(local);
+      } catch (err) {
+        if (!isTaskError(err)) throw err;
+        notRefreshed(err.message.replace(/\.$/, ""), "it is fixed");
+        return;
+      }
       context.gates.invalidate();
-      await refreshIndexFor(
-        snapshotFromContext(context),
-        context.projects.local,
-      );
+      await refreshIndexFor(snapshotFromContext(context), fresh);
     });
   } catch (err) {
     if (!isLockBusy(err)) throw err;
     const holder = holderText(
       (err.details?.holder as LockPayload | null | undefined) ?? null,
     );
-    context.diagnose(
-      `${context.projects.qualifier(written) ?? written.project.root} was written, but this tree's index.md was not refreshed: the tree is locked${holder}. Run \`tasks reindex\` once it is free.`,
-    );
+    notRefreshed(`the tree is locked${holder}`, "it is free");
   }
 }

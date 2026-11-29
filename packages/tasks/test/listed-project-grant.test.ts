@@ -22,7 +22,7 @@ import { ACTOR_ENV, CONFIG_FILENAME } from "../src/core/types.js";
 import { isTaskError } from "../src/errors.js";
 import { buildBin, runDetached } from "./built-bin.js";
 import type { CliResult, Sandbox } from "./helpers.js";
-import { treeSandbox } from "./helpers.js";
+import { PLAIN_TERMINAL_ENV, treeSandbox } from "./helpers.js";
 
 /**
  * A write into a listed project is granted by the local `config.yml`: the
@@ -229,6 +229,91 @@ describe("a write into a listed project decided by the local configuration in fo
       (err: unknown) => err,
     );
     expect(isTaskError(previewed) && previewed.code).toBe("CONFLICT");
+  });
+});
+
+/**
+ * Run `priority peer:x high` while another process holds the local lock:
+ * the peer is written, then the command waits for the local lock to refresh
+ * the local index. `change` runs once the peer's manifest shows the write.
+ */
+async function localRefreshQueued(
+  s: Sandbox,
+  change: () => Promise<void>,
+): Promise<CliResult> {
+  const lock = path.join(s.tasksDir, ".locks", "tree.lock");
+  await fs.mkdir(path.dirname(lock), { recursive: true });
+  await fs.writeFile(
+    lock,
+    JSON.stringify({ pid: 999999, hostname: "elsewhere", timestamp: "t" }),
+  );
+  // Without --json, where a warning the command survives is printed.
+  const running = s.runWith(
+    { env: PLAIN_TERMINAL_ENV },
+    "priority",
+    "peer:x",
+    "high",
+  );
+  while (
+    !(await s.read("../peer/.tasks/x/task.md")).includes("priority: high")
+  ) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  await change();
+  await fs.rm(lock);
+  return running;
+}
+
+describe("the local index after a write into a listed project", () => {
+  it("is regenerated from the local tree and config.yml as they are inside the local lock", async () => {
+    const s = await twoCheckouts();
+    expect((await s.run("reindex")).code).toBe(0);
+
+    const result = await localRefreshQueued(s, async () => {
+      // While the foreign write waits for the local lock, events are
+      // declared here and a local task starts waiting for one.
+      await editConfig(s, (config) => {
+        config.events = {
+          landing: { description: "it is merged", rule: null, check: null },
+        };
+      });
+      const manifest = await s.read(".tasks/local/task.md");
+      await s.write(
+        ".tasks/local/task.md",
+        manifest.replace(
+          "updated:",
+          'waits:\n  for: landing\n  by: tester\n  since: "2026-01-02T00:00:00Z"\nupdated:',
+        ),
+      );
+    });
+
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+    const check = await s.run("validate", "--json");
+    const findings = check.json<{ findings: Array<{ kind: string }> }>()
+      .findings;
+    expect(findings.map((finding) => finding.kind)).not.toContain(
+      "index-stale",
+    );
+  });
+
+  it("is left behind, with a warning and the write kept, when config.yml can no longer be read there", async () => {
+    const s = await twoCheckouts();
+    expect((await s.run("reindex")).code).toBe(0);
+    const index = await s.read(".tasks/index.md");
+
+    const result = await localRefreshQueued(s, () =>
+      s.write(".tasks/config.yml", "version: 2\nactors: [\n"),
+    );
+
+    expect(result.code).toBe(0);
+    expect(result.stderr).toContain(
+      "peer was written, but this tree's index.md was not refreshed",
+    );
+    expect(await s.read("../peer/.tasks/x/task.md")).toContain(
+      "priority: high",
+    );
+    expect(await s.read(".tasks/index.md")).toBe(index);
   });
 });
 

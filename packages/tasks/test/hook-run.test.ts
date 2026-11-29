@@ -186,7 +186,7 @@ describe("hooks run SessionStart", () => {
     ).toBe(true);
   });
 
-  it("takes for a session only what is a session token, and writes nothing a shell would run", async () => {
+  it("takes for a session only what is a session token, and does nothing without one", async () => {
     sandbox = await tree();
     const envFile = path.join(sandbox.root, "claude-env");
     for (const input of [
@@ -197,15 +197,24 @@ describe("hooks run SessionStart", () => {
       "not json",
       "",
     ]) {
-      const result = await hook(sandbox, "SessionStart", input, {
-        env: { CLAUDE_ENV_FILE: envFile },
-      });
-      expect({ input, code: result.code }).toEqual({ input, code: 0 });
-      // The entry step is printed all the same, for the actor without one.
-      expect(parts(result.stdout).document.tasks.length).toBeGreaterThan(0);
+      for (const argv of [[], ["--json"]]) {
+        const result = await hook(sandbox, "SessionStart", input, {
+          argv,
+          env: { CLAUDE_ENV_FILE: envFile },
+        });
+        // No entry step, no export, no heartbeat, and no check runs.
+        expect({ input, argv, ...result }).toMatchObject({
+          input,
+          argv,
+          code: 0,
+          stdout: argv.length === 0 ? "" : "{}\n",
+          stderr: "",
+        });
+      }
     }
     expect(await sandbox.exists(envFile)).toBe(false);
     expect(await sandbox.exists(".tasks/.locks/sessions")).toBe(false);
+    expect(await sandbox.exists("check-runs.log")).toBe(false);
   });
 
   it("keeps to a check's last run, so a second start does not run the project's command again", async () => {
@@ -464,6 +473,26 @@ describe("hooks run Stop", () => {
     });
     // Nothing in it that the harness would take for a missing script.
     expect(result.stderr).not.toMatch(/no such file|can't open/i);
+  });
+
+  it("lets the turn end, silently, when the input names no session, even with a claim that has none", async () => {
+    sandbox = await treeSandbox({
+      actors: { agent: null },
+      tasks: { worked: { status: "IN_PROGRESS", claimed_by: "agent" } },
+    });
+    for (const input of [{}, "", { session_id: "x; rm -rf ~" }]) {
+      for (const argv of [[], ["--json"]]) {
+        const result = await hook(sandbox, "Stop", input, { argv });
+        expect({ input, argv, ...result }).toMatchObject({
+          input,
+          argv,
+          code: 0,
+          stdout: argv.length === 0 ? "" : "{}\n",
+          stderr: "",
+        });
+      }
+    }
+    expect(await sandbox.exists(".tasks/.locks/sessions")).toBe(false);
   });
 
   it("lets the turn end, silently, once the resume point is there or the claim is another session's", async () => {

@@ -264,12 +264,12 @@ async function checkReport(
  */
 async function sessionStart(
   command: Command,
-  session: string | null,
+  session: string,
   options: HookRunOptions,
   json: boolean,
 ): Promise<void> {
   const envFile = process.env.CLAUDE_ENV_FILE;
-  if (envFile && session !== null) {
+  if (envFile) {
     const actor = process.env[ACTOR_ENV];
     const lines = [
       `export ${SESSION_ENV}=${session}`,
@@ -366,8 +366,7 @@ async function stop(command: Command, json: boolean): Promise<void> {
 }
 
 /** The session ends: its claims are orphaned at once, for the next one. */
-async function end(command: Command, session: string | null): Promise<void> {
-  if (session === null) return;
+async function end(command: Command, session: string): Promise<void> {
   const context = await openContext(command);
   const trees = (await context.trees()).map((load) => ({
     tree: load.tree,
@@ -388,8 +387,14 @@ export async function runHook(
 ): Promise<void> {
   const json = globalOptions(command).json === true;
   const session = sessionOf(await readInput());
-  if (session !== null) process.env[SESSION_ENV] = session;
-  else delete process.env[SESSION_ENV];
+  // A hook whose input names no session acts for no session: it does
+  // nothing, so that it neither speaks for nor refuses a session it cannot
+  // tell from any other.
+  if (session === null) {
+    if (json) emitJson({});
+    return;
+  }
+  process.env[SESSION_ENV] = session;
   try {
     switch (event) {
       case "SessionStart":
@@ -399,7 +404,7 @@ export async function runHook(
         await stop(command, json);
         return;
       case "PostToolUse":
-        if (session !== null) await openContext(command);
+        await openContext(command);
         break;
       case "SessionEnd":
         await end(command, session);

@@ -370,9 +370,15 @@ function projectPath(projects: Projects, alias: string): string {
   return projects.local.tree.config.projects[alias] ?? alias;
 }
 
-/** The roster, then every other name an open task carries. */
-async function actorCandidates(reader: Reader): Promise<Candidate[]> {
-  const tree = await reader.tree(null);
+/**
+ * The roster, then every other name an open task carries: of the local tree,
+ * or of the listed project `alias` names.
+ */
+async function actorCandidates(
+  reader: Reader,
+  alias: string | null,
+): Promise<Candidate[]> {
+  const tree = await reader.tree(alias);
   if (tree === null) return [];
   const out = new Map<string, string | null>();
   for (const [actor, entry] of Object.entries(tree.config.actors)) {
@@ -453,7 +459,7 @@ async function slotCandidates(
 ): Promise<Candidate[]> {
   switch (slot) {
     case "actor":
-      return actorCandidates(reader);
+      return actorCandidates(reader, alias);
     case "level":
       return PRIORITIES.map((value) => ({ value, description: null }));
     case "event":
@@ -557,9 +563,13 @@ export async function complete(
     if (typeof values !== "string") {
       return starting(values.map((value) => ({ value, description: null })));
     }
-    return starting(
-      await slotCandidates(reader, values, current, targetAlias(typed)),
-    );
+    // The actor a wait expects (`--by`) is one of the task's tree; `--as`,
+    // `--assign` and `--actor` name actors of this one.
+    const alias =
+      values !== "actor" || typed.valueOf.long === "--by"
+        ? targetAlias(typed)
+        : null;
+    return starting(await slotCandidates(reader, values, current, alias));
   }
   if (current.startsWith("-")) {
     return starting(optionCandidates(typed.command, program));
@@ -578,6 +588,11 @@ export async function complete(
   // `show --archived` and `log --archived` read the archive by full path.
   if (slot === "open" && typed.flags.has("--archived")) slot = "archived";
   return starting(
-    await slotCandidates(reader, slot, current, targetAlias(typed)),
+    await slotCandidates(
+      reader,
+      slot,
+      current,
+      slot === "actor" ? null : targetAlias(typed),
+    ),
   );
 }

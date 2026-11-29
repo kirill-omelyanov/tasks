@@ -306,11 +306,11 @@ With it, Tab completes:
 - `alias:` for each listed project, then that project's tasks;
 - group and task paths ending in `/` for the path of `new` and the destination of `move`,
   and group and task paths for `--scope`;
-- actors — the roster, then the names in use — for `assign`, `handoff`, `--as`, `--assign`
-  and `--actor`; the four levels for `priority` and `--priority`;
+- actors — the roster, then the names in use — for `assign`, `handoff`, `--as`, `--assign`,
+  `--actor` and `--by`; the four levels for `priority` and `--priority`;
 - the events the tree declares for `wait`, `--until`, `--event` and `events check`, and the
   keys of the project's own for `set`, `unset` and `--where`: after a task of a listed
-  project (`wait backend:x <Tab>`), that project's.
+  project (`wait backend:x <Tab>`), that project's, and its roster for `--by`.
 
 The scripts know nothing of the CLI: they hand the words typed so far to
 `tasks completion candidates -- <words…>` and show what it prints, one candidate per line

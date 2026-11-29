@@ -352,14 +352,16 @@ describe("completion candidates: the project's own keys", () => {
     ]);
   });
 
-  it("offers a listed project's events and keys after a task of that project", async () => {
+  it("offers a listed project's events, keys and roster after a task of that project", async () => {
     sandbox = await treeSandbox({
+      actors: { alice: "maintainer" },
       events: { landing: "the change is merged" },
       custom_fields: ["branch"],
       tasks: { a: {} },
       projects: { api: "../api" },
     });
     await sandbox.project("api", "../api", {
+      actors: { bob: "api maintainer" },
       events: { deploy: "the release is live" },
       custom_fields: ["ticket"],
       tasks: { x: {} },
@@ -368,6 +370,20 @@ describe("completion candidates: the project's own keys", () => {
     expect(await offered("pause", "api:x", "--until", "")).toEqual(["deploy"]);
     expect(await offered("set", "api:x", "")).toEqual(["ticket="]);
     expect(await offered("unset", "api:x", "")).toEqual(["ticket"]);
+    // The actor a wait there expects is one of that project's roster.
+    expect(await offered("wait", "api:x", "deploy", "--by", "")).toEqual([
+      "bob",
+    ]);
+    expect(
+      await offered("pause", "api:x", "--until", "deploy", "--by", ""),
+    ).toEqual(["bob"]);
+    // A task of the local tree keeps to its roster, and --as is this tree's.
+    expect(await offered("wait", "a", "landing", "--by", "")).toEqual([
+      "alice",
+    ]);
+    expect(await offered("wait", "api:x", "deploy", "--as", "")).toEqual([
+      "alice",
+    ]);
     // A task of the local tree keeps to the local tree's.
     expect(await offered("wait", "a", "")).toEqual(["landing"]);
     expect(await offered("set", "a", "")).toEqual(["branch="]);

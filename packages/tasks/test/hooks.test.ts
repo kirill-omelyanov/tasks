@@ -697,3 +697,72 @@ describe("hooks install and the session registry", () => {
     );
   });
 });
+
+describe("what counts as a tasks hook", () => {
+  it("is an invocation of tasks, not a hook that prints the words", async () => {
+    sandbox = await treeSandbox({ actors: { agent: null } });
+    const tip = command("printf '%s\\n' 'Tip: tasks hooks run Stop'");
+    const advice = command("echo 'Run tasks mine to see your work'");
+    await sandbox.write(
+      SETTINGS,
+      JSON.stringify({ hooks: { SessionStart: [advice], Stop: [tip] } }),
+    );
+    // Neither is ours: no notice asks to replace them.
+    const mine = await sandbox.runWith(
+      { env: { TASKS_ACTOR: "agent" } },
+      "mine",
+      "--json",
+    );
+    expect(mine.json<{ notices?: unknown }>().notices).toBeUndefined();
+
+    // Kept, even with --force, and ours added beside them.
+    const result = await install(sandbox, "--force", "--actor", "agent");
+    expect(result.code).toBe(ExitCode.Success);
+    const hooks = (await settings(sandbox)).hooks;
+    expect(hooks.SessionStart).toEqual([
+      advice,
+      ...(await documented("SessionStart")),
+    ]);
+    expect(hooks.Stop).toEqual([tip, ...(await documented("Stop"))]);
+  });
+
+  it("is found in command position, after assignments, through a path or a package runner", async () => {
+    sandbox = await treeSandbox({});
+    const ours = [
+      "TASKS_ACTOR=agent tasks hooks run Stop; [ $? -eq 4 ] && exit 2; exit 0",
+      "A=1 B='two words' /usr/local/bin/tasks hooks run Stop",
+      "npx --yes @speekl/tasks hooks run Stop",
+      "pnpm exec tasks hooks run Stop",
+      "pnpm --silent exec tasks hooks run Stop",
+      "yarn tasks hooks run Stop",
+      "bunx @speekl/tasks hooks run Stop",
+      "true && tasks hooks run Stop || exit 0",
+      "echo x | tasks hooks run Stop",
+      "(tasks hooks run Stop)",
+      'out="$(TASKS_ACTOR=agent tasks session-check --json)"; exit 0',
+      "out=`tasks session-check --json`",
+      "if true; then tasks session-check; fi",
+    ];
+    const theirs = [
+      "printf '%s\\n' 'Tip: tasks hooks run Stop'",
+      'echo "tasks hooks run Stop"',
+      "echo tasks hooks run Stop",
+      "my-tasks hooks run Stop",
+      "tasks hooks run SessionEnd",
+      "tasks --json hooks run Stop",
+      "npx prettier tasks hooks run Stop",
+      "# tasks hooks run Stop",
+    ];
+    for (const text of [...ours, ...theirs]) {
+      await sandbox.write(
+        SETTINGS,
+        JSON.stringify({ hooks: { Stop: [command(text)] } }),
+      );
+      const result = await install(sandbox, "--actor", "agent", "--json");
+      expect({ text, kept: result.json<HooksInstallJson>().kept }).toEqual({
+        text,
+        kept: ours.includes(text) ? ["Stop"] : [],
+      });
+    }
+  });
+});

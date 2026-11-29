@@ -107,22 +107,175 @@ function hooksOf(entry: unknown): unknown[] {
 /** How a tasks hook is written: for this CLI to run, or as an older one wrote it. */
 export type HookForm = "run" | "legacy";
 
+/** Stands for what a substitution yields: no word of a command is it. */
+const SUBSTITUTED = "\0";
+
+/** Words before the program that leave the next word in command position. */
+const RESERVED_LEADERS = new Set(["then", "do"]);
+
+/**
+ * The simple commands of a shell line, each as its words with the quotes
+ * removed, those inside a command substitution (`$(…)`, a backtick)
+ * included, as `sh` would run them. What a substitution yields counts as
+ * a word that matches nothing, and text inside quotes is a word, never a
+ * command. It reads enough of the shell's grammar to find who a command
+ * runs, no more: in doubt a command is somebody else's.
+ */
+function simpleCommands(line: string): string[][] {
+  const commands: string[][] = [];
+  let at = 0;
+
+  /** Read up to `stop` (or the end), collecting the commands met; returns after it. */
+  const sequence = (stop: ")" | "`" | null): void => {
+    let words: string[] = [];
+    let word: string | null = null;
+    let redirected = false;
+    const endWord = (): void => {
+      if (word !== null) {
+        if (redirected) redirected = false;
+        else words.push(word);
+      }
+      word = null;
+    };
+    const endCommand = (): void => {
+      endWord();
+      while (words.length > 0 && RESERVED_LEADERS.has(words[0]!)) {
+        words.shift();
+      }
+      if (words.length > 0) commands.push(words);
+      words = [];
+      redirected = false;
+    };
+    const substitution = (close: ")" | "`"): void => {
+      sequence(close);
+      word = (word ?? "") + SUBSTITUTED;
+    };
+    while (at < line.length) {
+      const char = line[at]!;
+      if (char === stop) {
+        at += 1;
+        endCommand();
+        return;
+      }
+      if (char === "\\") {
+        if (at + 1 < line.length && line[at + 1] !== "\n") {
+          word = (word ?? "") + line[at + 1];
+        }
+        at += 2;
+      } else if (char === "'") {
+        const end = line.indexOf("'", at + 1);
+        const close = end === -1 ? line.length : end;
+        word = (word ?? "") + line.slice(at + 1, close);
+        at = close + 1;
+      } else if (char === '"') {
+        word ??= "";
+        at += 1;
+        while (at < line.length && line[at] !== '"') {
+          const inner = line[at]!;
+          if (inner === "\\" && at + 1 < line.length) {
+            word += line[at + 1];
+            at += 2;
+          } else if (inner === "$" && line[at + 1] === "(") {
+            at += 2;
+            substitution(")");
+          } else if (inner === "`") {
+            at += 1;
+            substitution("`");
+          } else {
+            word += inner;
+            at += 1;
+          }
+        }
+        at += 1;
+      } else if (char === "$" && line[at + 1] === "(") {
+        at += 2;
+        substitution(")");
+      } else if (char === "$" && line[at + 1] === "{") {
+        const end = line.indexOf("}", at);
+        const close = end === -1 ? line.length : end + 1;
+        word = (word ?? "") + line.slice(at, close);
+        at = close;
+      } else if (char === "`") {
+        at += 1;
+        substitution("`");
+      } else if (char === "#" && word === null) {
+        while (at < line.length && line[at] !== "\n") at += 1;
+      } else if (";&|()\n".includes(char)) {
+        endCommand();
+        at += 1;
+      } else if (char === "<" || char === ">") {
+        // A redirection: its file descriptor and its target are no words.
+        if (word !== null && /^\d+$/.test(word)) word = null;
+        endWord();
+        while (at < line.length && "<>&|".includes(line[at]!)) at += 1;
+        redirected = true;
+      } else if (char === " " || char === "\t") {
+        endWord();
+        at += 1;
+      } else {
+        word = (word ?? "") + char;
+        at += 1;
+      }
+    }
+    endCommand();
+  };
+
+  sequence(null);
+  return commands;
+}
+
+/** The words after `tasks` when a simple command runs this CLI, else `null`. */
+function tasksArguments(words: string[]): string[] | null {
+  let at = 0;
+  while (at < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[at]!)) {
+    at += 1;
+  }
+  const skipOptions = (): void => {
+    while (at < words.length && words[at]!.startsWith("-")) at += 1;
+  };
+  const program = words[at];
+  if (program === undefined) return null;
+  at += 1;
+  if (program === "tasks" || program.endsWith("/tasks")) {
+    return words.slice(at);
+  }
+  if (program === "pnpm") {
+    skipOptions();
+    if (words[at] !== "exec") return null;
+    at += 1;
+  } else if (!["npx", "yarn", "bunx"].includes(program)) {
+    return null;
+  }
+  skipOptions();
+  const name = words[at];
+  if (name === "tasks" || /^@speekl\/tasks(?:@[^\s/]+)?$/.test(name ?? "")) {
+    return words.slice(at + 1);
+  }
+  return null;
+}
+
 /**
  * The form of a hook of `event`, or `null` when it is no tasks hook: one
  * that runs `tasks hooks run <Event>`, or one of an older install that runs
- * the event's subcommand inline (`tasks mine`, `tasks heartbeat`). The
- * program may be reached through a path or a package runner
- * (`./node_modules/.bin/tasks`, `npx @speekl/tasks`), as the guide's
- * adjustments write it.
+ * the event's subcommand inline (`tasks mine`, `tasks heartbeat`). Only an
+ * invocation counts: `tasks` in command position, after any assignments,
+ * reached by name, through a path (`./node_modules/.bin/tasks`) or a
+ * package runner (`npx @speekl/tasks`, `pnpm exec tasks`), as the guide's
+ * adjustments write it. A hook that merely prints the words is somebody
+ * else's.
  */
 function hookForm(event: HookEvent, hook: unknown): HookForm | null {
   if (!isRecord(hook) || typeof hook.command !== "string") return null;
-  const invokes = (what: string): boolean =>
-    new RegExp(String.raw`(?<![\w.-])tasks\s+${what}(?![\w-])`).test(
-      hook.command as string,
-    );
-  if (invokes(String.raw`hooks\s+run\s+${event}`)) return "run";
-  return invokes(LEGACY_SUBCOMMANDS[event]) ? "legacy" : null;
+  let form: HookForm | null = null;
+  for (const words of simpleCommands(hook.command)) {
+    const args = tasksArguments(words);
+    if (args === null) continue;
+    if (args[0] === "hooks" && args[1] === "run" && args[2] === event) {
+      return "run";
+    }
+    if (args[0] === LEGACY_SUBCOMMANDS[event]) form = "legacy";
+  }
+  return form;
 }
 
 function isTasksHook(event: HookEvent, hook: unknown): boolean {

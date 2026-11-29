@@ -64,10 +64,14 @@ upgrade. Tell the person, once, what each says; these are theirs to run, not
 yours, unless they ask.
 
 Below the `mine` document the hook prints the report of
-`tasks events check --every 12h --brief`: which waits on outside events have
-happened, with the evidence. The line headed `Your tasks` names that command;
-where it does, nothing below the document means that nothing waits, and you do
-not run the check again. Where it names `mine` alone, or without the hooks, run
+`tasks events check --every 12h --brief` (or the age the hook is given): which
+waits on outside events have happened, with the evidence. The line headed
+`Your tasks` names that command; where it does, nothing below the document
+means that nothing waits, and you do not run the check again. Where it says
+instead that the hook's configuration leaves the checks of events out, that is
+the project's choice, not an older hook: run `tasks events check` yourself
+before you act on a row that is `pending` or whose `yours` is `expected`.
+Where it names `mine` alone, or without the hooks, run
 `tasks events check --every 12h --brief` yourself after your claims and your
 inbox.
 

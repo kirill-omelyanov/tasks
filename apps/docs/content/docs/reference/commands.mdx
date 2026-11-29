@@ -256,21 +256,23 @@ standard input, takes the session from its `session_id`, and does the event's wo
 
 | Event          | Does                                                                                         |
 | -------------- | -------------------------------------------------------------------------------------------- |
-| `SessionStart` | Exports the session and the actor through `CLAUDE_ENV_FILE`, then prints the entry step: a line that says what follows, the document of `tasks mine --json` trimmed to the keys the entry decision reads, and the short report of [`tasks events check --every 12h --brief`](#tasks-events-check). All of it within the ten thousand characters Claude Code passes on. |
+| `SessionStart` | Exports the session and the actor through `CLAUDE_ENV_FILE`, then prints the entry step: a line that says what follows, the document of `tasks mine --json` trimmed to the keys the entry decision reads, and the short report of [`tasks events check --every 12h --brief`](#tasks-events-check), the age `--check-every` gives in place of `12h`. All of it within the ten thousand characters Claude Code passes on. |
 | `PostToolUse`  | Leaves the session's heartbeat in this tree and every listed one. Prints nothing.             |
 | `Stop`         | Exits `4`, with the instruction and the violations on standard error, when a task this session claims has no `state.md`; prints a `systemMessage` for a stale one; otherwise nothing. |
 | `SessionEnd`   | Marks the session ended, orphaning its claims at once. Prints nothing.                        |
 
 | Option                | Effect                                                                                  |
 | --------------------- | --------------------------------------------------------------------------------------- |
-| `--no-check`          | `SessionStart`: leave the report of `tasks events check` out, so that no command of the project runs. |
-| `--check-every <age>` | `SessionStart`: keep to a check's last run while it is younger than this (default `12h`). |
+| `--no-check`          | `SessionStart`: leave the report of `tasks events check` out, so that no command of the project runs. The line above the output says that the hook's configuration left the checks of events out and that `tasks events check` runs them. |
+| `--check-every <age>` | `SessionStart`: keep to a check's last run while it is younger than this (default `12h`); the line above the output names it. |
 | `--json`              | Answer in Claude Code's JSON output form and exit `0`: `hookSpecificOutput.additionalContext` for a session start, `decision: "block"` with its `reason` for a refused turn's end, `systemMessage` for a warning, `{}` when there is nothing to say. |
 
 A hook never fails a session. Where there is no tree, where the tree is one this version
 cannot read, where the input names no session, the command prints nothing and exits `0`;
 the only other exit code is the `4` of `Stop`, which the installed line turns into the `2`
-that keeps a turn from ending. An event that is none of the four is exit `2`.
+that keeps a turn from ending. An event that is none of the four is exit `2`, and so is a
+`--check-every` that is no age, before anything is read or run; the installed lines end in
+`exit 0`, so a harness is not troubled by either.
 
 ### `tasks completion`
 

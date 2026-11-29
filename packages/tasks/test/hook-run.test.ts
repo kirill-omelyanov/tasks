@@ -235,7 +235,7 @@ describe("hooks run SessionStart", () => {
     expect(await sandbox.read("check-runs.log")).toBe("ran\nran\n");
   });
 
-  it("leaves the report out with --no-check, and no command of the project runs", async () => {
+  it("leaves the report out with --no-check, says the hook's configuration did, and no command of the project runs", async () => {
     sandbox = await tree();
     const result = await hook(
       sandbox,
@@ -246,9 +246,54 @@ describe("hooks run SessionStart", () => {
       },
     );
     const { note, report } = parts(result.stdout);
-    // The line names `mine` alone: the agent then runs the check itself.
-    expect(note).not.toContain("tasks events check");
+    // In its own words, so it is not taken for the line of an older hook.
+    expect(note).toMatch(
+      / The hook's configuration leaves the checks of events out of this session start \(--no-check\), so nothing here says which awaited events have happened: tasks events check runs the checks\.$/,
+    );
+    expect(note).not.toContain("--every");
     expect(report).toEqual([]);
+    expect(await sandbox.exists("check-runs.log")).toBe(false);
+  });
+
+  it("names the age of a kept check the line gives, in its note and in the line of lines left out", async () => {
+    const waiting: TreeSpec["tasks"] = {};
+    for (let at = 0; at < 60; at += 1) {
+      waiting[`merged-${String(at).padStart(2, "0")}`] = {
+        waits: { for: "landing", by: "alice" },
+        extra: { pr: at },
+      };
+    }
+    sandbox = await tree({ ...TREE, tasks: { ...TREE.tasks, ...waiting } });
+    const result = await hook(
+      sandbox,
+      "SessionStart",
+      { session_id: "s1" },
+      { argv: ["--check-every", "2d"] },
+    );
+    const { note, report } = parts(result.stdout);
+    expect(note).toContain("tasks events check --every 2d --brief");
+    expect(note).not.toContain("12h");
+    expect(report.at(-1)).toMatch(
+      /^\d+ more lines of the report are not printed here: tasks events check --every 2d --brief prints them all\.$/,
+    );
+  });
+
+  it("refuses an age it cannot read as a usage error, before it does anything", async () => {
+    sandbox = await tree();
+    const envFile = path.join(sandbox.root, "claude-env");
+    const result = await hook(
+      sandbox,
+      "SessionStart",
+      { session_id: "s1" },
+      { argv: ["--check-every", "soon"], env: { CLAUDE_ENV_FILE: envFile } },
+    );
+    expect({ code: result.code, stdout: result.stdout }).toEqual({
+      code: 2,
+      stdout: "",
+    });
+    expect(result.stderr).toContain('Invalid --check-every "soon"');
+    expect(await sandbox.exists(envFile)).toBe(false);
+    expect(await sandbox.exists(".tasks/.locks/sessions")).toBe(false);
     expect(await sandbox.exists("check-runs.log")).toBe(false);
   });
 
@@ -266,22 +311,6 @@ describe("hooks run SessionStart", () => {
       expect(report).toEqual([]);
       await box.cleanup();
     }
-  });
-
-  it("says so where the report could not be made, since nothing after the document means nothing waits", async () => {
-    sandbox = await tree();
-    const result = await hook(
-      sandbox,
-      "SessionStart",
-      { session_id: "s1" },
-      {
-        argv: ["--check-every", "soon"],
-      },
-    );
-    expect(result.code).toBe(0);
-    expect(parts(result.stdout).report).toEqual([
-      "The report of tasks events check could not be made here: tasks events check shows why.",
-    ]);
   });
 
   it("never fails a session: nothing printed and exit 0 where there is no tree, or one it cannot read", async () => {

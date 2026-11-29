@@ -130,13 +130,17 @@ function sessionOf(input: string): string | null {
   return typeof id === "string" && ACTOR_PATTERN.test(id) ? id : null;
 }
 
-/** The line a session start prints above its output: what follows, as facts. */
-function sessionStartNote(check: boolean): string {
+/**
+ * The line a session start prints above its output: what follows, as
+ * facts. `every` is the age of a kept check in effect, as the hook's line
+ * gives it; `null` when the line leaves the checks out (`--no-check`).
+ */
+function sessionStartNote(every: string | null): string {
   const fields = SESSION_START_FIELDS.join(",");
   const mine = `Your tasks in this tree (tasks mine --json --fields ${fields}): the entry step, already run by the SessionStart hook for this tree, actor and session, so mine is not run again here. A claimed task is resumed with tasks resume <id> before new work; a task whose yours is inbox is assigned to you, and one whose yours is expected waits for a step of yours.`;
-  return check
-    ? `${mine} After the document comes the report of tasks events check --every ${SESSION_START_CHECK_EVERY} --brief, also already run: it is empty when nothing waits for an outside event, and a wait whose event has happened is ended on that evidence, as the rule of the event says.`
-    : mine;
+  return every === null
+    ? `${mine} The hook's configuration leaves the checks of events out of this session start (--no-check), so nothing here says which awaited events have happened: tasks events check runs the checks.`
+    : `${mine} After the document comes the report of tasks events check --every ${every} --brief, also already run: it is empty when nothing waits for an outside event, and a wait whose event has happened is ended on that evidence, as the rule of the event says.`;
 }
 
 /** A document whose rows stand one on a line: the same JSON, far fewer characters. */
@@ -201,6 +205,12 @@ export function fitDocument(
   return { text: dense, left: 0 };
 }
 
+/** How old a kept check may be: as the hook's line gives it, and in milliseconds. */
+interface Age {
+  text: string;
+  ms: number;
+}
+
 /** The tasks of the local tree in a span, in id order. */
 function localTasks(span: Span): DerivedTask[] {
   const local = span.trees.find(({ load }) => load.local);
@@ -220,17 +230,11 @@ const REPORT_ROOM = 1500;
  * line says so, since the note promises that nothing after the document
  * means nothing waits.
  */
-async function checkReport(
-  span: Span,
-  options: HookRunOptions,
-): Promise<string[]> {
+async function checkReport(span: Span, every: Age): Promise<string[]> {
   let lines: string[];
   try {
     const report = await checkTree(span.context.tree, localTasks(span), {
-      every: parseDuration(
-        options.checkEvery ?? SESSION_START_CHECK_EVERY,
-        "--check-every",
-      ),
+      every: every.ms,
       now: span.now,
     });
     const brief = renderCheckBrief(report);
@@ -244,7 +248,7 @@ async function checkReport(
   let room = REPORT_ROOM;
   for (const [at, line] of lines.entries()) {
     const rest = lines.length - at;
-    const more = `${rest} more lines of the report are not printed here: tasks events check --every ${SESSION_START_CHECK_EVERY} --brief prints them all.`;
+    const more = `${rest} more lines of the report are not printed here: tasks events check --every ${every.text} --brief prints them all.`;
     // The last line always fits: it is the count of the waits still open.
     if (rest > 1 && line.length + 1 > room - more.length - 1) {
       kept.push(more);
@@ -265,7 +269,7 @@ async function checkReport(
 async function sessionStart(
   command: Command,
   session: string,
-  options: HookRunOptions,
+  every: Age | null,
   json: boolean,
 ): Promise<void> {
   const envFile = process.env.CLAUDE_ENV_FILE;
@@ -281,14 +285,13 @@ async function sessionStart(
     await fs.appendFile(envFile, `${lines.join("\n")}\n`);
   }
 
-  const check = options.check !== false;
   const span = await openSpan(command, {}, false);
   const fields = SESSION_START_FIELDS.join(",");
-  const note = sessionStartNote(check);
+  const note = sessionStartNote(every?.text ?? null);
 
   // The report first: it is what needs action, and it is short. What it
   // takes is set aside before the document is fitted into the rest.
-  const report = check ? await checkReport(span, options) : [];
+  const report = every === null ? [] : await checkReport(span, every);
   const moreTasks = (left: number): string =>
     `${left} more of your tasks are not printed here, since a session start has room for the first ones only: tasks mine --json --fields ${fields} lists them all.`;
   const room =
@@ -386,6 +389,10 @@ export async function runHook(
   options: HookRunOptions = {},
 ): Promise<void> {
   const json = globalOptions(command).json === true;
+  // A line that gives a bad age is a usage error before anything is done:
+  // the installed line ends in `exit 0`, so no harness is troubled by it.
+  const text = options.checkEvery ?? SESSION_START_CHECK_EVERY;
+  const age: Age = { text, ms: parseDuration(text, "--check-every") };
   const session = sessionOf(await readInput());
   // A hook whose input names no session acts for no session: it does
   // nothing, so that it neither speaks for nor refuses a session it cannot
@@ -398,7 +405,12 @@ export async function runHook(
   try {
     switch (event) {
       case "SessionStart":
-        await sessionStart(command, session, options, json);
+        await sessionStart(
+          command,
+          session,
+          options.check === false ? null : age,
+          json,
+        );
         return;
       case "Stop":
         await stop(command, json);

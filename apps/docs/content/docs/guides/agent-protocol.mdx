@@ -116,8 +116,11 @@ left for you is in the task's files: `## Notes` of `task.md`, `design.md`, `stat
   report of [`tasks events check`](/docs/reference/commands#tasks-events-check): it says which waiting
   tasks' event has happened, with the evidence. With the harness hooks it is in your
   context already, below the `mine` document, when the note above it names
-  `tasks events check --every 12h --brief`: nothing there means that nothing waits, and you do not
-  run it again. Otherwise run that command yourself. For each, act as the event's
+  `tasks events check --every 12h --brief` (or the age the hook is given): nothing there means
+  that nothing waits, and you do not run it again. Where the note says the hook's
+  configuration left the checks of events out, run `tasks events check` yourself before you act
+  on a task that is `pending` or whose `yours` is `expected`. Otherwise run that command
+  yourself. For each, act as the event's
   description and rule say. When that finishes the task, finish it as any task: the
   documentation, then `tasks done <task> -m "merged as abc123 (#12); docs: none needed"`.
   When work remains, `tasks claim <task> -m "<the reason>"`. A check that failed concludes

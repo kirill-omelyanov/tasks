@@ -169,8 +169,8 @@ tree that declares no `events`, the report is empty, and `tasks events check` by
 the whole one. A check's last run is kept to while it is younger than twelve hours and
 covers every task waiting now, so a start, resume, clear or compaction does not run the
 project's commands again, and a check that failed or hung is not paid for a second time
-until then. The line above the output names both commands, so the agent knows that the
-report was made, also when it is empty.
+until then. The line above the output names both commands, and the age in effect, so the
+agent knows that the report was made, also when it is empty.
 
 Claude Code passes ten thousand characters of a hook's output on to the agent, and of
 anything longer only the beginning. The hook stays inside that. When the document does not
@@ -183,8 +183,8 @@ Two options change it, written into the line:
 
 | Option                | Effect                                                                                  |
 | --------------------- | --------------------------------------------------------------------------------------- |
-| `--no-check`          | Leave the report of `tasks events check` out: no command of the project runs at a session start, and the agent runs the check itself where the tree waits for outside events. |
-| `--check-every <age>` | Keep to a check's last run while it is younger than `<age>` instead of twelve hours.    |
+| `--no-check`          | Leave the report of `tasks events check` out: no command of the project runs at a session start. The line above the output says that the hook's configuration left the checks out, and the agent runs `tasks events check` itself before it acts on a task that waits for an outside event. |
+| `--check-every <age>` | Keep to a check's last run while it is younger than `<age>` instead of twelve hours; the line above the output names it. An age that does not read is a usage error, which the line's `exit 0` keeps from the harness. |
 
 <Callout type="warn" title="A check is code of the repository">
   An event's `check` is a command `config.yml` names, and this hook runs it at session

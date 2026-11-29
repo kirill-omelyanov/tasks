@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 
-import { afterEach, describe, expect, it } from "vitest";
+import yaml from "js-yaml";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Config } from "../src/core/config.js";
 import { parseConfigText, renderConfig } from "../src/core/config.js";
@@ -113,20 +114,130 @@ events:
     }
   });
 
-  it("refuses a name YAML reads as a number, quoting it as written, and keeps the configured order otherwise", () => {
-    for (const name of ["10", "001", "1e3", "0x1f", "0o7", '"22"']) {
+  it("refuses a name YAML reads as a number, quoted or not, naming it as written", () => {
+    // Every form the convention lists: digits alone, digits with an
+    // exponent, and 0x, 0o or 0b before digits of that base.
+    const names = [
+      "0",
+      "10",
+      "001",
+      "1e3",
+      "12e-5",
+      "0x1f",
+      "0o17",
+      "0b101",
+      '"22"',
+      "'1e3'",
+      "!!str 7",
+    ];
+    for (const name of names) {
       const error = usage(() =>
         v2(`version: 2\nevents:\n  ship: shipped\n  ${name}: a number\n`),
       );
-      const written = name.replaceAll('"', "");
-      expect(error.message, name).toContain(`event "${written}"`);
-      expect(error.message, name).toContain("read by YAML as a number");
+      const written = name.replace(/^!!str /, "").replace(/["']/g, "");
+      expect(error.message, name).toContain(
+        `event "${written}" is read by YAML as a number`,
+      );
+      expect(error.message, name).toContain(
+        `begin the name with a letter (pr-${written}).`,
+      );
       expect(error.details).toMatchObject({ file: FILE, key: "events" });
     }
+  });
+
+  it("takes a name that begins with a digit and is no number, in the configured order", () => {
+    const names = [
+      "2fa",
+      "1e",
+      "1e-",
+      "0x",
+      "0xg",
+      "0b2",
+      "0o8",
+      "1-2",
+      "007-bond",
+      "2026-12-01",
+      "true",
+      "null",
+    ];
     const config = v2(
-      "version: 2\nevents:\n  2fa: a second factor\n  ship: shipped\n  b10: the tenth build\n",
+      `version: 2\nevents:\n  ship: shipped\n${names.map((name) => `  ${name}: such a name\n`).join("")}  b10: the tenth build\n`,
     );
-    expect(Object.keys(config.events ?? {})).toEqual(["2fa", "ship", "b10"]);
+    expect(Object.keys(config.events ?? {})).toEqual(["ship", ...names, "b10"]);
+  });
+
+  it("judges a name as it is written, not as YAML reads it", () => {
+    // YAML gives each of these another spelling, which would pass.
+    for (const name of ["True", "NULL", "~", "FALSE"]) {
+      const error = usage(() =>
+        v2(`version: 2\nevents:\n  ${name}: not a name\n`),
+      );
+      expect(error.message, name).toContain(`event "${name}" must match`);
+    }
+    for (const name of ["1E3", "+10", "1.5", "1_000", "0x1F"]) {
+      const error = usage(() =>
+        v2(`version: 2\nevents:\n  ${name}: a number\n`),
+      );
+      expect(error.message, name).toContain(
+        `event "${name}" is read by YAML as a number`,
+      );
+      expect(error.message, name).toContain("begin the name with a letter.");
+    }
+  });
+
+  it("reads the names as written where the file carries a tag of its own", () => {
+    const tagged = [
+      "session_timeout_minutes: !!int 30\n",
+      "archive_resolved_after_days: !!float 30\n",
+      "scope: !!null\n",
+      "owners: !!null ~\n",
+    ];
+    for (const line of tagged) {
+      const error = usage(() =>
+        v2(`version: 2\n${line}events:\n  ship: shipped\n  001: a number\n`),
+      );
+      expect(error.message, line).toContain(
+        'event "001" is read by YAML as a number',
+      );
+    }
+    const error = usage(() =>
+      v2("version: 2\nevents:\n  ship: shipped\n  !!int 001: a number\n"),
+    );
+    expect(error.message).toContain('event "001" is read by YAML as a number');
+  });
+
+  it("refuses a number even where the names as written are out of reach", () => {
+    const load = yaml.load.bind(yaml);
+    const spy = vi.spyOn(yaml, "load").mockImplementation((text, options) => {
+      // The read that types the file, and the one that asks about a name.
+      if (options === undefined || options.schema === yaml.JSON_SCHEMA) {
+        return load(text, options);
+      }
+      throw new Error("the names as written cannot be read");
+    });
+    try {
+      for (const [name, read] of [
+        ["001", "1"],
+        ["10", "10"],
+        ["1e3", "1000"],
+        ["0x1f", "31"],
+      ]) {
+        const error = usage(() =>
+          v2(`version: 2\nevents:\n  ship: shipped\n  ${name}: a number\n`),
+        );
+        expect(error.message, name).toContain(
+          `event "${read}" is read by YAML as a number`,
+        );
+      }
+      expect(
+        Object.keys(
+          v2("version: 2\nevents:\n  ship: shipped\n  2fa: a factor\n")
+            .events ?? {},
+        ),
+      ).toEqual(["ship", "2fa"]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("refuses an entry it cannot read", () => {

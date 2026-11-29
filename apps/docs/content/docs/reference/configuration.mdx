@@ -306,8 +306,10 @@ events:
 The outside events this tree's tasks may wait for: a commit, a merge, a deploy, an answer
 given in chat, a third party's reply. The CLI knows none of them. The tree names its own and
 says, in one line each, what counts as the event having happened. Names match
-`^[a-z0-9][a-z0-9-]*$`, and a name YAML reads as a number (`10`, `001`, `1e3`) is refused:
-YAML would change its spelling and its place in the list. An entry is that line, or a mapping:
+`^[a-z0-9][a-z0-9-]*$` as they are written, and a name YAML reads as a number (`10`, `001`,
+`1e3`, `0x1f`) is refused, quoted or not: YAML would change its spelling and its place in the
+list. Begin such a name with a letter (`pr-10`); `2fa` is a name like any other. An entry is
+that line, or a mapping:
 
 - `description`: the rule in plain words — who makes the event happen, how it is
   recognised, what follows.

@@ -189,6 +189,17 @@ function relativeEntry(
 }
 
 /**
+ * The failsafe schema, which gives no scalar a type, with the tags of the
+ * JSON schema known to it as text: an `!!int 30` anywhere in the file must
+ * not put the names as written out of reach.
+ */
+const AS_WRITTEN_SCHEMA = yaml.FAILSAFE_SCHEMA.extend(
+  ["null", "bool", "int", "float"].map(
+    (type) => new yaml.Type(`tag:yaml.org,2002:${type}`, { kind: "scalar" }),
+  ),
+);
+
+/**
  * The keys of a mapping such as `actors:` as written, before YAML typing:
  * `007` or `True` reads as a number or a boolean under the JSON schema and
  * comes back as `7` or `true`, a name nobody typed. Compared against the
@@ -196,7 +207,7 @@ function relativeEntry(
  */
 function rawKeys(source: string, key: string): string[] {
   try {
-    const raw = yaml.load(source, { schema: yaml.FAILSAFE_SCHEMA });
+    const raw = yaml.load(source, { schema: AS_WRITTEN_SCHEMA });
     if (!isMapping(raw) || !isMapping(raw[key])) return [];
     return Object.keys(raw[key]);
   } catch {
@@ -210,6 +221,31 @@ function readsAsNumber(text: string): boolean {
     return typeof yaml.load(text) === "number";
   } catch {
     return false;
+  }
+}
+
+/**
+ * Refuse what the convention does not take for the name of an event. A name
+ * YAML reads as a number comes back spelt otherwise (`001` as `1`) and, as a
+ * number-like key, moved ahead of the others; quoted it would keep its
+ * spelling in this file and lose it in the next one written by hand, so it
+ * is refused either way.
+ */
+function assertEventName(file: string, name: string): void {
+  if (readsAsNumber(name)) {
+    const example = SEGMENT_PATTERN.test(name) ? ` (pr-${name})` : "";
+    throw invalid(
+      file,
+      `event "${name}" is read by YAML as a number, which would change its spelling and its place in the list: begin the name with a letter${example}.`,
+      "events",
+    );
+  }
+  if (!SEGMENT_PATTERN.test(name)) {
+    throw invalid(
+      file,
+      `event "${name}" must match ${SEGMENT_PATTERN.source}.`,
+      "events",
+    );
   }
 }
 
@@ -529,17 +565,9 @@ function parseV2(
   if (Object.hasOwn(doc, "events")) {
     const events = doc.events;
     config.events = Object.create(null) as Record<string, EventEntry>;
-    // A name YAML reads as a number comes back spelt otherwise (`001` as
-    // `1`) and, as a number-like key, moved ahead of the others.
-    for (const name of rawEvents) {
-      if (readsAsNumber(name)) {
-        throw invalid(
-          file,
-          `event "${name}" is read by YAML as a number, which would change its spelling and its place in the list: give the event a name with a letter in it (pr-${name}).`,
-          "events",
-        );
-      }
-    }
+    // A name is judged as it is written: YAML gives `True` or `~` another
+    // spelling, one that would pass.
+    for (const name of rawEvents) assertEventName(file, name);
     if (events !== null && events !== undefined) {
       if (!isMapping(events)) {
         throw invalid(
@@ -549,13 +577,9 @@ function parseV2(
         );
       }
       for (const [name, value] of Object.entries(events)) {
-        if (!SEGMENT_PATTERN.test(name)) {
-          throw invalid(
-            file,
-            `event "${name}" must match ${SEGMENT_PATTERN.source}.`,
-            "events",
-          );
-        }
+        // And as it is read, should the names as written be out of reach: a
+        // number is one under either spelling.
+        assertEventName(file, name);
         config.events[name] = eventEntry(file, name, value);
       }
     }

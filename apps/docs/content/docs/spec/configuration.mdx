@@ -100,9 +100,12 @@ Empty or absent, the key asks nothing.
 the tree, a third party's reply. This convention knows none of them. Each tree names its own
 and says, in plain words, what counts as the event having happened and what follows.
 
-Each key matches `^[a-z0-9][a-z0-9-]*$`, like a key of `docs`; a key that YAML reads as a number
-(`10`, `001`, `1e3`, quoted or not) MUST be rejected as a usage error, since a parser would
-change its spelling or its place in the configured order. A value is a one-line
+Each key matches `^[a-z0-9][a-z0-9-]*$`, like a key of `docs`, and MUST be judged as it is
+written: `True`, which YAML reads as `true`, is not the name of an event. A key that a YAML
+parser may read as a number MUST be rejected as a usage error, quoted or not, since a parser
+would change its spelling or its place in the configured order: digits alone (`10`, `001`),
+digits followed by `e` or `e-` and digits (`1e3`, `12e-5`), and `0x`, `0o` or `0b` before
+digits of that base (`0x1f`, `0o17`, `0b101`). A value is a one-line
 description or nothing, or a mapping with `description` and the OPTIONAL `rule` and `check`;
 any other key in it MUST be rejected as a usage error.
 

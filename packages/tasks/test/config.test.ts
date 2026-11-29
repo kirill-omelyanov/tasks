@@ -130,6 +130,14 @@ actors:
       expect(
         usage(() => v2(`version: 2\nactors:\n  ${raw}: someone\n`)).message,
       ).toContain(`actor "${raw}" is read by YAML as`);
+      // A tag of the file's own elsewhere does not hide how the name is written.
+      expect(
+        usage(() =>
+          v2(
+            `version: 2\nsession_timeout_minutes: !!int 30\nactors:\n  ${raw}: someone\n`,
+          ),
+        ).message,
+      ).toContain(`actor "${raw}" is read by YAML as`);
     }
     const config = v2('version: 2\nactors:\n  "007": someone\n  "true":\n');
     expect(Object.entries(config.actors)).toEqual([

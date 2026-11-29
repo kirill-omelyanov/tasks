@@ -259,7 +259,7 @@ its rule in one line, or as `{ description, rule, check }`: `rule` is where the
 rule is written, `check` a command of the project that tells whether the event
 has happened. The key declares by being there, even empty; without it no task
 waits and the commands of a wait are usage errors. An event name YAML reads as
-a number (`10`, `001`) is refused.
+a number (`10`, `001`, `1e3`) is refused, quoted or not: begin it with a letter.
 
 Two commands run a check, `tasks events check` and the session-start hook
 (`tasks hooks run SessionStart`, unless given `--no-check`), which prints the

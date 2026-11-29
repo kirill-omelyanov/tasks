@@ -1237,7 +1237,10 @@ set and the frontmatter comes back in canonical form; there is no transition.
 The editor works on a copy, with no lock held, since an editing session can last minutes.
 The write-back takes the lock and is **refused with `body-changed`** (exit `4`) when the
 body changed meanwhile — a `note`, another edit, a hand edit — so nobody's text is
-overwritten; your edit is kept in a file the error names (`details.kept`). An unchanged
+overwritten; your edit is kept in a file the error names (`details.kept`). The write goes
+to the task the editor was opened for, looked up again by its full id, never by the
+argument: a task deleted, moved or archived meanwhile is not found (exit `3`), nothing is
+written, and your edit is kept the same way. An unchanged
 save writes nothing and says so; an empty one is refused (exit `2`), and so is a missing
 editor; an editor that exits non-zero abandons the edit (`editor`, exit `4`).
 
@@ -1427,7 +1430,9 @@ set; with exit `4` when the write is not yours to make (`authorization`: a live 
 its claimant's, an unclaimed assigned task its assignee's; `--force` overrides it, and
 unlike a forced transition a forced `state` write leaves no log entry), when the editor
 exits non-zero (`editor`; nothing is written), or when `state.md` changed while you edited
-(`state-changed`; your text is kept, and the error says where).
+(`state-changed`; your text is kept, and the error says where). The write goes to the task
+the argument named when the command started: one deleted, moved or archived meanwhile is not
+found (exit `3`), and your text is kept as well.
 
 ### `tasks log`
 

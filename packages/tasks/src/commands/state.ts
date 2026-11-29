@@ -4,7 +4,6 @@ import { Command } from "commander";
 
 import type { CommandContext } from "../context.js";
 import { openContext } from "../context.js";
-import type { Addressed } from "../core/archive.js";
 import { addressTree, authorize, displayPath } from "../core/archive.js";
 import { withMutation } from "../core/mutate.js";
 import { resolveTaskArg } from "../core/tree.js";
@@ -12,6 +11,8 @@ import { STATE_FILENAME } from "../core/types.js";
 import { readState, writeState } from "../core/workspace.js";
 import { TaskError } from "../errors.js";
 import { emitJson, ui, uiErr, writeErr, writeOut } from "../output.js";
+import type { EditedTask } from "./edit.js";
+import { editedTask } from "./edit.js";
 import type { EditTarget } from "./editor.js";
 import { discardEdit, editInEditor, keptEdit } from "./editor.js";
 
@@ -65,17 +66,18 @@ function assertNotEmpty(content: string): void {
 
 async function writeResumePoint(
   context: CommandContext,
-  addressed: Addressed,
+  target: EditedTask,
   content: string,
   options: StateOptions,
   /** The `state.md` the editor started from, `undefined` without --edit. */
   basis: string | null | undefined,
 ): Promise<StateResult> {
-  const { load, path: taskPath } = addressed;
   // No transition, no log entry, no manifest change. index.md is refreshed
-  // as after any write: whether state.md exists decides `parked`.
-  return withMutation(context, load, async (fresh) => {
-    const task = resolveTaskArg(fresh.tree, taskPath);
+  // as after any write: whether state.md exists decides `parked`. The task
+  // is the one the argument resolved to before input was read or the editor
+  // opened, looked up again by its id.
+  return withMutation(context, target.load, async (fresh) => {
+    const task = editedTask(context, fresh.load, target.id);
     const shown = context.projects.qualify(fresh.load, task.id);
     // The fence: re-checked inside the lock, so a session whose claim was
     // taken over learns of it here instead of overwriting the new
@@ -131,6 +133,7 @@ export function stateCommand(): Command {
         command: "state",
       });
 
+      const target = { load: addressed.load, id: task.id };
       let result: StateResult;
       if (options.edit === true) {
         const basis = await readState(task.dir);
@@ -144,7 +147,7 @@ export function stateCommand(): Command {
         try {
           result = await writeResumePoint(
             context,
-            addressed,
+            target,
             edited.content,
             options,
             basis,
@@ -167,7 +170,7 @@ export function stateCommand(): Command {
         assertNotEmpty(content);
         result = await writeResumePoint(
           context,
-          addressed,
+          target,
           content,
           options,
           undefined,

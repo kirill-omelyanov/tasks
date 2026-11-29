@@ -4,7 +4,7 @@ import { Command } from "commander";
 
 import type { CommandContext } from "../context.js";
 import { openContext } from "../context.js";
-import type { Addressed, Authorization } from "../core/archive.js";
+import type { Authorization } from "../core/archive.js";
 import {
   addressTree,
   authorize,
@@ -13,7 +13,9 @@ import {
 } from "../core/archive.js";
 import { normalizeBody } from "../core/frontmatter.js";
 import { withMutation } from "../core/mutate.js";
-import { resolveTaskArg, writeTask } from "../core/tree.js";
+import type { LoadedTree } from "../core/projects.js";
+import type { Task } from "../core/task.js";
+import { findTask, resolveTaskArg, writeTask } from "../core/tree.js";
 import { TASK_FILENAME } from "../core/types.js";
 import {
   appendLogEntry,
@@ -86,6 +88,29 @@ function passedOver(authorization: Authorization): string | null {
       );
 }
 
+/** The task an editor was opened for: its tree, and its id there. */
+export interface EditedTask {
+  load: LoadedTree;
+  /** The id the argument resolved to before the editor opened. */
+  id: string;
+}
+
+/**
+ * The task an editor was opened for, as `load` holds it now: looked up by
+ * the id the argument resolved to, exactly, never by the argument again (a
+ * task that came to match it meanwhile is another task). One that is gone
+ * (deleted, moved, archived) is not found.
+ */
+export function editedTask(
+  context: CommandContext,
+  load: LoadedTree,
+  id: string,
+): Task {
+  return findTask(load.tree, id, (value) =>
+    context.projects.qualify(load, value),
+  );
+}
+
 /**
  * Replace the task's body with `body`, under the lock, when the body is
  * still the `basis` the editor started from: a writer that changed it
@@ -100,14 +125,13 @@ function passedOver(authorization: Authorization): string | null {
  */
 export async function writeBody(
   context: CommandContext,
-  addressed: Addressed,
+  target: EditedTask,
   body: string,
   basis: string,
   options: { force?: boolean; authorized?: boolean } = {},
 ): Promise<BodyWrite> {
-  const { load, path: taskPath } = addressed;
-  return withMutation(context, load, async (fresh) => {
-    const task = resolveTaskArg(fresh.tree, taskPath);
+  return withMutation(context, target.load, async (fresh) => {
+    const task = editedTask(context, fresh.load, target.id);
     const shown = context.projects.qualify(fresh.load, task.id);
     const authorization =
       options.authorized === true
@@ -187,9 +211,13 @@ export function editCommand(): Command {
       const changed = body !== basis;
       if (changed) {
         try {
-          await writeBody(context, addressed, body, basis, {
-            force: options.force,
-          });
+          await writeBody(
+            context,
+            { load: addressed.load, id: task.id },
+            body,
+            basis,
+            { force: options.force },
+          );
         } catch (err) {
           // The editor's copy stays, so the person's text is never lost.
           throw keptEdit(err, edited.file);

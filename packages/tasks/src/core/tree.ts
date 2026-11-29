@@ -452,20 +452,26 @@ export function isGroup(tree: Tree, id: string): boolean {
 /**
  * The live task at exactly `id`. A malformed manifest is a conflict (it must
  * be fixed by hand); a path that exists only in `.archive/` is not found,
- * with `details.archived`.
+ * with `details.archived`. `qualify` names the id as output does, with the
+ * alias of a listed project.
  */
-export function findTask(tree: Tree, id: string): Task {
+export function findTask(
+  tree: Tree,
+  id: string,
+  qualify: (id: string) => string = (value) => value,
+): Task {
   const task = tree.byId.get(id);
   if (task) return task;
   const broken = tree.malformedById.get(id);
   if (broken) throw malformedError(broken);
+  const shown = qualify(id);
   if (isReservedPath(tree, id)) {
     throw TaskError.notFound(
-      `${id} is archived. Read it with \`tasks show --archived ${id}\`; \`tasks restore ${id}\` brings it back.`,
-      { id, archived: true },
+      `${shown} is archived. Read it with \`tasks show --archived ${shown}\`; \`tasks restore ${shown}\` brings it back.`,
+      { id: shown, archived: true },
     );
   }
-  throw TaskError.notFound(`No task "${id}".`, { id });
+  throw TaskError.notFound(`No task "${shown}".`, { id: shown });
 }
 
 /** The archived task at exactly `id`. */

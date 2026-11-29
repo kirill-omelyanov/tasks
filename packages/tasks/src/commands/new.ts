@@ -23,7 +23,6 @@ import {
   descendantsOf,
   isGroup,
   malformedDescendantsOf,
-  resolveTaskArg,
   taskDir,
   writeTask,
 } from "../core/tree.js";
@@ -46,7 +45,7 @@ import {
   ui,
   writeOut,
 } from "../output.js";
-import { BODY_EDIT, editedBody, writeBody } from "./edit.js";
+import { BODY_EDIT, editedBody, editedTask, writeBody } from "./edit.js";
 import {
   discardEdit,
   editInEditor,
@@ -210,8 +209,11 @@ async function editNewBody(
   context: CommandContext,
   addressed: Addressed,
 ): Promise<boolean> {
-  const task = resolveTaskArg(
-    context.projects.latest(addressed.load).tree,
+  // The path is the new task's id, in full: looked up exactly, here and
+  // after the editor closes.
+  const task = editedTask(
+    context,
+    context.projects.latest(addressed.load),
     addressed.path,
   );
   const basis = task.body;
@@ -223,9 +225,10 @@ async function editNewBody(
     await discardEdit(edit.dir);
     throw err;
   }
+  const target = { load: addressed.load, id: task.id };
   if (body !== basis) {
     try {
-      await writeBody(context, addressed, body, basis, { authorized: true });
+      await writeBody(context, target, body, basis, { authorized: true });
     } catch (err) {
       throw keptEdit(err, edit.file);
     }

@@ -1,0 +1,134 @@
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+
+import { normalizeBody, safeParseTaskFile } from "../src/core/frontmatter.js";
+import { taskBodyTemplate } from "../src/core/templates.js";
+import { TASKS_DIRNAME } from "../src/core/types.js";
+import type { ChildResult } from "./built-bin.js";
+import { buildBin, runDetached } from "./built-bin.js";
+import type { TreeSpec } from "./fixtures.js";
+import { writeTree } from "./fixtures.js";
+
+/**
+ * An editor that is open while other commands run: `tasks edit`, `new
+ * --edit` and `state --edit` run as child processes, and the stand-in editor
+ * runs the CLI itself before it saves, as a person's second terminal would.
+ */
+
+let bin: string;
+let removeBin: () => Promise<void>;
+let root: string | undefined;
+
+beforeAll(async () => {
+  ({ bin, remove: removeBin } = await buildBin());
+}, 60_000);
+
+afterAll(async () => {
+  await removeBin();
+});
+
+afterEach(async () => {
+  if (root !== undefined) await fs.rm(root, { recursive: true, force: true });
+  root = undefined;
+});
+
+interface ErrorJson {
+  error: { code: string; message: string; details?: Record<string, unknown> };
+}
+
+/** A project holding `spec`, in a directory of its own. */
+async function project(spec: TreeSpec): Promise<string> {
+  root = await fs.realpath(
+    await fs.mkdtemp(path.join(os.tmpdir(), "agent-tasks-editor-")),
+  );
+  const dir = path.join(root, "repo");
+  await writeTree(path.join(dir, TASKS_DIRNAME), spec);
+  return dir;
+}
+
+/**
+ * The editor as a command line: it runs `tasks <args>` in `dir`, then saves
+ * `content` (nothing, when it is `undefined`) and exits 0.
+ */
+async function editorRunning(
+  dir: string,
+  args: string[],
+  content?: string,
+): Promise<Record<string, string | undefined>> {
+  const script = path.join(root!, "editor.sh");
+  const quoted = args.map((arg) => `'${arg}'`).join(" ");
+  const save = content === undefined ? "" : `printf '%s' '${content}' > "$1"\n`;
+  await fs.writeFile(
+    script,
+    `#!/bin/sh\n(cd '${dir}' && '${process.execPath}' '${bin}' ${quoted}) >/dev/null 2>&1\n${save}`,
+  );
+  return { VISUAL: `sh ${script}`, EDITOR: undefined };
+}
+
+function bodyOf(source: string): string {
+  const parsed = safeParseTaskFile(source);
+  if (!parsed.ok) throw new Error(parsed.message);
+  return parsed.body;
+}
+
+function read(dir: string, relative: string): Promise<string> {
+  return fs.readFile(path.join(dir, TASKS_DIRNAME, relative), "utf8");
+}
+
+function errorOf(result: ChildResult): ErrorJson["error"] {
+  return (JSON.parse(result.stderr) as ErrorJson).error;
+}
+
+/** The body `tasks new <path> Same` scaffolds. */
+const SAME = normalizeBody(taskBodyTemplate("Same", null));
+
+describe("an editor open while other commands run", () => {
+  it("edit writes to the task it opened, not to one that came to match the argument", async () => {
+    const dir = await project({ tasks: { "p/x": { body: SAME } } });
+    const env = await editorRunning(dir, ["new", "x", "Same"], "Changed body");
+    const result = await runDetached(bin, dir, ["edit", "x", "--json"], env);
+    expect(result.stderr).toBe("");
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ id: "p/x" });
+    expect(bodyOf(await read(dir, "p/x/task.md"))).toBe("Changed body");
+    // The task that appeared meanwhile is as `new` made it.
+    expect(bodyOf(await read(dir, "x/task.md"))).toBe(SAME);
+  });
+
+  it("edit refuses a task deleted meanwhile as not found, writes nothing and keeps the edit", async () => {
+    const dir = await project({
+      tasks: { "p/x": { body: SAME }, "q/x": { body: SAME } },
+    });
+    const env = await editorRunning(dir, ["delete", "p/x"], "Changed body");
+    const result = await runDetached(bin, dir, ["edit", "p/x", "--json"], env);
+    expect(result.code).toBe(3);
+    expect(result.stdout).toBe("");
+    const error = errorOf(result);
+    expect(error.code).toBe("NOT_FOUND");
+    expect(error.details).toMatchObject({ id: "p/x" });
+    const kept = String(error.details?.kept);
+    expect(error.message).toBe(`No task "p/x". Your edit is kept at ${kept}.`);
+    expect(await fs.readFile(kept, "utf8")).toBe("Changed body");
+    await fs.rm(path.dirname(kept), { recursive: true, force: true });
+    expect(bodyOf(await read(dir, "q/x/task.md"))).toBe(SAME);
+  });
+
+  it("state --edit writes the resume point of the task it opened", async () => {
+    const dir = await project({ tasks: { "p/x": {} } });
+    const env = await editorRunning(dir, ["new", "x", "Other"], "## Next\n");
+    const result = await runDetached(
+      bin,
+      dir,
+      ["state", "x", "--edit", "--json"],
+      env,
+    );
+    expect(result.stderr).toBe("");
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ id: "p/x" });
+    expect(await read(dir, "p/x/state.md")).toBe("## Next\n");
+    await expect(read(dir, "x/state.md")).rejects.toThrow();
+  });
+});

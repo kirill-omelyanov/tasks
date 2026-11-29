@@ -4,13 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { build } from "tsup";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { VERSION } from "../src/cli.js";
 import type { CollectionJson } from "../src/core/types.js";
 import { ACTOR_ENV, SESSION_ENV, TASKS_DIRNAME } from "../src/core/types.js";
 import { ExitCode } from "../src/errors.js";
+import { buildBin } from "./built-bin.js";
 import type { TaskSpec } from "./fixtures.js";
 import { writeTree } from "./fixtures.js";
 
@@ -33,7 +32,7 @@ const DESCRIPTORS = 256;
 const WIDE = 600;
 
 let root: string;
-let outDir: string;
+let removeBin: () => Promise<void>;
 let bin: string;
 let project: string;
 
@@ -108,27 +107,7 @@ beforeAll(async () => {
   root = await fs.realpath(
     await fs.mkdtemp(path.join(os.tmpdir(), "agent-tasks-bin-")),
   );
-  // The bundle as `tsup.config.ts` ships it, dependencies external, so it
-  // is built under the package's node_modules, where they resolve from.
-  const cache = fileURLToPath(
-    new URL("../node_modules/.cache/", import.meta.url),
-  );
-  await fs.mkdir(cache, { recursive: true });
-  outDir = await fs.mkdtemp(path.join(cache, "tasks-bin-"));
-  await build({
-    entry: [fileURLToPath(new URL("../src/index.ts", import.meta.url))],
-    tsconfig: fileURLToPath(new URL("../tsconfig.json", import.meta.url)),
-    outDir,
-    format: ["esm"],
-    target: "node20",
-    platform: "node",
-    define: { __PKG_VERSION__: JSON.stringify(VERSION) },
-    config: false,
-    clean: false,
-    sourcemap: false,
-    silent: true,
-  });
-  bin = path.join(outDir, "index.js");
+  ({ bin, remove: removeBin } = await buildBin());
 
   project = path.join(root, "repo");
   const tasks: Record<string, TaskSpec> = {};
@@ -140,7 +119,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await fs.rm(root, { recursive: true, force: true });
-  await fs.rm(outDir, { recursive: true, force: true });
+  await removeBin();
 });
 
 describe("the bin", () => {

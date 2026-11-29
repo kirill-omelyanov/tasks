@@ -87,6 +87,40 @@ describe("compareVersions", () => {
     expect(compareVersions("2.0.0 1", "1.0.0")).toBeNull();
     expect(compareVersions("2.0.0+build.7", "2.0.0")).toBe(0);
   });
+
+  it("reads a version by the whole grammar of semantic versioning", () => {
+    // Pre-releases and builds as the grammar has them.
+    for (const valid of [
+      "2.0.0-rc.1",
+      "2.0.0-0",
+      "2.0.0-alpha-1.x-y",
+      "2.0.0-0a.01b",
+      "2.0.0+build.7",
+      "2.0.0+001",
+      "2.0.0-rc.1+build.7",
+      "2.0.0-rc+-",
+    ]) {
+      expect(compareVersions(valid, "1.0.0"), valid).toBe(1);
+    }
+    // Empty identifiers, characters outside the grammar, leading zeroes.
+    for (const invalid of [
+      "2.0.0-..",
+      "2.0.0+++",
+      "2.0.0-",
+      "2.0.0+",
+      "2.0.0-rc..1",
+      "2.0.0-rc.",
+      "2.0.0+b..7",
+      "2.0.0-rc+b+c",
+      "2.0.0-rc_1",
+      "2.0.0-01",
+      "02.0.0",
+      "2.00.0",
+      "2.0.01",
+    ]) {
+      expect(compareVersions(invalid, "1.0.0"), invalid).toBeNull();
+    }
+  });
 });
 
 describe("hooks an older version wrote", () => {
@@ -299,28 +333,53 @@ describe("the skill of another version", () => {
     expect(await sandbox.read(entry)).not.toBe("the newer skill\n");
   });
 
-  it("reads a stamp that is not a whole version as no stamp", async () => {
-    sandbox = await withSkill();
-    await sandbox.write(STAMP, "2.0.0oops\n");
-    const entry = `${SKILL_DIR}/SKILL.md`;
-    // Neither a newer CLI nor a refusal: an older install of unknown age.
-    expect(await noticesOf(sandbox)).toBeUndefined();
-    await sandbox.write(entry, "an edited skill\n");
-    expect(await noticesOf(sandbox)).toEqual([
-      {
-        kind: "skill-outdated",
-        message: `The skill in .claude/skills/tasks was installed by an older tasks, and this tasks (${VERSION}) ships another. A person runs \`tasks skill install --force\` to refresh it.`,
-        command: "tasks skill install --force",
-      },
-    ]);
-    const refreshed = await agent(
-      sandbox,
-      "skill",
-      "install",
-      "--force",
-      "--json",
-    );
-    expect(refreshed.code, refreshed.stderr).toBe(0);
-    expect(await sandbox.read(STAMP)).toBe(`${VERSION}\n`);
-  });
+  it.each(["2.0.0oops", "2.0.0-..", "2.0.0+++"])(
+    "reads a stamp that is not a whole version (%s) as no stamp",
+    async (stamp) => {
+      sandbox = await withSkill();
+      await sandbox.write(STAMP, `${stamp}\n`);
+      const entry = `${SKILL_DIR}/SKILL.md`;
+      // Neither a newer CLI nor a refusal: an older install of unknown age.
+      expect(await noticesOf(sandbox)).toBeUndefined();
+      await sandbox.write(entry, "an edited skill\n");
+      expect(await noticesOf(sandbox)).toEqual([
+        {
+          kind: "skill-outdated",
+          message: `The skill in .claude/skills/tasks was installed by an older tasks, and this tasks (${VERSION}) ships another. A person runs \`tasks skill install --force\` to refresh it.`,
+          command: "tasks skill install --force",
+        },
+      ]);
+      const refreshed = await agent(
+        sandbox,
+        "skill",
+        "install",
+        "--force",
+        "--json",
+      );
+      expect(refreshed.code, refreshed.stderr).toBe(0);
+      expect(await sandbox.read(STAMP)).toBe(`${VERSION}\n`);
+    },
+  );
+
+  it.each(["99.0.0-rc.1", "99.0.0+build.7", "99.0.0-rc.1+build.7"])(
+    "reads a newer stamp with a pre-release or build (%s) as newer",
+    async (stamp) => {
+      sandbox = await withSkill();
+      await sandbox.write(STAMP, `${stamp}\n`);
+      const refused = await agent(
+        sandbox,
+        "skill",
+        "install",
+        "--force",
+        "--json",
+      );
+      expect(refused.code).toBe(4);
+      expect(
+        refused.json<{ error: { details: object } }>().error.details,
+      ).toMatchObject({ kind: "newer-skill", installed: stamp });
+      expect(await noticesOf(sandbox)).toMatchObject([
+        { kind: "cli-outdated" },
+      ]);
+    },
+  );
 });

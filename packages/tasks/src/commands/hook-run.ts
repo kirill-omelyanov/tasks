@@ -292,6 +292,7 @@ const REPORT_ROOM = 1500;
  */
 async function checkReport(span: Span, every: Age): Promise<string[]> {
   let lines: string[];
+  let closing: number;
   try {
     const report = await checkTree(span.context.tree, localTasks(span), {
       every: every.ms,
@@ -299,25 +300,31 @@ async function checkReport(span: Span, every: Age): Promise<string[]> {
     });
     const brief = renderCheckBrief(report);
     lines = brief === "" ? [] : brief.split("\n");
+    // The closing lines, the count of the waits still open and the one on
+    // manifests that could not be read, are always printed.
+    closing = (report.open > 0 ? 1 : 0) + (report.malformed.length > 0 ? 1 : 0);
   } catch {
     return [
       "The report of tasks events check could not be made here: tasks events check shows why.",
     ];
   }
+  const rows = lines.slice(0, lines.length - closing);
+  const tail = lines.slice(lines.length - closing);
   const kept: string[] = [];
-  let room = REPORT_ROOM;
-  for (const [at, line] of lines.entries()) {
-    const rest = lines.length - at;
+  let room = tail.reduce((left, line) => left - line.length - 1, REPORT_ROOM);
+  for (const [at, line] of rows.entries()) {
+    const rest = rows.length - at;
     const more = `${rest} more lines of the report are not printed here: tasks events check --every ${every.text} --brief prints them all.`;
-    // The last line always fits: it is the count of the waits still open.
-    if (rest > 1 && line.length + 1 > room - more.length - 1) {
+    const needs =
+      rest > 1 ? line.length + 1 + more.length + 1 : line.length + 1;
+    if (needs > room) {
       kept.push(more);
       break;
     }
     kept.push(line);
     room -= line.length + 1;
   }
-  return kept;
+  return [...kept, ...tail];
 }
 
 /**

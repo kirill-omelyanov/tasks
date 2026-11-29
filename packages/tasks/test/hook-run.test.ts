@@ -265,6 +265,10 @@ describe("hooks run SessionStart", () => {
       };
     }
     sandbox = await tree({ ...TREE, tasks: { ...TREE.tasks, ...waiting } });
+    await sandbox.write(
+      ".tasks/broken/task.md",
+      "---\ntitle: [unclosed\n---\n",
+    );
     const result = await hook(
       sandbox,
       "SessionStart",
@@ -274,9 +278,18 @@ describe("hooks run SessionStart", () => {
     const { note, report } = parts(result.stdout);
     expect(note).toContain("tasks events check --every 2d --brief");
     expect(note).not.toContain("12h");
-    expect(report.at(-1)).toMatch(
+    expect(report.at(-3)).toMatch(
       /^\d+ more lines of the report are not printed here: tasks events check --every 2d --brief prints them all\.$/,
     );
+    // The closing lines are printed, cut or not: the count of the waits
+    // still open and the one on manifests that could not be read.
+    expect(report.at(-2)).toMatch(/^\d+ waits? still open$/);
+    expect(report.at(-1)).toContain("1 task manifest could not be read");
+    const left = Number(/^(\d+) more/.exec(report.at(-3)!)![1]);
+    const happened = report.filter((line) => line.includes(" happened: "));
+    // Sixty merged here and the one of the tree, printed or counted.
+    expect(happened.length + left).toBe(61);
+    expect(report.join("\n").length).toBeLessThanOrEqual(1500);
   });
 
   it("refuses an age it cannot read as a usage error, before it does anything", async () => {

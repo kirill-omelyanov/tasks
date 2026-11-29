@@ -267,7 +267,9 @@ nothing in the tree and exits `0` either way; whoever reads the report ends
 the wait with the evidence. `--every 12h` keeps to a recent run
 (`.locks/checks.json`, transient, holds no truth) unless a wait was set since;
 a failed run is kept for the interval too. A check is code of the repository,
-trusted as its hooks are: no other command executes anything from the tree.
+trusted as its hooks are: beside `events check` only the session-start hook
+(`tasks hooks run SessionStart`) runs it, for the same report, and no other
+command executes anything from the tree.
 
 `custom_fields` lists the project's own frontmatter keys: once any is listed,
 `validate` reports a key outside the list as an error (`undeclared-key`) and a

@@ -1832,32 +1832,58 @@ ${body}
     },
   );
 
-  clause("no command but events check runs a check", async () => {
-    const s = await checkedBox(PRINTS_THE_MERGED);
-    const s1 = s.session("s1");
-    for (const argv of [
-      ["mine"],
-      ["events"],
-      ["list"],
-      ["list", "--event", "landing"],
-      ["tree"],
-      ["ready"],
-      ["show", "merged"],
-      ["resume", "pending"],
-      ["validate"],
-      ["wait", "free", "landing"],
-      ["unwait", "free", "-m", "merged as def456"],
-      ["claim", "pending", "-m", "review comments to address"],
-      ["pause", "pending", "--until", "landing", "-m", "ready again"],
-      ["done", "merged", "-m", "merged as abc123"],
-    ]) {
-      const result = await s1(...argv, "--json");
-      expect({ argv, code: result.code }).toEqual({ argv, code: 0 });
-    }
-    expect(await s.exists("check-ran.log")).toBe(false);
-    expect((await s1("events", "check", "--json")).code).toBe(0);
-    expect(await s.exists("check-ran.log")).toBe(true);
-  });
+  clause(
+    "no command runs a check but events check and the one a session-start hook runs",
+    async () => {
+      const s = await checkedBox(PRINTS_THE_MERGED);
+      const s1 = s.session("s1");
+      for (const argv of [
+        ["mine"],
+        ["events"],
+        ["list"],
+        ["list", "--event", "landing"],
+        ["tree"],
+        ["ready"],
+        ["show", "merged"],
+        ["resume", "pending"],
+        ["validate"],
+        ["wait", "free", "landing"],
+        ["unwait", "free", "-m", "merged as def456"],
+        ["claim", "pending", "-m", "review comments to address"],
+        ["pause", "pending", "--until", "landing", "-m", "ready again"],
+        ["done", "merged", "-m", "merged as abc123"],
+      ]) {
+        const result = await s1(...argv, "--json");
+        expect({ argv, code: result.code }).toEqual({ argv, code: 0 });
+      }
+      // What a harness's hooks run, each with the harness's input: a tool
+      // call, the end of a turn, the end of a session, and a session start
+      // told to leave the checks out, run none.
+      const hook = async (...argv: string[]): Promise<void> => {
+        vi.spyOn(process, "stdin", "get").mockReturnValue(
+          Readable.from([
+            Buffer.from('{"session_id":"h1"}'),
+          ]) as unknown as typeof process.stdin,
+        );
+        const result = await s.run("hooks", "run", ...argv);
+        expect({ argv, code: result.code }).toEqual({ argv, code: 0 });
+      };
+      await hook("PostToolUse");
+      // The hook did its work, the heartbeat of its session, and no more.
+      expect(await s.exists(".tasks/.locks/sessions/h1")).toBe(true);
+      await hook("Stop");
+      await hook("SessionEnd");
+      await hook("SessionStart", "--no-check");
+      expect(await s.exists("check-ran.log")).toBe(false);
+
+      // The two that do: the hook of a session start, and `events check`.
+      await hook("SessionStart");
+      expect(await s.exists("check-ran.log")).toBe(true);
+      await fs.rm(path.join(s.dir, "check-ran.log"));
+      expect((await s1("events", "check", "--json")).code).toBe(0);
+      expect(await s.exists("check-ran.log")).toBe(true);
+    },
+  );
 
   clause(
     "a move rewrites every reference in the local tree and in listed trees and reports the ones in trees it cannot write",

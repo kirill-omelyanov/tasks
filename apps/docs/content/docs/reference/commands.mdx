@@ -597,7 +597,9 @@ The checks run one after another. A command that has ended is taken at its word 
 whatever it left running in the background; one that runs past its time is stopped with
 everything it started in its process group.
 
-**Only `tasks events check` runs a check.** No other command executes anything from the tree:
+**Only `tasks events check` runs a check, and the session-start hook for the same report**
+([`tasks hooks run SessionStart`](#tasks-hooks-run), unless it is given `--no-check`). No
+other command executes anything from the tree:
 `mine`, `events`, `list`, `show`, `resume` and `validate` read it and run nothing. A check is
 code of the repository, trusted as its hooks are: read it before the first run in a
 repository you do not know. The command reads this tree alone, and in a tree that declares

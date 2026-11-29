@@ -15,7 +15,8 @@ interface EventsOptions {
  * project can check it, and the open tasks that wait for it, oldest first;
  * the counterpart of `actors`. It reads the local tree and runs nothing:
  * whether an event has happened is the question of its one subcommand,
- * `tasks events check`, the only command that runs anything from the tree.
+ * `tasks events check`: with the session-start hook, which prints its report
+ * (`hooks run SessionStart`), all that runs anything from the tree.
  */
 export function eventsCommand(): Command {
   const events = new Command("events")

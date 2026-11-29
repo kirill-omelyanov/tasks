@@ -31,9 +31,16 @@ document stays the contract; `--fields` only trims it.
 | --- | --- | --- |
 | `0` | success | The command completed. An empty result set is success. |
 | `1` | internal | An unexpected failure in the implementation. |
-| `2` | usage | Invalid invocation or configuration: unknown flag, malformed reference, ambiguous suffix, missing required message, invalid `config.yml`, unsupported `version`, a v1 tree for any command that opens it (every command but `migrate`, `skill install` and `hooks install`), an actor or session that does not match its pattern, an actor the tree's roster does not list, an event the tree does not list, a command of a [wait](/docs/spec/lifecycle#waits) in a tree that declares no `events`. |
+| `2` | usage | Invalid invocation or configuration: unknown flag, malformed reference, ambiguous suffix, missing required message, invalid `config.yml`, unsupported `version`, a v1 tree for any command that opens it (every command but `migrate`, `skill install`, `hooks install` and `hooks run`), an actor or session that does not match its pattern, an actor the tree's roster does not list, an event the tree does not list, a command of a [wait](/docs/spec/lifecycle#waits) in a tree that declares no `events`. |
 | `3` | not found | No tree discovered, no task at the given path, a path that exists only under `.archive/`, nothing to take for `claim --next`. |
 | `4` | conflict | The tree's state forbids the command: an illegal transition, an authorization failure, an unsatisfied gate, a missing or present `state.md`, a claim that is live or unknown, an archive with dependents, a cycle, a reserved path, a session check that fails. |
+
+A command that exists to be run by a harness's hook (`hooks run` in the reference
+implementation, see [Harness integration](/docs/spec/harness)) is the one exception to these
+codes. Where it cannot do its work, because it finds no tree or finds one it would refuse (a v1
+tree, an unsupported `version`, an invalid `config.yml`), it MAY print nothing and exit `0`,
+since a hook must not fail a session. It MUST then leave the tree untouched: the refusal comes
+from the first command a caller runs.
 
 ## Errors
 
@@ -224,7 +231,10 @@ declares its events for itself.
 An event's `check` ([Events](/docs/spec/configuration#events)) is a command of the project that
 tells, for the tasks that wait for the event, whether it has happened. Running checks is
 OPTIONAL: an implementation that will not execute a project's commands MUST still accept the
-key and report the waits. An implementation that runs them MUST run them only for `events check`: no
+key and report the waits. An implementation that runs them MUST run them only for `events check`
+and for a command that exists to be run by a harness's hook when a session starts and prints
+that report (`hooks run SessionStart` in the reference implementation, see
+[Harness integration](/docs/spec/harness)): no
 other command executes anything a tree names, so reading a tree never runs code from it. A
 check is code of the repository, trusted as its hooks are.
 

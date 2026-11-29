@@ -83,7 +83,9 @@ with v1 (the layout, the identity model and the lifecycle changed); a v1 tree is
 see [Migration from v1](/docs/spec/migration). On a v1 tree a v2 implementation MUST refuse every
 command that reads or writes the tree except `migrate`, as a usage error that names the upgrade;
 a command that only installs tooling beside the tree (`skill install`, `hooks install`) MAY
-proceed without touching it. An implementation that
+proceed without touching it, and a command that exists to be run by a harness's hook
+(`hooks run`) MAY do nothing there and succeed in place of the error
+([Streams, structured output, exit codes](/docs/spec/cli#streams-structured-output-exit-codes)). An implementation that
 encounters a `version` it does not support MUST refuse to operate on the tree.
 
 Within v2: fields and configuration keys MAY be added by a later revision. An implementation MUST

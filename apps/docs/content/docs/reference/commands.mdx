@@ -562,14 +562,21 @@ and records each one with `tasks set <task> pr=12` might check `landing` like th
 ```sh
 #!/bin/sh
 # .tasks/rules/landing.sh: the waiting tasks whose pull request is merged.
-jq -r '.[] | select(.custom_fields.pr != null) | "\(.id)\t\(.custom_fields.pr)"' |
-  while IFS="$(printf '\t')" read -r id pr; do
-    sha=$(gh pr view "$pr" --json mergeCommit --jq '.mergeCommit.oid // ""') || exit 1
-    if [ -n "$sha" ]; then
-      printf '%s\tmerged as %s (#%s)\n' "$id" "$sha" "$pr"
-    fi
-  done
+rows=$(jq -r '.[] | select(.custom_fields.pr != null) | "\(.id)\t\(.custom_fields.pr)"') ||
+  exit 1
+[ -n "$rows" ] || exit 0
+while IFS="$(printf '\t')" read -r id pr; do
+  sha=$(gh pr view "$pr" --json mergeCommit --jq '.mergeCommit.oid // ""') || exit 1
+  if [ -n "$sha" ]; then
+    printf '%s\tmerged as %s (#%s)\n' "$id" "$sha" "$pr"
+  fi
+done <<EOF
+$rows
+EOF
 ```
+
+The rows are read before the loop, so a `jq` that fails or is missing fails the check
+instead of reporting every task as still waiting, as the end of a pipeline would.
 
 Exit `0` means the check ran. Any other exit, a run past the time limit, or a line that is
 not such a result for a task it was given means the check **failed**: the report says so,
@@ -703,12 +710,17 @@ commits; the script does, and it acts under the committer's name:
 export TASKS_ACTOR=alice
 branch=$(git branch --show-current)
 sha=$(git rev-parse --short HEAD)
-tasks list --all --local --event landing --where "branch=$branch" --json |
-  jq -r '.tasks[].id' |
-  while read -r id; do
-    tasks done "$id" -m "committed as $sha"
-  done
+found=$(tasks list --all --local --event landing --where "branch=$branch" --json) || exit 1
+ids=$(printf '%s\n' "$found" | jq -r '.tasks[].id') || exit 1
+status=0
+for id in $ids; do
+  tasks done "$id" -m "committed as $sha" || status=1
+done
+exit $status
 ```
+
+A `done` that is refused leaves the others to be closed and makes the hook exit non-zero;
+git keeps the commit all the same, and the refusal on standard error says what stays open.
 
 A name the tree does not list selects whatever still waits for it; a tree that declares no
 events answers with no task, exit `0`.

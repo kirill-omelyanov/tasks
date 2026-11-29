@@ -871,6 +871,59 @@ esac
     },
     30_000,
   );
+
+  it.skipIf(!runnable)(
+    "fails when jq fails, and prints nothing for no recorded pull request",
+    async () => {
+      const binDir = path.join(root, "check-path-broken-jq");
+      await fs.mkdir(binDir, { recursive: true });
+      await fs.writeFile(
+        path.join(binDir, "jq"),
+        `#!/bin/sh\necho "jq: error: broken" >&2\nexit 5\n`,
+        { mode: 0o755 },
+      );
+      const tree = path.join(root, "check-repo-broken-jq");
+      await writeTree(path.join(tree, TASKS_DIRNAME), {
+        events: {
+          landing: {
+            description: "the pull request is merged",
+            check: ".tasks/rules/landing.sh",
+          },
+        },
+        tasks: { merged: { waits: { for: "landing" }, extra: { pr: 12 } } },
+      });
+      const script = path.join(tree, TASKS_DIRNAME, "rules", "landing.sh");
+      await fs.mkdir(path.dirname(script), { recursive: true });
+      await fs.writeFile(script, await landingCheckScript(), { mode: 0o755 });
+
+      const broken = await runBin(["-C", tree, "events", "check", "--json"], {
+        env: {
+          PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
+        },
+      });
+      expect(broken.code).toBe(ExitCode.Success);
+      const report = JSON.parse(broken.stdout) as {
+        events: Array<{ check: { failure: unknown } }>;
+        failed: number;
+      };
+      expect(report.failed).toBe(1);
+      expect(report.events[0]!.check.failure).toMatchObject({
+        reason: "exit",
+        stderr: "jq: error: broken",
+      });
+
+      // No task records a pull request: nothing to say, and the check ran.
+      const none = spawnSync("sh", [script], {
+        input: '[{"id":"unrecorded","custom_fields":{}}]',
+        encoding: "utf8",
+      });
+      expect({ status: none.status, stdout: none.stdout }).toEqual({
+        status: 0,
+        stdout: "",
+      });
+    },
+    30_000,
+  );
 });
 
 describe("a project's post-commit script", () => {
@@ -990,6 +1043,76 @@ describe("a project's post-commit script", () => {
       });
       // So does the listed project's task of the same branch.
       expect(await shown("sibling:web/change")).toMatchObject({
+        status: "TODO",
+        situation: "pending",
+      });
+    },
+    30_000,
+  );
+
+  it.skipIf(!runnable)(
+    "exits non-zero when a done is refused, and closes the others",
+    async () => {
+      const binDir = path.join(root, "commit-path-refused");
+      await fs.mkdir(binDir, { recursive: true });
+      await fs.writeFile(
+        path.join(binDir, "tasks"),
+        `#!/bin/sh\nexec "${process.execPath}" "${bin}" "$@"\n`,
+        { mode: 0o755 },
+      );
+      const tree = path.join(root, "commit-repo-refused");
+      const waiting = {
+        waits: { for: "landing", by: "alice" },
+        extra: { branch: "feature-x" },
+      };
+      await writeTree(path.join(tree, TASKS_DIRNAME), {
+        actors: { alice: null, agent: null },
+        events: { landing: "alice commits the change; over when it is in" },
+        tasks: {
+          "web/change": waiting,
+          // Its open child keeps it from being done: the commit is refused.
+          "web/parent": waiting,
+          "web/parent/child": {},
+        },
+      });
+      const empty = path.join(root, "empty-gitconfig-refused");
+      await fs.writeFile(empty, "");
+      const env = {
+        ...process.env,
+        PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
+        GIT_CONFIG_GLOBAL: empty,
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_AUTHOR_NAME: "A Committer",
+        GIT_AUTHOR_EMAIL: "committer@example.com",
+        GIT_COMMITTER_NAME: "A Committer",
+        GIT_COMMITTER_EMAIL: "committer@example.com",
+        [ACTOR_ENV]: undefined,
+        [SESSION_ENV]: undefined,
+      };
+      for (const args of [
+        ["init", "-q", "-b", "feature-x"],
+        ["commit", "-q", "--allow-empty", "-m", "the change"],
+      ]) {
+        const git = spawnSync("git", args, { cwd: tree, env });
+        expect(git.status).toBe(0);
+      }
+      // The hook as git would run it after that commit.
+      const hook = path.join(root, "post-commit-refused");
+      await fs.writeFile(hook, await postCommitScript(), { mode: 0o755 });
+      const run = spawnSync("sh", [hook], {
+        cwd: tree,
+        env,
+        encoding: "utf8",
+      });
+      expect(run.status).toBe(1);
+      expect(run.stderr).toContain("web/parent");
+
+      const shown = async (id: string) =>
+        JSON.parse(
+          (await runBin(["-C", tree, "show", id, "--json"])).stdout,
+        ) as Record<string, unknown>;
+      expect(await shown("web/change")).toMatchObject({ status: "DONE" });
+      expect(await shown("web/parent")).toMatchObject({
         status: "TODO",
         situation: "pending",
       });

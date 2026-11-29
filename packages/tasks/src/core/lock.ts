@@ -1,3 +1,4 @@
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -39,6 +40,14 @@ export interface TreeLockOptions {
    */
   leaveNoTrace?: boolean;
 }
+
+/**
+ * The signals that end this process and that it can catch. One that arrives
+ * while the lock is held removes the lock first (and a dry run's `.locks/`),
+ * then ends the process as it would have ended without the handler. A
+ * process killed outright leaves its lock to the stale-lock rule.
+ */
+const ENDING_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 export function treeLockPath(tasksDir: string): string {
   return path.join(tasksDir, LOCKS_DIRNAME, TREE_LOCK_FILENAME);
@@ -145,6 +154,17 @@ async function release(file: string, payload: string): Promise<void> {
   }
 }
 
+/** `release`, for a signal handler: it must be done before the handler ends. */
+function releaseSync(file: string, payload: string): void {
+  try {
+    if (fsSync.readFileSync(file, "utf8") === payload) {
+      fsSync.rmSync(file, { force: true });
+    }
+  } catch {
+    // Already gone.
+  }
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -198,13 +218,29 @@ export async function withTreeLock<T>(
 ): Promise<T> {
   const file = treeLockPath(tasksDir);
   const dir = path.dirname(file);
-  const created = options.leaveNoTrace === true && (await ageMs(dir)) === null;
-  await fs.mkdir(dir, { recursive: true });
+  // Whether this call made `.locks/`, as `mkdir` reports it (the first
+  // directory it made, or nothing): on the first attempt, and again on a
+  // retry after another dry run removed the directory while this one waited.
+  let created = false;
+  const makeDir = async (): Promise<void> => {
+    if ((await fs.mkdir(dir, { recursive: true })) !== undefined) {
+      created = true;
+    }
+  };
+  // Only an empty directory goes: anything in it is someone else's.
+  const mine = () => options.leaveNoTrace === true && created;
+  await makeDir();
   try {
-    return await holding(file, fn, options);
+    return await holding(file, fn, options, makeDir, () => {
+      if (!mine()) return;
+      try {
+        fsSync.rmdirSync(dir);
+      } catch {
+        // Not empty, or gone.
+      }
+    });
   } finally {
-    // Only an empty directory goes: anything in it is someone else's.
-    if (created) await fs.rmdir(dir).catch(() => undefined);
+    if (mine()) await fs.rmdir(dir).catch(() => undefined);
   }
 }
 
@@ -212,6 +248,8 @@ async function holding<T>(
   file: string,
   fn: () => Promise<T>,
   options: TreeLockOptions,
+  makeDir: () => Promise<void>,
+  leaveDirSync: () => void,
 ): Promise<T> {
   const payload: LockPayload = {
     pid: process.pid,
@@ -229,7 +267,7 @@ async function holding<T>(
     } catch (err) {
       // A dry run that created `.locks/` removed it again meanwhile.
       if (errnoCode(err) !== "ENOENT") throw err;
-      await fs.mkdir(path.dirname(file), { recursive: true });
+      await makeDir();
       continue;
     }
     if (took) break;
@@ -250,9 +288,25 @@ async function holding<T>(
   }
 
   const refresh = keepFresh(file, text, options.refreshMs ?? LOCK_REFRESH_MS);
+  const ignoreSignals = (): void => {
+    for (const signal of ENDING_SIGNALS) {
+      process.removeListener(signal, onSignal);
+    }
+  };
+  // Synchronous to the end: the process ends with the signal raised again,
+  // once no handler of this lock is left to catch it.
+  function onSignal(signal: NodeJS.Signals): void {
+    ignoreSignals();
+    refresh.stop();
+    releaseSync(file, text);
+    leaveDirSync();
+    process.kill(process.pid, signal);
+  }
+  for (const signal of ENDING_SIGNALS) process.on(signal, onSignal);
   try {
     return await fn();
   } finally {
+    ignoreSignals();
     refresh.stop();
     await release(file, text);
   }

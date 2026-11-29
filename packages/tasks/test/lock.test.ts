@@ -1,12 +1,24 @@
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "vitest";
 
 import { treeLockPath, withTreeLock } from "../src/core/lock.js";
 import { LOCK_STALE_MS } from "../src/core/types.js";
 import { isTaskError } from "../src/errors.js";
+import { buildBin } from "./built-bin.js";
+import type { Sandbox } from "./helpers.js";
+import { treeSandbox } from "./helpers.js";
 
 let tasksDir: string;
 
@@ -218,3 +230,132 @@ describe("tree locking", () => {
     expect(JSON.parse(await fs.readFile(lockFile, "utf8"))).toEqual({ pid: 1 });
   });
 });
+
+describe("a dry run's .locks/", () => {
+  const locks = () => path.join(tasksDir, ".locks");
+
+  it("is removed by the dry run that made it, and kept when it was there", async () => {
+    await withTreeLock(tasksDir, async () => "dry", { leaveNoTrace: true });
+    expect(await fs.readdir(tasksDir)).toEqual([]);
+    await fs.mkdir(locks());
+    await withTreeLock(tasksDir, async () => "dry", { leaveNoTrace: true });
+    expect(await fs.readdir(locks())).toEqual([]);
+  });
+
+  it("is removed by a waiting dry run that made it again after the first removed it", async () => {
+    // Another holder, in a .locks/ the waiting dry run did not make.
+    await fs.mkdir(locks());
+    await fs.writeFile(treeLockPath(tasksDir), "{}", "utf8");
+    const started = deferred();
+    const second = withTreeLock(
+      tasksDir,
+      async () => {
+        started.resolve();
+        return "second";
+      },
+      { leaveNoTrace: true, waitMs: 60_000 },
+    );
+    await tick(50);
+    // The holder was a dry run that made .locks/ and takes it away whole.
+    // An atomic rename: the waiting run never sees the lock gone and the
+    // directory still there.
+    const gone = `${tasksDir}-gone`;
+    await fs.rename(locks(), gone);
+    expect(await second).toBe("second");
+    expect(await fs.readdir(tasksDir)).toEqual([]);
+    await fs.rm(gone, { recursive: true, force: true });
+  });
+
+  it("is removed when two dry runs overlap on a tree without it", async () => {
+    const release = deferred();
+    const holding = deferred();
+    const first = withTreeLock(
+      tasksDir,
+      async () => {
+        holding.resolve();
+        await release.promise;
+      },
+      { leaveNoTrace: true },
+    );
+    await holding.promise;
+    const second = withTreeLock(tasksDir, async () => "second", {
+      leaveNoTrace: true,
+      waitMs: 60_000,
+    });
+    await tick(50);
+    release.resolve();
+    await first;
+    expect(await second).toBe("second");
+    expect(await fs.readdir(tasksDir)).toEqual([]);
+  });
+});
+
+describe.skipIf(process.platform === "win32")(
+  "a command ended by a signal while it holds the lock",
+  () => {
+    let bin: string;
+    let removeBin: () => Promise<void>;
+    let sandbox: Sandbox;
+
+    beforeAll(async () => {
+      ({ bin, remove: removeBin } = await buildBin());
+    }, 60_000);
+
+    afterAll(async () => {
+      await removeBin();
+    });
+
+    afterEach(async () => {
+      await sandbox?.cleanup();
+    });
+
+    it("removes its lock and the .locks/ its dry run made, and ends by that signal", async () => {
+      sandbox = await treeSandbox({ tasks: { x: {} } });
+      const lock = treeLockPath(sandbox.tasksDir);
+      await fs.rm(path.dirname(lock), { recursive: true, force: true });
+      // config.yml as a FIFO: each read of it waits for a write. It is fed
+      // until the command holds the lock; its read there then waits.
+      const config = path.join(sandbox.tasksDir, "config.yml");
+      const text = await fs.readFile(config, "utf8");
+      await fs.rm(config);
+      expect(spawnSync("mkfifo", [config]).status).toBe(0);
+
+      const child = spawn(process.execPath, [bin, "defer", "x", "--dry-run"], {
+        cwd: sandbox.dir,
+        env: {
+          ...process.env,
+          TASKS_ACTOR: "tester",
+          TASKS_SESSION: undefined,
+        },
+        stdio: ["ignore", "ignore", "ignore"],
+      });
+      const ended = new Promise<NodeJS.Signals | null>((resolve) => {
+        child.on("close", (_code, signal) => resolve(signal));
+      });
+      const held = async (ms: number): Promise<boolean> => {
+        for (const until = Date.now() + ms; Date.now() < until; ) {
+          if (
+            await fs.stat(lock).then(
+              () => true,
+              () => false,
+            )
+          )
+            return true;
+          await tick(20);
+        }
+        return false;
+      };
+      let feeds = 0;
+      while (!(await held(3_000))) {
+        feeds += 1;
+        expect(feeds).toBeLessThan(10);
+        await fs.writeFile(config, text, "utf8");
+      }
+
+      child.kill("SIGTERM");
+      expect(await ended).toBe("SIGTERM");
+      await fs.rm(config);
+      expect(await fs.readdir(sandbox.tasksDir)).not.toContain(".locks");
+    }, 60_000);
+  },
+);

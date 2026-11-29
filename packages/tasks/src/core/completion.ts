@@ -1,3 +1,4 @@
+import os from "node:os";
 import path from "node:path";
 
 import type { Command, Option } from "commander";
@@ -209,8 +210,35 @@ function optionsIn(command: Command, program: Command, word: string): Given[] {
   }
 }
 
-/** Walk the words typed before the current one, as the parser would. */
-export function readWords(program: Command, words: readonly string[]): Typed {
+/** Whether a word is `~` or begins with `~/`: the caller's home directory. */
+function namesHome(word: string): boolean {
+  return word === "~" || word.startsWith("~/");
+}
+
+/**
+ * A directory given as a word of its own, as the CLI is handed it: a
+ * leading `~`, alone or before a `/`, is the home directory. The shell
+ * expands that before the command runs and hands completion the word as it
+ * was typed, so `-C ~/project` would otherwise name no directory. Nothing
+ * else is expanded, no other user's `~name` and no variable, and nothing
+ * that was typed is run.
+ */
+function homeIn(dir: string): string {
+  return namesHome(dir) ? path.join(os.homedir(), dir.slice(1)) : dir;
+}
+
+/**
+ * Walk the words typed before the current one, as the parser would.
+ * `literalHome` holds the indexes of the words whose leading `~` the shell
+ * would leave as it is, quoted or escaped on the line: known where the
+ * line itself is at hand (bash), and empty where the shell hands over the
+ * words with their quotes removed.
+ */
+export function readWords(
+  program: Command,
+  words: readonly string[],
+  literalHome: ReadonlySet<number> = new Set(),
+): Typed {
   const typed: Typed = {
     command: program,
     name: "",
@@ -243,7 +271,12 @@ export function readWords(program: Command, words: readonly string[]): Typed {
           if (index + 1 >= before.length) typed.valueOf = option;
           index += 1;
         }
-        if (option.long === "--dir" && value !== undefined) typed.dir = value;
+        if (option.long === "--dir" && value !== undefined) {
+          // Written into its option (`--dir=~/x`, `-C~/x`) the shell leaves
+          // a `~` alone, and so does this.
+          typed.dir =
+            inline === null && !literalHome.has(index) ? homeIn(value) : value;
+        }
       }
     } else {
       const sub =
@@ -340,12 +373,47 @@ function ansiCEscape(line: string, at: number): [string, number] {
  * instead.
  */
 export function shellWords(line: string): string[] {
-  const words: string[] = [];
+  return splitLine(line).map((word) => word.text);
+}
+
+/**
+ * The words of a command line after the program's name, as `shellWords`
+ * reads them, and which of them begin with a `~` the shell would not take
+ * for the home directory: quoted or escaped, itself or the `/` after it.
+ */
+export function lineWords(line: string): {
+  words: string[];
+  literalHome: ReadonlySet<number>;
+} {
+  const split = splitLine(line).slice(1);
+  const literalHome = new Set<number>();
+  split.forEach((word, index) => {
+    if (namesHome(word.text) && word.plain < Math.min(word.text.length, 2)) {
+      literalHome.add(index);
+    }
+  });
+  return { words: split.map((word) => word.text), literalHome };
+}
+
+/** A word of a line: its value, and how many characters lead it plain. */
+interface LineWord {
+  text: string;
+  /** The characters at its start written neither in quotes nor escaped. */
+  plain: number;
+}
+
+function splitLine(line: string): LineWord[] {
+  const words: LineWord[] = [];
   let word = "";
   let started = false;
   let quote: "'" | '"' | "$'" | null = null;
+  // How many characters lead the word plain; it stops at the first one
+  // that is quoted or escaped.
+  let plain = 0;
+  let allPlain = true;
   for (let index = 0; index < line.length; index += 1) {
     const char = line[index]!;
+    if (quote !== null) allPlain = false;
     if (quote === "'") {
       if (char === "'") quote = null;
       else word += char;
@@ -375,6 +443,7 @@ export function shellWords(line: string): string[] {
         continue;
       }
       started = true;
+      allPlain = false;
       if (next !== undefined) {
         index += 1;
         word += next;
@@ -390,15 +459,18 @@ export function shellWords(line: string): string[] {
       started = true;
       quote = char;
     } else if (char === " " || char === "\t" || char === "\n") {
-      if (started) words.push(word);
+      if (started) words.push({ text: word, plain });
       word = "";
       started = false;
+      plain = 0;
+      allPlain = true;
     } else {
       started = true;
       word += char;
+      if (allPlain) plain += 1;
     }
   }
-  words.push(word);
+  words.push({ text: word, plain });
   return words;
 }
 

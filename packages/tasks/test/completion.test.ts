@@ -1,3 +1,4 @@
+import os from "node:os";
 import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
@@ -7,6 +8,7 @@ import type { Candidate } from "../src/core/completion.js";
 import {
   COMMAND_ARGUMENTS,
   SHELLS,
+  lineWords,
   readWords,
   shellWords,
 } from "../src/core/completion.js";
@@ -625,6 +627,17 @@ describe("completion candidates: what it reads and writes", () => {
     expect(read("-C../peer", "show").dir).toBe("../peer");
     expect(read("--dir=../peer", "show").dir).toBe("../peer");
     expect(read("-C", "../peer", "show").dir).toBe("../peer");
+    // A leading ~ of a directory given as its own word is the home directory.
+    expect(read("-C", "~/peer", "show").dir).toBe(
+      path.join(os.homedir(), "peer"),
+    );
+    expect(read("-C", "~", "show").dir).toBe(os.homedir());
+    expect(read("--dir=~/peer", "show").dir).toBe("~/peer");
+    expect(read("-C~/peer", "show").dir).toBe("~/peer");
+    expect(read("-C", "~other/peer", "show").dir).toBe("~other/peer");
+    expect(readWords(program, ["-C", "~/peer", ""], new Set([1])).dir).toBe(
+      "~/peer",
+    );
     // commander keeps the "=" of a short flag in its value.
     expect(read("-C=../peer").dir).toBe("=../peer");
     // The last -C stands, as it does for the CLI.
@@ -638,6 +651,63 @@ describe("completion candidates: what it reads and writes", () => {
     expect(read("-vC../peer").dir).toBe("../peer");
     // A required value is the next word, and the word being typed is it.
     expect(read("done", "x", "-m").valueOf?.long).toBe("--message");
+  });
+
+  it("takes a leading ~ of a directory given as its own word for the home directory, as the shell does before the CLI runs", async () => {
+    sandbox = await treeSandbox(TREE);
+    const peer = await sandbox.project("peer", "../peer", {
+      tasks: { remote: { title: "The remote" } },
+    });
+    const home = path.dirname(peer);
+    const there = path.join(peer, ".tasks");
+    // The shells hand the word over unexpanded; the CLI itself is given the
+    // directory, since the shell expands the word before it runs.
+    for (const [session, words, offered] of [
+      ["home-words", ["--", "-C", "~/peer", "show", "re"], true],
+      ["home-long", ["--", "--dir", "~/peer", "show", "re"], true],
+      ["home-line", ["--line", "tasks -C ~/peer show re"], true],
+      // Quoted or escaped on the line, the shell leaves it: no such directory.
+      ["quoted-line", ["--line", "tasks -C '~/peer' show re"], false],
+      ["escaped-line", ["--line", "tasks -C \\~/peer show re"], false],
+      // Written into its option, the shell leaves it as well.
+      ["inline-long", ["--", "--dir=~/peer", "show", "re"], false],
+      ["inline-short", ["--", "-C~/peer", "show", "re"], false],
+      // No other spelling of a home is read: nothing typed is expanded.
+      ["other-user", ["--", "-C", "~someone/peer", "show", "re"], false],
+      ["variable", ["--", "-C", "$HOME/peer", "show", "re"], false],
+    ] as const) {
+      const result = await sandbox.runWith(
+        { env: { TASKS_SESSION: session, HOME: home } },
+        "completion",
+        "candidates",
+        ...words,
+      );
+      expect(result.code, session).toBe(0);
+      expect(result.stdout, session).toBe(
+        offered ? "remote\tThe remote\n" : "",
+      );
+      expect((await readSession(there, session)).exists, session).toBe(offered);
+    }
+  });
+
+  it("reads which words of a line begin with a ~ the shell would not expand", () => {
+    const literal = (line: string) => [...lineWords(line).literalHome];
+    expect(lineWords("tasks -C ~/x show ").words).toEqual([
+      "-C",
+      "~/x",
+      "show",
+      "",
+    ]);
+    expect(literal("tasks -C ~/x show ")).toEqual([]);
+    expect(literal("tasks -C ~ show ")).toEqual([]);
+    expect(literal("tasks -C '~/x' show ")).toEqual([1]);
+    expect(literal('tasks -C "~/x" show ')).toEqual([1]);
+    expect(literal("tasks -C \\~/x show ")).toEqual([1]);
+    expect(literal("tasks -C $'~/x' show ")).toEqual([1]);
+    // The slash that ends the ~ must be plain too.
+    expect(literal('tasks -C ~"/x" show ')).toEqual([1]);
+    expect(literal("tasks -C ~\\/x show ")).toEqual([1]);
+    expect(literal("tasks -C ~/'x y' show ")).toEqual([]);
   });
 
   it("never fails a Tab for the tree's sake", async () => {

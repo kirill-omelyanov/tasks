@@ -14,8 +14,8 @@ import {
   SHELLS,
   complete,
   lineStart,
+  lineWords,
   readWords,
-  shellWords,
 } from "../core/completion.js";
 import { findProject } from "../core/discovery.js";
 import { assertActor, resolveSession } from "../core/sessions.js";
@@ -267,15 +267,17 @@ function candidatesCommand(): Command {
             command: "completion candidates",
           });
         }
-        const words =
+        // The line itself says where a `~` was quoted; words that come
+        // without their quotes do not.
+        const { words, literalHome } =
           options.line === undefined
-            ? given
-            : shellWords(options.line).slice(1);
+            ? { words: given, literalHome: new Set<number>() }
+            : lineWords(options.line);
         const global = globalOptions(command);
         const program = command.parent?.parent ?? command;
         // The line is read once: a `-C` on it names the tree the candidates
         // come from and the one a known session's heartbeat goes to.
-        const typed = readWords(program, words);
+        const typed = readWords(program, words, literalHome);
         const start = lineStart(
           typed,
           startDirectory(global),

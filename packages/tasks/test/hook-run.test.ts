@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
+import { stripVTControlCharacters } from "node:util";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -390,6 +391,7 @@ describe("what a session start has room for", () => {
     expect(fitDocument(document, 5000)).toEqual({
       text: JSON.stringify(document, null, 2),
       left: 0,
+      omitted: { malformed: 0, unavailable: 0, projects: 0 },
     });
   });
 
@@ -416,6 +418,86 @@ describe("what a session start has room for", () => {
     expect(shown.count).toBeGreaterThan(5);
     expect(fitted.left).toBe(40 - shown.count);
     expect(shown.tasks[0]!.last_entry.text).toBe(`${"x".repeat(160)}…`);
+  });
+
+  it("cuts the lists beside the rows to their first entries, the longest first, before a row goes", () => {
+    const document = {
+      ...collection(3, "assign: bob"),
+      projects: ["backend", "frontend"],
+      malformed: Array.from({ length: 100 }, (_, at) => ({
+        path: `/repo/.tasks/bad-${at}/task.md`,
+        message: "status must be one of BACKLOG, TODO",
+      })),
+    };
+    const fitted = fitDocument(document, 3000);
+    expect(fitted.text.length).toBeLessThanOrEqual(3000);
+    const shown = JSON.parse(fitted.text) as typeof document;
+    expect(shown.tasks).toEqual(document.tasks);
+    expect(shown.projects).toEqual(document.projects);
+    expect(shown.malformed).toEqual(
+      document.malformed.slice(0, shown.malformed.length),
+    );
+    expect(fitted).toMatchObject({
+      left: 0,
+      omitted: {
+        malformed: 100 - shown.malformed.length,
+        unavailable: 0,
+        projects: 0,
+      },
+    });
+    expect(shown.malformed.length).toBeGreaterThan(5);
+
+    // And the rows go only once the lists are empty.
+    const tight = fitDocument(document, 400);
+    expect(tight.omitted).toEqual({
+      malformed: 100,
+      unavailable: 0,
+      projects: 2,
+    });
+    expect(tight.left).toBeGreaterThan(0);
+    expect(tight.text.length).toBeLessThanOrEqual(400);
+  });
+
+  it("holds a session start with a hundred malformed manifests inside what the harness passes on", async () => {
+    sandbox = await tree();
+    for (let at = 0; at < 100; at += 1) {
+      await sandbox.write(
+        `.tasks/bad-${String(at).padStart(3, "0")}/task.md`,
+        "---\nstatus: WHAT\n---\n",
+      );
+    }
+    for (const argv of [["--no-check"], []]) {
+      const result = await hook(
+        sandbox,
+        "SessionStart",
+        { session_id: "s1" },
+        { argv },
+      );
+      expect(result.code).toBe(0);
+      expect(result.stdout.length).toBeLessThanOrEqual(
+        SESSION_START_BUDGET + 1,
+      );
+      const lines = result.stdout.trimEnd().split("\n");
+      const end = lines.indexOf("}");
+      const document = JSON.parse(
+        lines.slice(1, end + 1).join("\n"),
+      ) as CollectionJson;
+      // Every task, and as many of the malformed as fit, then a line.
+      expect(document.count).toBe(3);
+      expect(lines[end + 1]).toBe(
+        `${100 - document.malformed.length} more malformed manifests are not printed here, since a session start has room for the first ones only: tasks mine --json lists them all.`,
+      );
+      // Colour depends on the terminal the suite runs in; the words do not.
+      expect(lines.slice(end + 2).map(stripVTControlCharacters)).toEqual(
+        argv.length === 0
+          ? [
+              "merged: landing happened: merged as abc123 (#12)",
+              "1 wait still open",
+              "! 100 task manifests could not be read, so whether they wait is unknown: tasks validate names them",
+            ]
+          : [],
+      );
+    }
   });
 
   it("holds a session start with a long inbox inside what the harness passes on", async () => {

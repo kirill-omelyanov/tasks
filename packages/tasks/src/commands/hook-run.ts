@@ -174,36 +174,96 @@ function withShortEntry(
 }
 
 /**
+ * The lists of a collection beside its rows, which a session start shortens
+ * from their end when they do not fit, in the order its lines name them.
+ */
+export const SIDE_LISTS = ["malformed", "unavailable", "projects"] as const;
+
+export type SideList = (typeof SIDE_LISTS)[number];
+
+/** A session start's document, fitted: how many of each list are left out. */
+export interface FittedDocument {
+  text: string;
+  /** The rows not printed. */
+  left: number;
+  /** The entries of each side list not printed. */
+  omitted: Record<SideList, number>;
+}
+
+/** The largest `n` in `[0, high]` for which `fits(n)`, or 0. `fits` is monotonic. */
+function largest(high: number, fits: (n: number) => boolean): number {
+  let low = 0;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (fits(mid)) low = mid;
+    else high = mid - 1;
+  }
+  return low;
+}
+
+/**
  * The document of a session start within `budget` characters: as `mine
  * --json` prints it when that fits; else its rows one on a line; else with
- * the last entries cut short; else the first rows that fit, in the order of
- * the entry step, which puts this session's claims first. The count is of
- * the rows printed, and `left` says how many are not.
+ * the last entries cut short; else with the side lists (`malformed`,
+ * `unavailable`, `projects`) cut to their first entries, the longest
+ * first; else the first rows that fit, in the order of the entry step,
+ * which puts this session's claims first. The count is of the rows
+ * printed; `left` and `omitted` say how many are not.
  */
 export function fitDocument(
   document: Record<string, unknown>,
   budget: number,
-): { text: string; left: number } {
+): FittedDocument {
+  const none = { malformed: 0, unavailable: 0, projects: 0 };
   const pretty = JSON.stringify(document, null, 2);
-  if (pretty.length <= budget) return { text: pretty, left: 0 };
+  if (pretty.length <= budget) return { text: pretty, left: 0, omitted: none };
   const dense = compact(document);
-  if (dense.length <= budget) return { text: dense, left: 0 };
+  if (dense.length <= budget) return { text: dense, left: 0, omitted: none };
 
   const rows = (document.tasks as Array<Record<string, unknown>>).map(
     withShortEntry,
   );
-  for (let shown = rows.length; shown >= 0; shown -= 1) {
-    const text = compact({
+  const lists = Object.fromEntries(
+    SIDE_LISTS.map((key) => {
+      const list = document[key];
+      return [key, Array.isArray(list) ? (list as unknown[]) : null];
+    }),
+  ) as Record<SideList, unknown[] | null>;
+  const render = (cap: number, shown: number): string =>
+    compact({
       ...document,
+      ...Object.fromEntries(
+        SIDE_LISTS.flatMap((key) => {
+          const list = lists[key];
+          return list === null ? [] : [[key, list.slice(0, cap)]];
+        }),
+      ),
       count: shown,
       tasks: rows.slice(0, shown),
     });
-    if (text.length <= budget || shown === 0) {
-      return { text, left: rows.length - shown };
-    }
-  }
-  return { text: dense, left: 0 };
+  const fits = (cap: number, shown: number): boolean =>
+    render(cap, shown).length <= budget;
+
+  // Every row while the side lists can make room, then as many rows as fit.
+  const longest = Math.max(0, ...SIDE_LISTS.map((k) => lists[k]?.length ?? 0));
+  const allRows = fits(0, rows.length);
+  const cap = allRows ? largest(longest, (n) => fits(n, rows.length)) : 0;
+  const shown = allRows ? rows.length : largest(rows.length, (n) => fits(0, n));
+  const omitted = Object.fromEntries(
+    SIDE_LISTS.map((key) => [
+      key,
+      Math.max(0, (lists[key]?.length ?? 0) - cap),
+    ]),
+  ) as Record<SideList, number>;
+  return { text: render(cap, shown), left: rows.length - shown, omitted };
 }
+
+/** What the line that says entries of a side list were left out calls them. */
+const SIDE_LIST_NAMES: Record<SideList, string> = {
+  malformed: "malformed manifests",
+  unavailable: "listed projects that could not be read",
+  projects: "listed projects",
+};
 
 /** How old a kept check may be: as the hook's line gives it, and in milliseconds. */
 interface Age {
@@ -294,12 +354,17 @@ async function sessionStart(
   const report = every === null ? [] : await checkReport(span, every);
   const moreTasks = (left: number): string =>
     `${left} more of your tasks are not printed here, since a session start has room for the first ones only: tasks mine --json --fields ${fields} lists them all.`;
+  const moreOf = (key: SideList, left: number): string =>
+    `${left} more ${SIDE_LIST_NAMES[key]} are not printed here, since a session start has room for the first ones only: tasks mine --json lists them all.`;
   const room =
     SESSION_START_BUDGET -
     note.length -
     report.reduce((sum, line) => sum + line.length + 1, 0) -
-    // The line that says rows were left out, should one be needed.
-    (moreTasks(9999).length + 2);
+    // The lines that say what was left out, should they be needed.
+    [moreTasks(99999), ...SIDE_LISTS.map((key) => moreOf(key, 99999))].reduce(
+      (sum, line) => sum + line.length + 1,
+      1,
+    );
 
   const rows = mineRows(span);
   const notices = await setupNotices(span.context.project.root);
@@ -316,6 +381,9 @@ async function sessionStart(
     note,
     fitted.text,
     ...(fitted.left > 0 ? [moreTasks(fitted.left)] : []),
+    ...SIDE_LISTS.flatMap((key) =>
+      fitted.omitted[key] > 0 ? [moreOf(key, fitted.omitted[key])] : [],
+    ),
     ...report,
   ];
   const context = out.join("\n");

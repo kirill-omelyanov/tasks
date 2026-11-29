@@ -175,9 +175,11 @@ agent knows that the report was made, also when it is empty.
 Claude Code passes ten thousand characters of a hook's output on to the agent, and of
 anything longer only the beginning. The hook stays inside that. When the document does not
 fit as `mine --json` prints it, its rows are printed one on a line; if that is not enough,
-the last entries are cut to their beginning; and if it still does not fit, the rows are
-printed in the order of the entry step, this session's claims first, as far as they fit,
-with a line that says how many more `tasks mine` lists.
+the last entries are cut to their beginning; then the lists beside the rows (`malformed`,
+`unavailable`, `projects`) are cut to their first entries, the longest first; and if it
+still does not fit, the rows are printed in the order of the entry step, this session's
+claims first, as far as they fit. A line for each thing cut short says how many more
+`tasks mine` lists.
 
 Two options change it, written into the line:
 

@@ -1,4 +1,4 @@
-import { Command } from "commander";
+import { Command, Option } from "commander";
 
 import type { GlobalOptions } from "../context.js";
 import {
@@ -10,7 +10,13 @@ import {
 } from "../context.js";
 import type { Candidate, Shell } from "../core/completion.js";
 import type { LineStart } from "../core/completion.js";
-import { SHELLS, complete, lineStart, readWords } from "../core/completion.js";
+import {
+  SHELLS,
+  complete,
+  lineStart,
+  readWords,
+  shellWords,
+} from "../core/completion.js";
 import { findProject } from "../core/discovery.js";
 import { assertActor, resolveSession } from "../core/sessions.js";
 import { TaskError, isTaskError } from "../errors.js";
@@ -27,7 +33,8 @@ import { emitJson, writeOut } from "../output.js";
  */
 
 /** What each script calls; kept in one place so the three agree. */
-const CANDIDATES = "tasks completion candidates --";
+const CALL = "tasks completion candidates";
+const CANDIDATES = `${CALL} --`;
 
 const ZSH = `#compdef tasks
 # Completion for the tasks CLI. Load it once per shell:
@@ -60,7 +67,8 @@ _tasks() {
       vals+=("$value")
       disp+=("$line")
     fi
-  done < <(${CANDIDATES} "\${(@)words[2,CURRENT]}" 2>/dev/null)
+  # (Q): each word's value, its quotes and escapes removed, nothing expanded.
+  done < <(${CANDIDATES} "\${(@Q)words[2,CURRENT]}" 2>/dev/null)
 
   # -V: in the order given, which for commands is the order of the help.
   (( \${#vals} )) && compadd -V tasks -l -d disp -- "\${vals[@]}"
@@ -80,8 +88,10 @@ const BASH = `# Completion for the tasks CLI. Load it once per shell:
 # (bash 3.2, as macOS ships it, cannot source a process substitution).
 
 _tasks() {
-  # The line up to the cursor, split at blanks. Bash itself splits a word at
-  # ':' as well, which would cut an alias:path id in two.
+  # The line up to the cursor, as typed. The CLI splits it into words, quotes
+  # and escapes removed and nothing expanded: bash's own words keep the quotes
+  # and are cut at ':' and '=' as well, which would cut an alias:path id in
+  # two. Here it is split at blanks only to find the word being typed.
   local before="\${COMP_LINE:0:COMP_POINT}"
   local -a parts
   read -r -a parts <<< "$before"
@@ -129,7 +139,7 @@ _tasks() {
       */ | *: | *=) COMPREPLY+=("$value") ;;
       *) COMPREPLY+=("$value ") ;;
     esac
-  done < <(${CANDIDATES} "\${parts[@]:1}" 2>/dev/null)
+  done < <(${CALL} --line "$before" 2>/dev/null)
 }
 
 complete -o nospace -F _tasks tasks
@@ -225,6 +235,11 @@ async function completionHeartbeat(
   }
 }
 
+/**
+ * The scripts' own call. `--line` is the bash script's form of the words:
+ * the line as the shell holds it, up to the cursor, split into words here;
+ * it has no interface of its own.
+ */
 function candidatesCommand(): Command {
   return new Command("candidates")
     .description(
@@ -235,12 +250,27 @@ function candidatesCommand(): Command {
       "the command line after `tasks` up to the cursor; the last word is the one being typed, empty after a space",
     )
     .option("--json", "emit machine-readable JSON")
+    .addOption(
+      new Option(
+        "--line <text>",
+        "the command line up to the cursor, as the shell holds it",
+      ).hideHelp(),
+    )
     .action(
       async (
-        words: string[],
-        _options: { json?: boolean },
+        given: string[],
+        options: { json?: boolean; line?: string },
         command: Command,
       ) => {
+        if (options.line !== undefined && given.length > 0) {
+          throw TaskError.usage("--line takes the place of the words.", {
+            command: "completion candidates",
+          });
+        }
+        const words =
+          options.line === undefined
+            ? given
+            : shellWords(options.line).slice(1);
         const global = globalOptions(command);
         const program = command.parent?.parent ?? command;
         // The line is read once: a `-C` on it names the tree the candidates

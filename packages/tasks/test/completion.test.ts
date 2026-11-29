@@ -281,6 +281,80 @@ describe("completion candidates: groups, actors, levels", () => {
     expect(await offered("assign", "refund", "a")).toEqual(["alice", "agent"]);
   });
 
+  it("completes a value written into its option, and no option after --", async () => {
+    sandbox = await treeSandbox(TREE);
+    expect(await offered("list", "--ids=sh")).toEqual(["--ids=short"]);
+    expect(await offered("list", "--ids=")).toEqual([
+      "--ids=full",
+      "--ids=short",
+    ]);
+    expect(await offered("list", "--priority=h")).toEqual(["--priority=high"]);
+    expect(await offered("list", "--scope=ops/p")).toEqual([
+      "--scope=ops/payments",
+      "--scope=ops/payments/chargeback",
+      "--scope=ops/payments/refund-round",
+    ]);
+    expect(await offered("assign", "refund", "--as=al")).toEqual([
+      "--as=alice",
+    ]);
+    // An option that takes no value, or one the command lacks, offers nothing.
+    expect(await offered("list", "--top=")).toEqual([]);
+    expect(await offered("list", "--nope=x")).toEqual([]);
+    // After a literal `--`, every word is an argument.
+    expect(await offered("show", "--", "--")).toEqual([]);
+    expect(await offered("show", "--", "-")).toEqual([]);
+    expect(await offered("show", "--", "char")).toEqual(["chargeback"]);
+    expect(await offered("list", "--ids", "s")).toEqual(["short"]);
+    expect(await offered("defer", "x", "--j")).toEqual(["--json"]);
+  });
+
+  it("splits a line as the shell does: quotes and escapes removed, nothing expanded", async () => {
+    sandbox = await treeSandbox(TREE);
+    await sandbox.project("target", "../target tree", {
+      tasks: { umbrella: { title: "The umbrella" } },
+    });
+    const line = async (text: string) => {
+      const result = await sandbox.run(
+        "completion",
+        "candidates",
+        "--line",
+        text,
+      );
+      expect(result.code, text).toBe(0);
+      return result.stdout
+        .split("\n")
+        .filter((entry) => entry !== "")
+        .map((entry) => entry.split("\t")[0]!);
+    };
+    for (const dir of [
+      '"../target tree"',
+      "'../target tree'",
+      "../target\\ tree",
+      '../"target tree"',
+    ]) {
+      expect(await line(`tasks -C ${dir} show umb`), dir).toEqual(["umbrella"]);
+    }
+    expect(await line("tasks show charg")).toEqual(["chargeback"]);
+    expect(await line('tasks show "charg')).toEqual(["chargeback"]);
+    expect(await line("tasks list --ids=sh")).toEqual(["--ids=short"]);
+    expect(await line("tasks sho")).toEqual(["show"]);
+    expect(await line("tasks ")).toContain("show");
+    // What was typed is never run: a command substitution is text.
+    expect(await line('tasks -C "$(touch ran)" show charg')).toEqual([]);
+    expect(await line("tasks show `touch ran`charg")).toEqual([]);
+    expect(await sandbox.exists("ran")).toBe(false);
+    // The words and the line are two forms of one thing.
+    const both = await sandbox.run(
+      "completion",
+      "candidates",
+      "--line",
+      "tasks show x",
+      "--",
+      "show",
+    );
+    expect(both.code).toBe(2);
+  });
+
   it("offers the priority levels, the sort keys and the forms of --ids", async () => {
     sandbox = await treeSandbox(TREE);
     const levels = ["urgent", "high", "normal", "low"];

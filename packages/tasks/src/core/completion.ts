@@ -152,6 +152,8 @@ export interface Typed {
   valueOf: Option | null;
   /** `-C <dir>`, or `null`. */
   dir: string | null;
+  /** After a literal `--`: every word is an argument, none an option. */
+  literal: boolean;
   /** The word being typed; empty right after a space. */
   current: string;
 }
@@ -176,16 +178,16 @@ export function readWords(program: Command, words: readonly string[]): Typed {
     flags: new Set(),
     valueOf: null,
     dir: null,
+    literal: false,
     current: words[words.length - 1] ?? "",
   };
   const before = words.slice(0, -1);
-  let literal = false;
   for (let index = 0; index < before.length; index += 1) {
     const word = before[index]!;
-    if (literal) {
+    if (typed.literal) {
       typed.positionals.push(word);
     } else if (word === "--") {
-      literal = true;
+      typed.literal = true;
     } else if (word.startsWith("-") && word !== "-") {
       const option = findOption(typed.command, program, word);
       if (option === null) continue;
@@ -217,6 +219,59 @@ export function readWords(program: Command, words: readonly string[]): Typed {
     }
   }
   return typed;
+}
+
+/**
+ * A command line as a POSIX shell splits it into words, with the quotes and
+ * escapes removed and nothing expanded: `-C "../a tree"` is two words, the
+ * second `../a tree`, and `$(x)` stays the text it is. The last word is the
+ * one being typed, empty after a blank, and runs to the end of the line
+ * when a quote is left open. What bash hands its completion function keeps
+ * the quotes and splits at blanks inside them, so its script passes the
+ * line here instead.
+ */
+export function shellWords(line: string): string[] {
+  const words: string[] = [];
+  let word = "";
+  let started = false;
+  let quote: "'" | '"' | null = null;
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index]!;
+    if (quote === "'") {
+      if (char === "'") quote = null;
+      else word += char;
+    } else if (quote === '"') {
+      const next = line[index + 1];
+      if (char === '"') quote = null;
+      else if (
+        char === "\\" &&
+        next !== undefined &&
+        '$`"\\\n'.includes(next)
+      ) {
+        index += 1;
+        if (next !== "\n") word += next;
+      } else word += char;
+    } else if (char === "\\") {
+      started = true;
+      const next = line[index + 1];
+      if (next !== undefined) {
+        index += 1;
+        if (next !== "\n") word += next;
+      }
+    } else if (char === "'" || char === '"') {
+      started = true;
+      quote = char;
+    } else if (char === " " || char === "\t" || char === "\n") {
+      if (started) words.push(word);
+      word = "";
+      started = false;
+    } else {
+      started = true;
+      word += char;
+    }
+  }
+  words.push(word);
+  return words;
 }
 
 /* ------------------------------------------------------------------------ */
@@ -582,6 +637,27 @@ export function lineStart(
     : { dir: path.resolve(cwd, typed.dir), worktree: false };
 }
 
+/** What completes `current` as the value of `option`. */
+async function valueCandidates(
+  reader: Reader,
+  typed: Typed,
+  option: Option,
+  current: string,
+): Promise<Candidate[]> {
+  const starting = (candidates: Candidate[]) =>
+    candidates.filter((candidate) => candidate.value.startsWith(current));
+  const values = OPTION_VALUES[option.long ?? ""];
+  if (values === undefined) return [];
+  if (typeof values !== "string") {
+    return starting(values.map((value) => ({ value, description: null })));
+  }
+  const alias =
+    values === "actor"
+      ? actorAlias(typed, option.long ?? null)
+      : targetAlias(typed);
+  return starting(await slotCandidates(reader, values, current, alias));
+}
+
 export interface CompleteOptions {
   /** Where the tree is looked for: `lineStart` of the same words. */
   start: LineStart;
@@ -609,18 +685,27 @@ export async function complete(
     candidates.filter((candidate) => candidate.value.startsWith(current));
 
   if (typed.valueOf !== null) {
-    const values = OPTION_VALUES[typed.valueOf.long ?? ""];
-    if (values === undefined) return [];
-    if (typeof values !== "string") {
-      return starting(values.map((value) => ({ value, description: null })));
-    }
-    const alias =
-      values === "actor"
-        ? actorAlias(typed, typed.valueOf.long ?? null)
-        : targetAlias(typed);
-    return starting(await slotCandidates(reader, values, current, alias));
+    return valueCandidates(reader, typed, typed.valueOf, current);
   }
-  if (current.startsWith("-")) {
+  if (!typed.literal && current.startsWith("--") && current.includes("=")) {
+    // `--ids=sh`: the value is completed on its own and offered with its
+    // option, the whole word the shell replaces.
+    const flag = current.slice(0, current.indexOf("="));
+    const option = findOption(typed.command, program, flag);
+    if (option === null || !(option.required || option.optional)) return [];
+    const values = await valueCandidates(
+      reader,
+      typed,
+      option,
+      current.slice(flag.length + 1),
+    );
+    return values.map((candidate) => ({
+      ...candidate,
+      value: `${flag}=${candidate.value}`,
+    }));
+  }
+  // After `--` every word is an argument: no option is offered.
+  if (!typed.literal && current.startsWith("-")) {
     return starting(optionCandidates(typed.command, program));
   }
   if (typed.command.commands.length > 0 && typed.positionals.length === 0) {

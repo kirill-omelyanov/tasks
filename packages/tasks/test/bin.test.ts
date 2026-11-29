@@ -1286,6 +1286,109 @@ describe("the completion scripts", () => {
     },
   );
 
+  /** A second tree beside the shell's, whose directory name has a blank. */
+  async function quotedTarget(): Promise<void> {
+    await writeTree(path.join(root, "target tree", TASKS_DIRNAME), {
+      tasks: { umbrella: {} },
+    });
+  }
+
+  it.skipIf(!hasShell("bash"))(
+    "bash: a quoted word is one word, an inline value completes, and nothing typed runs",
+    async () => {
+      await quotedTarget();
+      const result = await inShell(
+        "bash",
+        ["--norc", "--noprofile"],
+        [
+          "set -u",
+          'eval "$(tasks completion bash)"',
+          't() { COMP_LINE="$1"; COMP_POINT=${#COMP_LINE}; _tasks; printf "[%s]" "${COMPREPLY[@]-}"; echo; }',
+          `t 'tasks -C "../target tree" show umb'`,
+          `t "tasks -C '../target tree' show umb"`,
+          `t 'tasks -C ../target\\ tree show umb'`,
+          "t 'tasks list --ids=sh'",
+          "t 'tasks show -- --'",
+          `t 'tasks -C "$(touch ran)" show ch'`,
+          "t 'tasks -C `touch ran` show ch'",
+          "t 'tasks show $(touch ran)ch'",
+          "test -e ran && echo ran || echo nothing ran",
+        ].join("\n"),
+      );
+      expect(result.stderr).toBe("");
+      expect(result.stdout.trimEnd().split("\n")).toEqual([
+        "[umbrella ]",
+        "[umbrella ]",
+        "[umbrella ]",
+        // '=' breaks a word for readline, which replaces what follows it.
+        "[short ]",
+        "[]",
+        "[]",
+        "[]",
+        "[]",
+        "nothing ran",
+      ]);
+    },
+  );
+
+  it.skipIf(!hasShell("zsh"))(
+    "zsh: a quoted word is one word, an inline value completes, and nothing typed runs",
+    async () => {
+      await quotedTarget();
+      const result = await inShell(
+        "zsh",
+        ["-f"],
+        [
+          "autoload -Uz compinit && compinit -u -D",
+          "source <(tasks completion zsh)",
+          'compadd() { print -r -- "compadd $*" }',
+          't() { words=("$@"); CURRENT=${#words}; _tasks }',
+          `t tasks -C '"../target tree"' show umb`,
+          `t tasks -C "'../target tree'" show umb`,
+          `t tasks -C '../target\\ tree' show umb`,
+          "t tasks list --ids=sh",
+          "t tasks show -- --",
+          `t tasks -C '"$(touch ran)"' show ch`,
+          "test -e ran && echo ran || echo nothing ran",
+        ].join("\n"),
+      );
+      expect(result.stderr).toBe("");
+      expect(result.stdout.trimEnd().split("\n")).toEqual([
+        "compadd -V tasks -l -d disp -- umbrella",
+        "compadd -V tasks -l -d disp -- umbrella",
+        "compadd -V tasks -l -d disp -- umbrella",
+        "compadd -V tasks -l -d disp -- --ids=short",
+        "nothing ran",
+      ]);
+    },
+  );
+
+  it.skipIf(!hasShell("fish"))(
+    "fish: a quoted word is one word, an inline value completes, and no option after --",
+    async () => {
+      await quotedTarget();
+      const result = await inShell(
+        "fish",
+        ["--no-config"],
+        [
+          "tasks completion fish | source",
+          "function t; complete -C \"$argv[1]\" | string replace -r '\\t.*' '' | string join '|'; echo .; end",
+          `t 'tasks -C "../target tree" show umb'`,
+          "t 'tasks list --ids=sh'",
+          "t 'tasks show -- --'",
+        ].join("\n"),
+      );
+      expect(result.stderr).toBe("");
+      expect(result.stdout.trimEnd().split("\n")).toEqual([
+        "umbrella",
+        ".",
+        "--ids=short",
+        ".",
+        ".",
+      ]);
+    },
+  );
+
   it.skipIf(!hasShell("fish"))(
     "fish: loads without an error and completes ids, last names, groups, actors and aliases",
     async () => {

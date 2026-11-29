@@ -296,7 +296,8 @@ tasks completion fish | source       # ~/.config/fish/config.fish
 
 With it, Tab completes:
 
-- commands and their options;
+- commands and their options, none after a literal `--`, and an option's value written into
+  it as well as after it (`--ids=sh<Tab>` gives `--ids=short`);
 - task ids **as the command line takes them**: the id in full for what you type from its
   start, and for anything else the shortest last names that resolve to one task —
   `refund<Tab>` gives `refund-round` when one task ends so, and nothing when two do, since
@@ -317,7 +318,10 @@ With it, Tab completes:
 
 The scripts know nothing of the CLI: they hand the words typed so far to
 `tasks completion candidates -- <words…>` and show what it prints, one candidate per line
-with a tab and a few words on it. That call reads the tree and writes nothing — no lock,
+with a tab and a few words on it. A word goes over as the shell saw it, its quotes and
+escapes removed and nothing expanded, so `tasks -C "../target tree" show umb<Tab>` reads
+that directory, and no script runs what was typed; bash keeps the quotes in its words, so its
+script hands over the line itself, which the call splits the same way. That call reads the tree and writes nothing — no lock,
 no `.locks/` — except the heartbeat of a session the environment names, as every command
 leaves it; it runs no `git`, and on a tree of sixty tasks it adds some 15 ms to the start
 of the runtime. A `-C` among the words names the tree it reads, and the heartbeat goes to

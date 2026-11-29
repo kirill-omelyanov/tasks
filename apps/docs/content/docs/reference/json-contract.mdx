@@ -519,7 +519,10 @@ its assignee or the actor its wait names) and the caller;
 `type` is `person` or `agent` (the roster's, or by the name convention for an unlisted
 one), `description` is the roster's line or `null`, `listed` whether `config.yml` names the
 actor, `claimed` and `assigned` count the open tasks across the spanned trees. `projects`
-and `unavailable` are as in the collection object.
+and `unavailable` are as in the collection object. When a task manifest of the spanned
+trees cannot be read, the counts leave its task out and the object carries `malformed`,
+`{ "path", "message" }` for each as in the collection object; when every manifest reads the
+key is absent.
 
 In a tree whose `config.yml` names [`owners`](/docs/reference/configuration#owners), every
 row carries one more key, `owner`: `true` for an owner, `false` for anyone else, and an

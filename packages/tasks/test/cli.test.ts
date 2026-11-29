@@ -489,6 +489,47 @@ describe("tasks alone", () => {
     }).toEqual({ mine: 2, working: 0, ready: 1, backlog: 1 });
   });
 
+  it("says under its counts which manifests it could not read, as mine does", async () => {
+    sandbox = await treeSandbox({
+      scope: "ops",
+      tasks: { "ops/a": {}, "web/b": {} },
+    });
+    await sandbox.project("api", "../api", { tasks: { "x/c": {} } });
+    // An unreadable manifest inside the scope, outside it, and in a project.
+    const files = [
+      ".tasks/ops/a/task.md",
+      ".tasks/web/b/task.md",
+      "../api/.tasks/x/c/task.md",
+    ];
+    const readable = await Promise.all(files.map((file) => sandbox.read(file)));
+    const broken = "---\nassignee: [tester\n---\n";
+    await sandbox.write(".tasks/ops/a/task.md", broken);
+    await sandbox.write(".tasks/web/b/task.md", broken);
+    await sandbox.write("../api/.tasks/x/c/task.md", broken);
+
+    const result = await sandbox.run();
+    expect(result.code).toBe(ExitCode.Success);
+    expect(result.stderr).toBe("");
+    const lines = plain(result.stdout).split("\n");
+    expect(lines[1]).toBe("on you 0 · in work 0 · ready to take 0 · backlog 0");
+    const warnings = (text: string) =>
+      plain(text)
+        .split("\n")
+        .filter((line) => line.startsWith("! malformed "));
+    // Right under the counts, the very lines `mine` prints for the tree.
+    expect(lines.slice(2, 5)).toEqual(warnings(result.stdout));
+    expect(warnings(result.stdout)).toHaveLength(3);
+    expect(warnings(result.stdout)).toEqual(
+      warnings((await sandbox.run("mine")).stdout),
+    );
+
+    // A tree that reads whole says nothing of the kind.
+    for (const [at, file] of files.entries()) {
+      await sandbox.write(file, readable[at]!);
+    }
+    expect(warnings((await sandbox.run()).stdout)).toEqual([]);
+  });
+
   it("takes -C, --as and --session like a command, and is the caller's own screen", async () => {
     sandbox = await treeSandbox({
       tasks: { a: { assignee: "alice" }, b: { assignee: "alice" }, c: {} },

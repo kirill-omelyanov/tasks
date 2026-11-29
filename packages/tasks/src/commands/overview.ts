@@ -22,6 +22,7 @@ import type { Tree } from "../core/tree.js";
 import { taskDepth, toMalformedJson } from "../core/tree.js";
 import type {
   CollectionJson,
+  MalformedJson,
   Priority,
   UnavailableProjectJson,
 } from "../core/types.js";
@@ -453,9 +454,21 @@ export function unavailableOf(span: Span): UnavailableProjectJson[] {
 }
 
 /**
+ * The unreadable manifests the span reads: a scoped span leaves out the
+ * local ones outside its scope, as it does their tasks.
+ */
+export function malformedOf(span: Span): MalformedJson[] {
+  return span.trees.flatMap(({ load }) =>
+    load.tree.malformed
+      .filter((entry) => !load.local || inScope(entry.id, span.scope))
+      .map(toMalformedJson),
+  );
+}
+
+/**
  * The collection object. `projects` names the listed trees spanned;
- * `malformed` lists the unreadable manifests the query spans, so a scoped
- * query leaves out the local ones outside its scope, as it does their tasks.
+ * `malformed` lists the unreadable manifests the query spans
+ * (`malformedOf`).
  */
 export function collectionOf(
   span: Span,
@@ -466,11 +479,7 @@ export function collectionOf(
     projects: spannedAliases(span),
     count: rows.length,
     tasks: rows.map((d) => d.json),
-    malformed: span.trees.flatMap(({ load }) =>
-      load.tree.malformed
-        .filter((entry) => !load.local || inScope(entry.id, span.scope))
-        .map(toMalformedJson),
-    ),
+    malformed: malformedOf(span),
     unavailable: unavailableOf(span),
   };
 }

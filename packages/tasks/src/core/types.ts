@@ -578,6 +578,12 @@ export interface ActorsJson {
   /** Listed actors in configured order, then the others by name. */
   actors: ActorJson[];
   unavailable: UnavailableProjectJson[];
+  /**
+   * The manifests of the spanned trees that could not be read, as the
+   * collection object lists them: a task among them may count for an actor.
+   * Present only when there is one, so a readable tree keeps its shape.
+   */
+  malformed?: MalformedJson[];
 }
 
 /** One open task that waits for an event, as `events` lists it. */

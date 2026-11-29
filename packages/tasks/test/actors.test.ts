@@ -815,4 +815,35 @@ describe("tasks actors", () => {
       "config.yml lists no actors: any name may be assigned",
     );
   });
+
+  it("names the manifests it could not count, as mine does", async () => {
+    await roster();
+    // Whoever claimed these is unknown: the counts are not the whole answer.
+    const broken = "---\nclaimed_by: [alice\n---\n";
+    await sandbox.write(".tasks/b/task.md", broken);
+    await sandbox.write("../backend/.tasks/y/task.md", broken);
+
+    const mine = await sandbox.run("mine", "--json");
+    const expected = mine.json<{ malformed: unknown[] }>().malformed;
+    expect(expected).toHaveLength(2);
+    const result = await sandbox.run("actors", "--json");
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+    const json = result.json<ActorsJson>();
+    expect(json.malformed).toEqual(expected);
+    // The rest is counted as before: b's claim is not among them.
+    expect(json.actors[0]).toMatchObject({ actor: "alice", claimed: 0 });
+
+    // For a person, the same warnings `mine` prints, after the roster.
+    const warnings = (text: string) =>
+      plain(text)
+        .split("\n")
+        .filter((line) => line.startsWith("! malformed "));
+    const human = await sandbox.run("actors");
+    expect(human.code).toBe(0);
+    expect(warnings(human.stdout)).toHaveLength(2);
+    expect(warnings(human.stdout)).toEqual(
+      warnings((await sandbox.run("mine")).stdout),
+    );
+  });
 });

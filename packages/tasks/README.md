@@ -52,7 +52,8 @@ dimmed for what is off the plan.
 
 `tasks` with no command says where you stand in a tree — what is on you, what
 is in work, what is free to take, what waits in the backlog — and names the
-four commands to go on with; `tasks --help` lists every command by purpose.
+four commands to go on with, naming under the counts any task manifest it could
+not read; `tasks --help` lists every command by purpose.
 `tasks ready --as agent` is the agent's queue, in the order it will take it.
 For a person at the command line, see
 [looking and planning](https://agenttasks.dev/docs/guides/planning).
@@ -202,8 +203,8 @@ which the hooks export and the skill sets without them. List who tasks may be
 assigned to under `actors:` — `assign`, `handoff`, `new --assign` and `--as` then
 refuse other names, a write under your own unlisted name is refused too (reads only
 warn), `validate` flags an unlisted assignee or claimant, and `tasks actors` shows who
-is around. `tasks init --actors` writes the list from
-the start; without the flag the scaffold carries your name and `agent`
+is around, naming any task manifest it could not count (`malformed` under
+`--json`). `tasks init --actors` writes the list from the start; without the flag the scaffold carries your name and `agent`
 commented out, ready to switch on. Each actor has a `type`, `person` or `agent`
 (a bare entry is a person, the name `agent` an agent, `codex: { type: agent }`
 says so itself): a person's `pause` keeps the task for them, an agent's leaves

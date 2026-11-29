@@ -129,7 +129,9 @@ tasks ready  what is free to take    tasks --help  every command
 
 Each number is the count its command gives you: `tasks mine`, `tasks list --working`,
 `tasks ready`, `tasks list --backlog`. They overlap — your inbox is ready too — and need
-not add up to the open tasks. A configured [`scope`](/docs/reference/configuration#scope)
+not add up to the open tasks. A task whose `task.md` cannot be read counts nowhere, so under
+the counts each such manifest is named, as `tasks mine` names it, and a zero is never taken
+for an empty tree. A configured [`scope`](/docs/reference/configuration#scope)
 is named on the first line and applies as it does to those commands: to all but `mine`.
 `-C`, `--as` and `--session` work as on any command, so `tasks --as agent` is the agent's
 screen. It reads as every read does: with a session known it heartbeats, and without one
@@ -492,7 +494,9 @@ marked `(you)`. The counts span the listed projects unless `--local`; `listed` i
 this tree's roster alone, so an actor a listed project names in its own `config.yml` shows
 here as not listed. Without a roster the footer says so: any name may be assigned. In a tree
 that names [owners](/docs/reference/configuration#owners), an owner's type reads
-`person · owner` and the footer names them.
+`person · owner` and the footer names them. A task whose `task.md` cannot be read counts
+for nobody: each such manifest is named after the roster, as `tasks mine` names it, and
+`--json` lists them under `malformed`.
 
 ### `tasks events`
 

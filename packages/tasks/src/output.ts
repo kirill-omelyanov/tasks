@@ -884,6 +884,21 @@ export interface StatusView {
   counts: { mine: number; working: number; ready: number; backlog: number };
   /** What the project's setup of this CLI needs from a person; often none. */
   notices?: readonly string[];
+  /**
+   * The manifests the counts could not read, as `mine` names them: a task
+   * among them may count, so the numbers are not the whole answer.
+   */
+  malformed?: readonly MalformedJson[];
+}
+
+/**
+ * One warning for each manifest that could not be read, as every overview
+ * names them under its rows.
+ */
+export function renderMalformed(malformed: readonly MalformedJson[]): string[] {
+  return malformed.map((entry) =>
+    ui.warn(`malformed ${entry.path}: ${entry.message}`),
+  );
 }
 
 /**
@@ -914,6 +929,8 @@ export function renderStatus(view: StatusView): string {
     counts
       .map(([label, count]) => `${label} ${out.bold(String(count))}`)
       .join(" · "),
+    // Under the counts they qualify: a manifest that could not be read.
+    ...renderMalformed(view.malformed ?? []),
     "",
     aligned([
       [
@@ -977,7 +994,10 @@ export function renderActors(result: ActorsJson): string {
     parts.push(`projects ${result.projects.join(", ")}`);
   }
   lines.push("", out.dim(parts.join(" · ")));
-  return aligned(lines);
+  // A task whose manifest could not be read may count for any of them.
+  return [aligned(lines), ...renderMalformed(result.malformed ?? [])].join(
+    "\n",
+  );
 }
 
 /**
@@ -1821,9 +1841,7 @@ export function renderCollectionFooter(
   }
   return [
     ui.dim(parts.join(" · ")),
-    ...collection.malformed.map((entry) =>
-      ui.warn(`malformed ${entry.path}: ${entry.message}`),
-    ),
+    ...renderMalformed(collection.malformed),
   ].join("\n");
 }
 

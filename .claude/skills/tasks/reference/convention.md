@@ -292,7 +292,8 @@ holds the task, the local one for `--as`), an unlisted acting identity is report
 on stderr (not under `--json`) on reads and refused on writes (exit `2`; a person
 names themselves once with `git config --global tasks.actor <name>`), and `validate`
 warns `unknown-actor` for an open task whose assignee or claimant is unlisted.
-`tasks actors` shows the roster with each actor's open tasks, and
+`tasks actors` shows the roster with each actor's open tasks (naming any manifest
+it could not count, `malformed` under `--json`), and
 `tasks init --actors [<names>]` writes the key from the start. Each actor has a
 `type`, `person` or `agent`: a bare entry is a person, the name `agent` an agent,
 a mapping (`codex: { type: agent, description: … }`) says so itself; an unlisted

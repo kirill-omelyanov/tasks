@@ -12,6 +12,7 @@ import { hasOpenStatus } from "../core/derive.js";
 import type { ActorJson, ActorsJson } from "../core/types.js";
 import { emitJson, renderActors, ui, writeOut } from "../output.js";
 import {
+  malformedOf,
   openSpan,
   spanTasks,
   spannedAliases,
@@ -87,12 +88,16 @@ export function actorsCommand(): Command {
         // Only where the tree names owners: other trees keep their shape.
         ...(owners.length > 0 ? { owner: isOwner(config, actor) } : {}),
       }));
+      const malformed = malformedOf(span);
       const result: ActorsJson = {
         actor: context.identity.actor,
         via: context.identity.via,
         projects: spannedAliases(span),
         actors: rows,
         unavailable: unavailableOf(span),
+        // The counts above leave these out: say so, as `mine` does. Only
+        // when there is one, so a readable tree keeps the shape it had.
+        ...(malformed.length > 0 ? { malformed } : {}),
       };
 
       if (context.json) {

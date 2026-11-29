@@ -8,7 +8,7 @@ import { situationFilter } from "../core/derive.js";
 import { setupNotices } from "../core/notices.js";
 import { renderStatus, writeOut } from "../output.js";
 import { mineRows } from "./mine.js";
-import { spanOf, spanTasks } from "./overview.js";
+import { malformedOf, spanOf, spanTasks } from "./overview.js";
 import { readyRows } from "./ready.js";
 
 /**
@@ -49,6 +49,8 @@ export async function showStatus(program: Command): Promise<void> {
       notices: (await setupNotices(context.project.root)).map(
         (notice) => notice.message,
       ),
+      // The unscoped span reads every manifest the scoped one does.
+      malformed: malformedOf(whole),
     }),
   );
 }

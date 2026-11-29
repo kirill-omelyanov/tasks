@@ -397,8 +397,11 @@ function runCommand(
     child.on("error", (error) => finish(null, error));
     child.on("close", (code, signal) => finish(code, null, signal));
     // The command is over although its streams are not closed: a process it
-    // left running holds them. Its answer is its own, and it is here.
+    // left running holds them. Its answer is its own, and it is here. The
+    // time limit is the command's, so it ends with the command: the wait for
+    // the streams is no part of it.
     child.on("exit", (code, signal) => {
+      clearTimeout(timer);
       lingering = setTimeout(() => {
         child.stdout?.destroy();
         child.stderr?.destroy();

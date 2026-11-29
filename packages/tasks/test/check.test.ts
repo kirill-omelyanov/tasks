@@ -810,6 +810,31 @@ console.log("merged\\tmerged as abc123 (#12)");`),
     expect(Date.now() - started).toBeLessThan(4000);
   }, 15_000);
 
+  it("is believed when it ends within its time, though what it left running outlives the time", async () => {
+    // The time limit is the command's: the second its left-behind sleep
+    // holds the output open is no part of it.
+    sandbox = await checked({
+      ...TREE,
+      events: {
+        ...TREE.events,
+        landing: {
+          description: "a person merges the change",
+          check: "sleep 2 & printf 'merged\\tmerged as abc123\\n'",
+        },
+      },
+    });
+    const result = await report(
+      as(sandbox, "agent")("events", "check", "--timeout", "1", "--json"),
+    );
+    expect(result.events[0]!.check!.failure).toBeNull();
+    expect(verdicts(result)[0]).toEqual([
+      "landing",
+      "merged",
+      true,
+      "merged as abc123",
+    ]);
+  }, 15_000);
+
   it("is given up at its time limit although something it started left its process group", async () => {
     sandbox = await checked(
       TREE,

@@ -514,7 +514,8 @@ a live, readable task.
 ```
 
 `actor` and `via` are the caller, as `init` reports them. `actors` lists the roster in
-its configured order, then by name every other actor an open task names and the caller;
+its configured order, then by name every other actor an open task names (its claimant,
+its assignee or the actor its wait names) and the caller;
 `type` is `person` or `agent` (the roster's, or by the name convention for an unlisted
 one), `description` is the roster's line or `null`, `listed` whether `config.yml` names the
 actor, `claimed` and `assigned` count the open tasks across the spanned trees. `projects`

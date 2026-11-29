@@ -32,9 +32,10 @@ interface Counts {
 /**
  * Who is around: the actors `config.yml` lists, with their descriptions and
  * how many open tasks each is working on or must act on; then every other
- * actor an open task names — a name to add to the roster, or one to
- * correct — and the caller. The roster is the local tree's; the counts
- * span the listed projects, as `mine` does, unless `--local`.
+ * actor an open task names, its wait's included — a name to add to the
+ * roster, or one to correct — and the caller. The roster is the local
+ * tree's; the counts span the listed projects, as `mine` does, unless
+ * `--local`.
  */
 export function actorsCommand(): Command {
   return new Command("actors")
@@ -55,16 +56,24 @@ export function actorsCommand(): Command {
         entry[field] += 1;
         counts.set(actor, entry);
       };
+      // The actor a wait names is expected to act and counts as neither.
+      const expected = new Set<string>();
       for (const d of spanTasks(span)) {
         if (!hasOpenStatus(d)) continue;
         const fm = d.snapshot.task.frontmatter;
         if (fm.claimed_by !== null) tally(fm.claimed_by, "claimed");
         if (fm.assignee !== null) tally(fm.assignee, "assigned");
+        if (fm.waits?.by) expected.add(fm.waits.by);
       }
 
       // An owner of a tree without a roster is named nowhere else.
       const owners = ownersOf(config);
-      const others = [...counts.keys(), context.identity.actor, ...owners]
+      const others = [
+        ...counts.keys(),
+        ...expected,
+        context.identity.actor,
+        ...owners,
+      ]
         .filter((actor) => !isListed(config, actor))
         .sort();
       const names = new Set([...listedActors(config), ...others]);

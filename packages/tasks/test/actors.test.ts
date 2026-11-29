@@ -648,6 +648,35 @@ describe("tasks actors", () => {
     ]);
   });
 
+  it("lists an actor that only an open task's wait names, without counting it", async () => {
+    sandbox = await treeSandbox({
+      events: { answer: "someone answers outside the tree" },
+      tasks: {
+        asked: { waits: { for: "answer", by: "reviewer" } },
+        closed: { status: "DONE", waits: { for: "answer", by: "gone" } },
+      },
+    });
+    const json = (await sandbox.run("actors", "--json")).json<ActorsJson>();
+    expect(json.actors).toEqual([
+      {
+        actor: "reviewer",
+        type: "person",
+        description: null,
+        listed: false,
+        claimed: 0,
+        assigned: 0,
+      },
+      {
+        actor: "tester",
+        type: "person",
+        description: null,
+        listed: false,
+        claimed: 0,
+        assigned: 0,
+      },
+    ]);
+  });
+
   async function roster(): Promise<void> {
     sandbox = await treeSandbox({
       actors: ROSTER,

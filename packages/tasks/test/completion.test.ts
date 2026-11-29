@@ -352,6 +352,29 @@ describe("completion candidates: the project's own keys", () => {
     ]);
   });
 
+  it("offers a listed project's events and keys after a task of that project", async () => {
+    sandbox = await treeSandbox({
+      events: { landing: "the change is merged" },
+      custom_fields: ["branch"],
+      tasks: { a: {} },
+      projects: { api: "../api" },
+    });
+    await sandbox.project("api", "../api", {
+      events: { deploy: "the release is live" },
+      custom_fields: ["ticket"],
+      tasks: { x: {} },
+    });
+    expect(await offered("wait", "api:x", "")).toEqual(["deploy"]);
+    expect(await offered("pause", "api:x", "--until", "")).toEqual(["deploy"]);
+    expect(await offered("set", "api:x", "")).toEqual(["ticket="]);
+    expect(await offered("unset", "api:x", "")).toEqual(["ticket"]);
+    // A task of the local tree keeps to the local tree's.
+    expect(await offered("wait", "a", "")).toEqual(["landing"]);
+    expect(await offered("set", "a", "")).toEqual(["branch="]);
+    // An alias the tree does not list offers nothing.
+    expect(await offered("wait", "nowhere:x", "")).toEqual([]);
+  });
+
   it("offers no event in a tree that declares none", async () => {
     sandbox = await treeSandbox({ tasks: { a: {} } });
     expect(await offered("wait", "a", "")).toEqual([]);

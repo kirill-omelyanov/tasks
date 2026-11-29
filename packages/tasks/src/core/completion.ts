@@ -5,7 +5,7 @@ import type { Command, Option } from "commander";
 import { detectTreeVersion } from "./config.js";
 import { findProject } from "./discovery.js";
 import { HOOK_EVENTS } from "./hooks.js";
-import { ID_FORMS, compareIds } from "./ids.js";
+import { ID_FORMS, compareIds, splitTaskArgument } from "./ids.js";
 import type { ProjectLoad } from "./projects.js";
 import { Projects } from "./projects.js";
 import type { Task } from "./task.js";
@@ -390,12 +390,14 @@ async function actorCandidates(reader: Reader): Promise<Candidate[]> {
 }
 
 /**
- * The project's own keys: those `custom_fields` lists, or, when it lists
- * none, every key a task of the local tree carries beside the defined ones.
+ * The events a tree declares, each with its line: the local tree's, or those
+ * of the listed project `alias` names.
  */
-/** The events the tree declares, each with its line. */
-async function eventCandidates(reader: Reader): Promise<Candidate[]> {
-  const tree = await reader.tree(null);
+async function eventCandidates(
+  reader: Reader,
+  alias: string | null,
+): Promise<Candidate[]> {
+  const tree = await reader.tree(alias);
   if (tree === null || tree.config.events === null) return [];
   return Object.entries(tree.config.events).map(([value, entry]) => ({
     value,
@@ -403,8 +405,16 @@ async function eventCandidates(reader: Reader): Promise<Candidate[]> {
   }));
 }
 
-async function keyCandidates(reader: Reader): Promise<Candidate[]> {
-  const tree = await reader.tree(null);
+/**
+ * The project's own keys: those `custom_fields` lists, or, when it lists
+ * none, every key a task of the tree carries beside the defined ones; the
+ * local tree, or the listed project `alias` names.
+ */
+async function keyCandidates(
+  reader: Reader,
+  alias: string | null,
+): Promise<Candidate[]> {
+  const tree = await reader.tree(alias);
   if (tree === null) return [];
   if (tree.config.customFields.length > 0) {
     return tree.config.customFields.map((value) => ({
@@ -421,10 +431,25 @@ async function keyCandidates(reader: Reader): Promise<Candidate[]> {
   return [...keys].sort().map((value) => ({ value, description: null }));
 }
 
+/**
+ * The listed project whose events and keys the slot offers: the one the
+ * command's task names (`wait backend:x <event>`, `set backend:x <key>=`),
+ * or `null` for the local tree.
+ */
+function targetAlias(typed: Typed): string | null {
+  const first = COMMAND_ARGUMENTS[typed.name]?.slots[0];
+  const word = typed.positionals[0];
+  if (word === undefined || !(first === "open" || first === "live")) {
+    return null;
+  }
+  return splitTaskArgument(word).prefix;
+}
+
 async function slotCandidates(
   reader: Reader,
   slot: Slot,
   current: string,
+  alias: string | null = null,
 ): Promise<Candidate[]> {
   switch (slot) {
     case "actor":
@@ -432,13 +457,13 @@ async function slotCandidates(
     case "level":
       return PRIORITIES.map((value) => ({ value, description: null }));
     case "event":
-      return eventCandidates(reader);
+      return eventCandidates(reader, alias);
     case "hook":
       return HOOK_EVENTS.map((value) => ({ value, description: null }));
     case "key":
-      return keyCandidates(reader);
+      return keyCandidates(reader, alias);
     case "pair":
-      return (await keyCandidates(reader)).map((candidate) => ({
+      return (await keyCandidates(reader, alias)).map((candidate) => ({
         ...candidate,
         value: `${candidate.value}=`,
       }));
@@ -532,7 +557,9 @@ export async function complete(
     if (typeof values !== "string") {
       return starting(values.map((value) => ({ value, description: null })));
     }
-    return starting(await slotCandidates(reader, values, current));
+    return starting(
+      await slotCandidates(reader, values, current, targetAlias(typed)),
+    );
   }
   if (current.startsWith("-")) {
     return starting(optionCandidates(typed.command, program));
@@ -550,5 +577,7 @@ export async function complete(
   if (slot === undefined) return [];
   // `show --archived` and `log --archived` read the archive by full path.
   if (slot === "open" && typed.flags.has("--archived")) slot = "archived";
-  return starting(await slotCandidates(reader, slot, current));
+  return starting(
+    await slotCandidates(reader, slot, current, targetAlias(typed)),
+  );
 }

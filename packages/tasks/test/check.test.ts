@@ -758,10 +758,18 @@ describe("what a check may not do to the report", () => {
 
 describe("how a check ends", () => {
   it("is reported as ended by a signal when one ended it", async () => {
-    sandbox = await checked(
-      TREE,
-      check(`process.kill(process.pid, "SIGKILL");`),
-    );
+    // The shell itself is ended, not a command it started: a shell that
+    // forks its command answers a signal there with an exit code (128 + n).
+    sandbox = await checked({
+      ...TREE,
+      events: {
+        ...TREE.events,
+        landing: {
+          description: "a person merges the change",
+          check: "kill -KILL $$",
+        },
+      },
+    });
     const result = await report(
       as(sandbox, "agent")("events", "check", "--json"),
     );

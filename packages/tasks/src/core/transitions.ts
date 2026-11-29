@@ -655,7 +655,12 @@ async function locate(
     );
   }
   const load = context.projects.latest(available);
-  return { load, id: resolveTaskId(load.tree, path) };
+  return {
+    load,
+    id: resolveTaskId(load.tree, path, {
+      qualify: (value) => context.projects.qualify(load, value),
+    }),
+  };
 }
 
 /** Re-read every tree a `claim --next` round spans. */

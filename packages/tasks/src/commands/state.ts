@@ -4,9 +4,13 @@ import { Command } from "commander";
 
 import type { CommandContext } from "../context.js";
 import { openContext } from "../context.js";
-import { addressTree, authorize, displayPath } from "../core/archive.js";
+import {
+  addressTree,
+  authorize,
+  displayPath,
+  resolveIn,
+} from "../core/archive.js";
 import { withMutation } from "../core/mutate.js";
-import { resolveTaskArg } from "../core/tree.js";
 import { STATE_FILENAME } from "../core/types.js";
 import { readState, writeState } from "../core/workspace.js";
 import { TaskError } from "../errors.js";
@@ -126,7 +130,7 @@ export function stateCommand(): Command {
 
       // Fail before reading input or opening an editor when the write would
       // be refused anyway; the lock re-checks all of it.
-      const task = resolveTaskArg(addressed.load.tree, addressed.path);
+      const task = resolveIn(context, addressed.load, addressed.path);
       await authorize(addressed.load.tree, task, context.identity, {
         force: options.force,
         label: context.projects.qualify(addressed.load, task.id),

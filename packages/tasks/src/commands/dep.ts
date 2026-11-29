@@ -3,12 +3,17 @@ import { Command } from "commander";
 import type { CommandContext } from "../context.js";
 import { openContext } from "../context.js";
 import type { Authorization } from "../core/archive.js";
-import { addressTree, authorize, derivedTaskJson } from "../core/archive.js";
+import {
+  addressTree,
+  authorize,
+  derivedTaskJson,
+  resolveIn,
+} from "../core/archive.js";
 import { projectPathOf } from "../core/config.js";
 import { splitTaskArgument } from "../core/ids.js";
 import { withMutation } from "../core/mutate.js";
 import type { LoadedTree } from "../core/projects.js";
-import { resolveTaskArg, resolveTaskId, writeTask } from "../core/tree.js";
+import { resolveTaskId, writeTask } from "../core/tree.js";
 import type { GateField, ResolvedRef } from "../core/types.js";
 import {
   appendLogEntry,
@@ -88,7 +93,9 @@ async function resolvedForm(
   // The holder's own tree is read as of the lock the edit runs under.
   const target =
     load.key === holder.key ? holder : context.projects.latest(load);
-  const id = resolveTaskId(target.tree, path);
+  const id = resolveTaskId(target.tree, path, {
+    qualify: (value) => context.projects.qualify(target, value),
+  });
   return {
     stored: context.projects.storedReference(holder, target, id),
     name: context.projects.qualify(target, id),
@@ -217,7 +224,7 @@ async function editGate(
     context,
     load,
     async (fresh): Promise<EditOutcome> => {
-      const task = resolveTaskArg(fresh.tree, path);
+      const task = resolveIn(context, fresh.load, path);
       const shown = context.projects.qualify(fresh.load, task.id);
       const current = task.frontmatter[spec.field];
       const changed: string[] = [];
@@ -337,7 +344,7 @@ async function listGate(
 ): Promise<void> {
   const context = await openContext(command);
   const { load, path } = await addressTree(context, taskArg);
-  const task = resolveTaskArg(load.tree, path);
+  const task = resolveIn(context, load, path);
   // Each list is judged by its own gate: a CANCELLED task satisfies
   // finishes_after, never depends_on.
   const refs: ResolvedRef[] =

@@ -95,8 +95,8 @@ alias listed under `projects:` to address a task there: `backend:token-schema`. 
 candidates are a usage error naming them; a path that exists only under `.archive/` is
 not found, and says how to restore it. Addressing is exact — an id in full, or its last
 names whole — so a name typed in part matches nothing: the answer, still exit `3`, names
-the tasks whose id contains what you typed, five at most (`details.candidates` in the
-JSON), and [`tasks completion`](#tasks-completion) completes ids as you type them. Arguments that name a **new** path — the path of
+the tasks whose id contains what you typed, five at most, each as you would type it, with
+the alias in a listed project (`details.candidates` in the JSON), and [`tasks completion`](#tasks-completion) completes ids as you type them. Arguments that name a **new** path — the path of
 `new`, the destination of `move`, the archive path of `restore` and `purge` — are taken
 literally, never as suffixes.
 

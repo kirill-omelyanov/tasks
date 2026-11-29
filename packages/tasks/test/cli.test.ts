@@ -1409,6 +1409,51 @@ describe("show", () => {
     );
   });
 
+  it("offers the candidates in a listed project with its alias, in every command", async () => {
+    sandbox = await treeSandbox({ tasks: { "group/code": {} } });
+    await sandbox.project("peer", "../peer", { tasks: { "group/code": {} } });
+    const runs: string[][] = [
+      ["show", "peer:cod"],
+      ["priority", "peer:cod", "high"],
+      ["edit", "peer:cod"],
+      ["delete", "peer:cod"],
+      ["assign", "peer:cod", "tester"],
+      ["defer", "peer:cod"],
+      ["note", "peer:cod", "A thought"],
+      ["dep", "add", "peer:group/code", "peer:cod"],
+    ];
+    for (const args of runs) {
+      const result = await sandbox.runWith(
+        { env: { VISUAL: "true" } },
+        ...args,
+        "--json",
+      );
+      const what = args.join(" ");
+      expect(result.code, what).toBe(ExitCode.NotFound);
+      // Following the candidate addresses the listed project, not the
+      // local tree's task of the same id.
+      expect(envelope(result).error.details, what).toEqual({
+        argument: "peer:cod",
+        candidates: ["peer:group/code"],
+      });
+    }
+    // An ambiguous suffix names its candidates the same way.
+    await sandbox.project("peer", "../peer", {
+      tasks: { "group/code": {}, "other/code": {} },
+    });
+    const ambiguous = await sandbox.run(
+      "priority",
+      "peer:code",
+      "high",
+      "--json",
+    );
+    expect(ambiguous.code).toBe(ExitCode.Usage);
+    expect(envelope(ambiguous).error.details).toEqual({
+      argument: "peer:code",
+      candidates: ["peer:group/code", "peer:other/code"],
+    });
+  });
+
   it("fails as not found for a missing task and for an archived-only path", async () => {
     sandbox = await treeSandbox({
       tasks: { a: {} },

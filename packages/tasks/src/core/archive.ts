@@ -87,6 +87,22 @@ function qualifierFor(context: CommandContext, load: LoadedTree): Qualify {
   return (id) => context.projects.qualify(load, id);
 }
 
+/**
+ * The task a path or suffix names in `load`, by the suffix rule. A refusal
+ * names the argument, and offers its candidates, as the command line takes
+ * them: with the alias of a listed project (`peer:group/code`), so that
+ * following one addresses that project and not the local tree.
+ */
+export function resolveIn(
+  context: CommandContext,
+  load: LoadedTree,
+  path: string,
+): Task {
+  return resolveTaskArg(load.tree, path, {
+    qualify: qualifierFor(context, load),
+  });
+}
+
 /* ------------------------------------------------------------------------ */
 /* Addressing                                                               */
 /* ------------------------------------------------------------------------ */
@@ -632,7 +648,7 @@ export async function archiveTask(
   return withMutation(context, load, async (fresh) => {
     const { tree } = fresh;
     const qualify = qualifierFor(context, fresh.load);
-    const task = resolveTaskArg(tree, arg);
+    const task = resolveIn(context, fresh.load, arg);
     const shown = qualify(task.id);
     const status = task.frontmatter.status;
 
@@ -1075,7 +1091,7 @@ export async function deleteTask(
   return withMutation(context, load, async (fresh) => {
     const { tree } = fresh;
     const qualify = qualifierFor(context, fresh.load);
-    const task = resolveTaskArg(tree, arg);
+    const task = resolveIn(context, fresh.load, arg);
     const shown = qualify(task.id);
 
     await authorize(tree, task, context.identity, {

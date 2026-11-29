@@ -10,12 +10,13 @@ import {
   authorize,
   derivedTaskJson,
   displayPath,
+  resolveIn,
 } from "../core/archive.js";
 import { normalizeBody } from "../core/frontmatter.js";
 import { withMutation } from "../core/mutate.js";
 import type { LoadedTree } from "../core/projects.js";
 import type { Task } from "../core/task.js";
-import { findTask, resolveTaskArg, writeTask } from "../core/tree.js";
+import { findTask, writeTask } from "../core/tree.js";
 import { TASK_FILENAME } from "../core/types.js";
 import {
   appendLogEntry,
@@ -190,7 +191,7 @@ export function editCommand(): Command {
 
       // Fail before opening an editor when the write would be refused
       // anyway; the lock re-checks all of it.
-      const task = resolveTaskArg(addressed.load.tree, addressed.path);
+      const task = resolveIn(context, addressed.load, addressed.path);
       const shown = context.projects.qualify(addressed.load, task.id);
       await authorize(addressed.load.tree, task, context.identity, {
         force: options.force,

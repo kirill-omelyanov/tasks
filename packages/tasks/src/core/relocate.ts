@@ -443,7 +443,7 @@ function resolveSource(tree: Tree, typed: string, qualify: Qualify): Source {
   if (!hasLiveTask(tree, typed)) {
     if (isGroup(tree, typed)) return { id: typed, task: null };
     try {
-      id = resolveTaskId(tree, typed);
+      id = resolveTaskId(tree, typed, { qualify });
     } catch (err) {
       if (
         isTaskError(err) &&

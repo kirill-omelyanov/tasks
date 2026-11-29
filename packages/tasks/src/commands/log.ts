@@ -2,12 +2,11 @@ import { Command } from "commander";
 
 import type { CommandContext } from "../context.js";
 import { assertLocalScope, openContext } from "../context.js";
-import { addressTree, readArchivedTask } from "../core/archive.js";
+import { addressTree, readArchivedTask, resolveIn } from "../core/archive.js";
 import { compareIds, isWithin } from "../core/ids.js";
 import { withMutation } from "../core/mutate.js";
 import type { LoadedTree } from "../core/projects.js";
 import { parseSince } from "../core/time.js";
-import { resolveTaskArg } from "../core/tree.js";
 import type { LogEntriesJson, LogEntryJson } from "../core/types.js";
 import type { LogEntry } from "../core/workspace.js";
 import {
@@ -80,7 +79,7 @@ async function appendNarrative(
     context,
     load,
     async (fresh): Promise<LogEntryJson> => {
-      const task = resolveTaskArg(fresh.tree, path);
+      const task = resolveIn(context, fresh.load, path);
       await appendLogEntry(
         task.dir,
         logEntryFor(context.identity, fresh.now, [text]),
@@ -124,7 +123,7 @@ async function readTaskLog(
   );
   const task = archived
     ? readArchivedTask(context, load, path)
-    : resolveTaskArg(load.tree, path);
+    : resolveIn(context, load, path);
   const id = context.projects.qualify(load, task.id);
   const entries = (await readLog(task.dir))
     .filter((entry) => passes(entry, filter))

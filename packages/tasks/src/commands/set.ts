@@ -2,7 +2,12 @@ import { Command } from "commander";
 
 import { openContext } from "../context.js";
 import type { Authorization } from "../core/archive.js";
-import { addressTree, authorize, derivedTaskJson } from "../core/archive.js";
+import {
+  addressTree,
+  authorize,
+  derivedTaskJson,
+  resolveIn,
+} from "../core/archive.js";
 import { configFileOf } from "../core/actors.js";
 import { customFieldText } from "../core/frontmatter.js";
 import { withMutation } from "../core/mutate.js";
@@ -13,7 +18,7 @@ import {
 } from "../core/own-keys.js";
 import type { Project } from "../core/discovery.js";
 import type { Task } from "../core/task.js";
-import { resolveTaskArg, writeTask } from "../core/tree.js";
+import { writeTask } from "../core/tree.js";
 import type { ExtraKeys } from "../core/types.js";
 import {
   appendLogEntry,
@@ -178,7 +183,7 @@ async function writeKeys(
     context,
     load,
     async (fresh): Promise<Outcome> => {
-      const task = resolveTaskArg(fresh.tree, path);
+      const task = resolveIn(context, fresh.load, path);
       const shown = context.projects.qualify(fresh.load, task.id);
       const changed: string[] = [];
       const unchanged: string[] = [];

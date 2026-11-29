@@ -487,9 +487,12 @@ export function findArchivedTask(tree: Tree, id: string): Task {
 }
 
 export interface ResolveTaskIdOptions {
-  /** The argument as the user typed it, for messages; `arg` by default. */
+  /** The argument as the user typed it, for messages; `arg`, qualified, by default. */
   argument?: string;
-  /** How messages name ids: qualified by the alias of a listed project. */
+  /**
+   * How messages name ids: qualified by the alias of a listed project, so
+   * that what a refusal offers is what the command line takes.
+   */
   qualify?: (id: string) => string;
 }
 
@@ -503,8 +506,8 @@ export function resolveTaskId(
   arg: string,
   options: ResolveTaskIdOptions = {},
 ): string {
-  const argument = options.argument ?? arg;
   const qualify = options.qualify ?? ((id: string) => id);
+  const argument = options.argument ?? qualify(arg);
   try {
     return resolveSuffix(
       arg,
@@ -532,8 +535,12 @@ export function resolveTaskId(
 }
 
 /** `resolveTaskId`, then the task itself. */
-export function resolveTaskArg(tree: Tree, arg: string): Task {
-  return findTask(tree, resolveTaskId(tree, arg));
+export function resolveTaskArg(
+  tree: Tree,
+  arg: string,
+  options: ResolveTaskIdOptions = {},
+): Task {
+  return findTask(tree, resolveTaskId(tree, arg, options), options.qualify);
 }
 
 /* ------------------------------------------------------------------------ */

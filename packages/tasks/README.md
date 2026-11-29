@@ -179,7 +179,7 @@ events: # what a task may wait for outside the tree; declaring the key lets task
   landing:
     description: alice commits and opens the pull request; over when it is merged
     rule: docs/tasks-rules.md # where the rule is written at length
-    check: .tasks/rules/landing.sh # a command of the project; only `tasks events check` runs it
+    check: .tasks/rules/landing.sh # a command of the project; run by `tasks events check` and the session-start hook (`tasks hooks run SessionStart`, unless given `--no-check`)
   partner-answer: the partner owes a reply
 custom_fields: [review_ticket] # the project's own frontmatter keys; once listed, a key outside the list is an error
 projects: # sibling trees, by alias

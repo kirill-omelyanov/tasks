@@ -171,7 +171,8 @@ export interface EventEntry {
   /**
    * The project's command that tells whether the event has happened; an
    * event that has one is a checked event. Only `tasks events check` runs
-   * it.
+   * it, and the session-start hook (`tasks hooks run SessionStart`) for the
+   * same report, unless given `--no-check`.
    */
   check: string | null;
 }

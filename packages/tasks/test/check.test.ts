@@ -13,9 +13,10 @@ import type { CliResult, Sandbox } from "./helpers.js";
 import { PLAIN_TERMINAL_ENV, treeSandbox } from "./helpers.js";
 
 /**
- * `tasks events check`: the one command that runs anything from the tree. An
- * event's check is a command of the repository; the checks here are small
- * Node scripts, started as a project would start its own.
+ * `tasks events check`: with the session-start hook that prints its report,
+ * the one command that runs anything from the tree. An event's check is a
+ * command of the repository; the checks here are small Node scripts, started
+ * as a project would start its own.
  */
 
 interface ErrorJson {
@@ -1440,7 +1441,7 @@ describe("a project that works through pull requests", () => {
 });
 
 describe("the commands that read a tree", () => {
-  it("never run a check: only tasks events check does", async () => {
+  it("never run a check: only tasks events check does, and the session-start hook unless --no-check", async () => {
     sandbox = await checked();
     const agent = as(sandbox, "agent");
     const alice = as(sandbox, "alice");
@@ -1475,10 +1476,32 @@ describe("the commands that read a tree", () => {
     await agent("claim", "merged", "-m", "review comments to address");
     await agent("pause", "merged", "--until", "landing", "-m", "ready again");
     await agent("done", "pending", "-m", "merged as def456");
+    // Nor a hook: not the session-start one under --no-check, not the others.
+    for (const [at, argv] of [
+      ["SessionStart", "--no-check"],
+      ["PostToolUse"],
+      ["Stop"],
+      ["SessionEnd"],
+    ].entries()) {
+      feedStdin(JSON.stringify({ session_id: `hook${at}` }));
+      const result = await agent("hooks", "run", ...argv);
+      expect(result.code, argv.join(" ")).toBe(0);
+    }
     expect(await sandbox.exists(RUNS)).toBe(false);
     expect(await sandbox.exists(MEMO)).toBe(false);
 
     await report(agent("events", "check", "--json"));
     expect(await runs(sandbox)).toBe(1);
+    // The session-start hook runs them for the report it prints.
+    feedStdin(JSON.stringify({ session_id: "start" }));
+    const start = await agent(
+      "hooks",
+      "run",
+      "SessionStart",
+      "--check-every",
+      "0m",
+    );
+    expect(start.code).toBe(0);
+    expect(await runs(sandbox)).toBe(2);
   });
 });

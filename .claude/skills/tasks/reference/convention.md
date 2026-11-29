@@ -224,7 +224,8 @@ which appends `- <date>, <actor>: <text>` there and logs `note`; it is the one
 text the CLI itself adds to a body, needs no authorization and is no
 transition. `tasks edit <task>` writes back the body a person edited in their
 editor, refused (`body-changed`) when it changed meanwhile and as not found when the task
-is gone (deleted, moved, archived), the edit kept either way.
+is gone (deleted, moved, archived) or another was created at its id (`task-replaced`), the
+edit kept either way.
 
 ## `config.yml`
 

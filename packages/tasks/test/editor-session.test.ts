@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -7,7 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { normalizeBody, safeParseTaskFile } from "../src/core/frontmatter.js";
 import { taskBodyTemplate } from "../src/core/templates.js";
 import type { TaskWithDerivedJson } from "../src/core/types.js";
-import { TASKS_DIRNAME } from "../src/core/types.js";
+import { ACTOR_ENV, SESSION_ENV, TASKS_DIRNAME } from "../src/core/types.js";
 import type { ChildResult } from "./built-bin.js";
 import { buildBin, runDetached } from "./built-bin.js";
 import type { TreeSpec } from "./fixtures.js";
@@ -67,6 +68,52 @@ async function editorRunning(
     `#!/bin/sh\n(cd '${dir}' && '${process.execPath}' '${bin}' ${quoted}) >/dev/null 2>&1\n${save}`,
   );
   return { VISUAL: `sh ${script}`, EDITOR: undefined };
+}
+
+/**
+ * The editor as a command line that runs each of `commands` in `dir` in
+ * turn, copies what `snapshot` names under `.tasks/` to `snap/` beside the
+ * project, then saves `content` (nothing, when it is `undefined`).
+ */
+async function editorRunningAll(
+  dir: string,
+  commands: string[][],
+  options: { content?: string; snapshot?: string[] } = {},
+): Promise<Record<string, string | undefined>> {
+  const script = path.join(root!, "editor.sh");
+  const runs = commands
+    .map(
+      (args) =>
+        `(cd '${dir}' && '${process.execPath}' '${bin}' ${args.map((arg) => `'${arg}'`).join(" ")}) >/dev/null 2>&1\n`,
+    )
+    .join("");
+  const snap = path.join(root!, "snap");
+  const copies = (options.snapshot ?? [])
+    .map(
+      (relative) =>
+        `mkdir -p '${path.dirname(path.join(snap, relative))}' && cp -R '${path.join(dir, TASKS_DIRNAME, relative)}' '${path.join(snap, relative)}'\n`,
+    )
+    .join("");
+  const save =
+    options.content === undefined
+      ? ""
+      : `printf '%s' '${options.content}' > "$1"\n`;
+  await fs.writeFile(script, `#!/bin/sh\n${runs}${copies}${save}`);
+  return { VISUAL: `sh ${script}`, EDITOR: undefined };
+}
+
+/** Every file under `dir`, by relative path, with its bytes. */
+async function filesOf(dir: string): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const entry of await fs.readdir(dir, {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    if (!entry.isFile()) continue;
+    const file = path.join(entry.parentPath, entry.name);
+    out[path.relative(dir, file)] = await fs.readFile(file, "utf8");
+  }
+  return out;
 }
 
 function bodyOf(source: string): string {
@@ -164,6 +211,199 @@ describe("an editor open while other commands run", () => {
       id: "made",
       priority: "high",
     });
+  });
+});
+
+describe("an editor whose task is replaced at its id while it is open", () => {
+  /** `work/x` moved to `moved`, and a new `work/x` with the same title. */
+  const REPLACE = [
+    ["move", "work/x", "moved"],
+    ["new", "work/x", "Same"],
+  ];
+
+  async function refusedAsReplaced(
+    dir: string,
+    result: ChildResult,
+  ): Promise<void> {
+    expect(result.code).toBe(3);
+    expect(result.stdout).toBe("");
+    const error = errorOf(result);
+    expect(error.code).toBe("NOT_FOUND");
+    expect(error.details).toMatchObject({
+      id: "work/x",
+      kind: "task-replaced",
+    });
+    expect(error.message).toContain(
+      "the task the editor was opened for is no longer at this id, and another task is there now",
+    );
+    const kept = String(error.details?.kept);
+    expect(await fs.readFile(kept, "utf8")).toBe("Changed body");
+    await fs.rm(path.dirname(kept), { recursive: true, force: true });
+    // The replacement and the moved task are as they were when the editor
+    // saved, byte for byte.
+    const snap = path.join(root!, "snap");
+    expect(await filesOf(path.join(dir, TASKS_DIRNAME, "work/x"))).toEqual(
+      await filesOf(path.join(snap, "work/x")),
+    );
+    expect(await filesOf(path.join(dir, TASKS_DIRNAME, "moved"))).toEqual(
+      await filesOf(path.join(snap, "moved")),
+    );
+  }
+
+  const options = { content: "Changed body", snapshot: ["work/x", "moved"] };
+
+  it("edit refuses, writes neither task and keeps the edit", async () => {
+    const dir = await project({ tasks: { "work/x": { body: SAME } } });
+    const env = await editorRunningAll(dir, REPLACE, options);
+    const result = await runDetached(
+      bin,
+      dir,
+      ["edit", "work/x", "--json"],
+      env,
+    );
+    await refusedAsReplaced(dir, result);
+  });
+
+  it("state --edit refuses, writes neither task and keeps the edit", async () => {
+    const dir = await project({ tasks: { "work/x": { body: SAME } } });
+    const env = await editorRunningAll(dir, REPLACE, options);
+    const result = await runDetached(
+      bin,
+      dir,
+      ["state", "work/x", "--edit", "--json"],
+      env,
+    );
+    await refusedAsReplaced(dir, result);
+    await expect(read(dir, "work/x/state.md")).rejects.toThrow();
+    await expect(read(dir, "moved/state.md")).rejects.toThrow();
+  });
+
+  it("new --edit refuses, writes neither task and keeps the edit", async () => {
+    const dir = await project({ tasks: { other: {} } });
+    const env = await editorRunningAll(dir, REPLACE, options);
+    const result = await runDetached(
+      bin,
+      dir,
+      ["new", "work/x", "Same", "--edit", "--json"],
+      env,
+    );
+    await refusedAsReplaced(dir, result);
+    const error = errorOf(result);
+    expect(error.details).toMatchObject({ created: "work/x" });
+    expect(error.message).not.toContain("tasks edit");
+  });
+
+  it("writes to a task moved away and back, which is still itself", async () => {
+    const dir = await project({ tasks: { "work/x": { body: SAME } } });
+    const env = await editorRunningAll(
+      dir,
+      [
+        ["move", "work/x", "away"],
+        ["move", "away", "work/x"],
+      ],
+      { content: "Changed body" },
+    );
+    const result = await runDetached(
+      bin,
+      dir,
+      ["edit", "work/x", "--json"],
+      env,
+    );
+    expect(result.stderr).toBe("");
+    expect(result.code).toBe(0);
+    expect(bodyOf(await read(dir, "work/x/task.md"))).toBe("Changed body");
+  });
+
+  it("state from standard input refuses a task replaced while the input was read", async () => {
+    const dir = await project({ tasks: { "work/x": { body: SAME } } });
+    const child = spawn(process.execPath, [bin, "state", "work/x", "--json"], {
+      cwd: dir,
+      env: {
+        ...process.env,
+        [ACTOR_ENV]: "tester",
+        [SESSION_ENV]: "s1",
+        VISUAL: undefined,
+        EDITOR: undefined,
+      },
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    const output = { stdout: "", stderr: "" };
+    child.stdout.on("data", (chunk: Buffer) => (output.stdout += chunk));
+    child.stderr.on("data", (chunk: Buffer) => (output.stderr += chunk));
+    const closed = new Promise<number | null>((resolve) =>
+      child.on("close", resolve),
+    );
+    // The session's heartbeat is written once the tree is open; the task
+    // is resolved and pinned just after, before standard input is read.
+    const heartbeat = path.join(dir, TASKS_DIRNAME, ".locks/sessions/s1");
+    for (;;) {
+      if (
+        await fs.stat(heartbeat).then(
+          () => true,
+          () => false,
+        )
+      )
+        break;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    for (const args of REPLACE) {
+      expect((await runDetached(bin, dir, args)).code).toBe(0);
+    }
+    const replacement = await filesOf(path.join(dir, TASKS_DIRNAME, "work/x"));
+    child.stdin.end("## Next\n");
+    const code = await closed;
+
+    expect(code).toBe(3);
+    const error = (JSON.parse(output.stderr) as ErrorJson).error;
+    expect(error.details).toMatchObject({
+      id: "work/x",
+      kind: "task-replaced",
+    });
+    expect(error.message).toContain(
+      "the task standard input was read for is no longer at this id",
+    );
+    expect(await filesOf(path.join(dir, TASKS_DIRNAME, "work/x"))).toEqual(
+      replacement,
+    );
+    await expect(read(dir, "moved/state.md")).rejects.toThrow();
+  }, 30_000);
+});
+
+describe("an unchanged save of a task deleted while the editor was open", () => {
+  it("edit refuses as not found and keeps the copy", async () => {
+    const dir = await project({ tasks: { x: { body: SAME } } });
+    const env = await editorRunningAll(dir, [["delete", "x"]]);
+    const result = await runDetached(bin, dir, ["edit", "x", "--json"], env);
+    expect(result.code).toBe(3);
+    expect(result.stdout).toBe("");
+    const error = errorOf(result);
+    expect(error.code).toBe("NOT_FOUND");
+    const kept = String(error.details?.kept);
+    expect(error.message).toBe(`No task "x". Your edit is kept at ${kept}.`);
+    expect(await fs.readFile(kept, "utf8")).toBe(`${SAME}\n`);
+    await fs.rm(path.dirname(kept), { recursive: true, force: true });
+  });
+
+  it("new --edit refuses as not found, keeps the copy and gives no advice that cannot work", async () => {
+    const dir = await project({ tasks: { other: {} } });
+    const env = await editorRunningAll(dir, [["delete", "y"]]);
+    const result = await runDetached(
+      bin,
+      dir,
+      ["new", "y", "Same", "--edit", "--json"],
+      env,
+    );
+    expect(result.code).toBe(3);
+    const error = errorOf(result);
+    expect(error.code).toBe("NOT_FOUND");
+    const kept = String(error.details?.kept);
+    expect(error.details).toMatchObject({ id: "y", created: "y" });
+    expect(error.message).toBe(
+      `No task "y". Your edit is kept at ${kept}. y was created, then moved or deleted while the editor was open.`,
+    );
+    expect(await fs.readFile(kept, "utf8")).toBe(`${SAME}\n`);
+    await fs.rm(path.dirname(kept), { recursive: true, force: true });
   });
 });
 

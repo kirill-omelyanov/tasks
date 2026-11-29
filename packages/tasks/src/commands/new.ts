@@ -5,7 +5,6 @@ import { Command } from "commander";
 import type { CommandContext } from "../context.js";
 import { openContext } from "../context.js";
 import { assertListedActor } from "../core/actors.js";
-import type { Addressed } from "../core/archive.js";
 import {
   addressTree,
   checkPlacement,
@@ -45,7 +44,14 @@ import {
   ui,
   writeOut,
 } from "../output.js";
-import { BODY_EDIT, editedBody, editedTask, writeBody } from "./edit.js";
+import type { EditedTask } from "./edit.js";
+import {
+  BODY_EDIT,
+  dirIdentity,
+  editedBody,
+  editedTask,
+  writeBody,
+} from "./edit.js";
 import {
   discardEdit,
   editInEditor,
@@ -207,14 +213,14 @@ function parsePriority(value: string | undefined): Priority {
  */
 async function editNewBody(
   context: CommandContext,
-  addressed: Addressed,
+  target: EditedTask,
 ): Promise<boolean> {
-  // The path is the new task's id, in full: looked up exactly, here and
-  // after the editor closes.
-  const task = editedTask(
+  // The path is the new task's id, in full: looked up exactly, in the
+  // directory the command created, here and after the editor closes.
+  const task = await editedTask(
     context,
-    context.projects.latest(addressed.load),
-    addressed.path,
+    context.projects.latest(target.load),
+    target,
   );
   const basis = task.body;
   const edit = await editInEditor(`${basis}\n`, BODY_EDIT, {
@@ -227,38 +233,40 @@ async function editNewBody(
     await discardEdit(edit.dir);
     throw err;
   }
-  const target = { load: addressed.load, id: task.id };
-  if (body !== basis) {
-    try {
+  try {
+    if (body !== basis) {
       await writeBody(context, target, body, basis, { authorized: true });
-    } catch (err) {
-      throw keptEdit(err, edit.file);
+    } else {
+      // An unchanged save answers with the task as it is now, so it is read
+      // again, and the task must still be the one created.
+      await editedTask(
+        context,
+        await context.projects.reload(target.load),
+        target,
+      );
     }
+  } catch (err) {
+    throw keptEdit(err, edit.file);
   }
   await discardEdit(edit.dir);
-  if (body === basis) {
-    // An unchanged save answers with the task as it is now: another command
-    // may have changed it while the editor was open.
-    editedTask(
-      context,
-      await context.projects.reload(addressed.load),
-      target.id,
-    );
-  }
   return body !== basis;
 }
 
 /**
  * A failure of `--edit` after the task was created: the same error, saying
- * that the task is there and how to open its body again.
+ * that the task was created and, while it is still there, how to open its
+ * body again. One that is gone (deleted, moved, replaced) is said to be.
  */
 function createdAnyway(err: unknown, shown: string): unknown {
   if (!isTaskError(err)) return err;
-  return new TaskError(
-    err.code,
-    `${err.message} ${shown} was created with the scaffolded body; \`tasks edit ${shown}\` opens it again.`,
-    { ...err.details, created: shown },
-  );
+  const after =
+    err.code === "NOT_FOUND"
+      ? `${shown} was created, then moved or deleted while the editor was open.`
+      : `${shown} was created with the scaffolded body; \`tasks edit ${shown}\` opens it again.`;
+  return new TaskError(err.code, `${err.message} ${after}`, {
+    ...err.details,
+    created: shown,
+  });
 }
 
 export function newCommand(): Command {
@@ -367,7 +375,8 @@ export function newCommand(): Command {
             dir,
             logEntryFor(context.identity, fresh.now, [creationLine(status)]),
           );
-          return { status, adopted };
+          // The directory just created, which the body is written back to.
+          return { status, adopted, identity: await dirIdentity(dir) };
         });
 
         // `--edit`: the body in the caller's editor, written back as `tasks
@@ -377,7 +386,11 @@ export function newCommand(): Command {
         if (options.edit === true) {
           const shown = context.projects.qualify(load, id);
           try {
-            edited = await editNewBody(context, { load, path: id });
+            edited = await editNewBody(context, {
+              load,
+              id,
+              identity: created.identity,
+            });
           } catch (err) {
             throw createdAnyway(err, shown);
           }

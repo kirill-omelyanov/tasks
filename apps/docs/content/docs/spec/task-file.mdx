@@ -92,7 +92,8 @@ whitespace when writing the file, to append a note under `## Notes` when asked t
 ([`note`](/docs/spec/cli)), and to replace it with the text a person edited through an explicit
 command ([`edit`](/docs/spec/cli)): the body opened in that person's editor, and what they saved
 written back. Such a command MUST refuse the write when the body changed while it was being
-edited, MUST NOT offer the frontmatter for editing — its fields change through their commands —
+edited, and when the task it was opened for is no longer at its id (moved or deleted, whatever
+task is there now), MUST NOT offer the frontmatter for editing — its fields change through their commands —
 and writes the file as any write does: `updated` is set and the frontmatter is in canonical form.
 
 An implementation that scaffolds a body SHOULD provide `## Description`, `## Acceptance criteria`

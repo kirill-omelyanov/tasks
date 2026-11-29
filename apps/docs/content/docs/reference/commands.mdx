@@ -1233,7 +1233,9 @@ prints the path of `task.md`. Fill in the body with `--description`, with `--edi
 result. `--edit` with neither `VISUAL` nor `EDITOR` set is refused before anything is
 created (exit `2`). Once the editor has started, the task exists whatever it does: when
 the editor fails or saves nothing, the error says so and names `tasks edit <task>` to open
-the body again (`details.created`); wording a task you have just created needs no
+the body again (`details.created`); when the task is no longer there by the time the editor
+closes (moved, deleted, or another created at its path), the error says that instead, and
+where your text was kept; wording a task you have just created needs no
 authorization, so `--assign agent --edit` works.
 
 The path is the task's id from then on, so nothing is named for you, and the errors say
@@ -1271,7 +1273,11 @@ body changed meanwhile — a `note`, another edit, a hand edit — so nobody's t
 overwritten; your edit is kept in a file the error names (`details.kept`). The write goes
 to the task the editor was opened for, looked up again by its full id, never by the
 argument: a task deleted, moved or archived meanwhile is not found (exit `3`), nothing is
-written, and your edit is kept the same way. An unchanged save writes nothing and says so,
+written, and your edit is kept the same way. So is a task moved away while another was
+created at its id (`task-replaced`): a path names whatever lies at it, so the write also
+checks that the task's directory is the one the editor was opened for, and a task moved
+away and back is still itself. An unchanged save writes nothing and says so, once the same
+check has found the task still there (else it is refused the same way, the copy kept),
 and `--json` answers with the task as it is once the editor has closed, with whatever
 another command changed meanwhile; an empty save is refused (exit `2`), and so is a missing
 editor; an editor that exits non-zero abandons the edit (`editor`, exit `4`).
@@ -1469,7 +1475,8 @@ unlike a forced transition a forced `state` write leaves no log entry), when the
 exits non-zero (`editor`; nothing is written), or when `state.md` changed while you edited
 (`state-changed`; your text is kept, and the error says where). The write goes to the task
 the argument named when the command started: one deleted, moved or archived meanwhile is not
-found (exit `3`), and your text is kept as well.
+found (exit `3`), and so is one moved away while another task was created at its id
+(`task-replaced`); your text is kept as well.
 
 ### `tasks log`
 

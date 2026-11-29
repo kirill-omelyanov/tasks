@@ -118,7 +118,7 @@ be reworded in a patch release; codes may not. `--help` and `--version` exit `0`
 Conflicts also carry **`details.kind`**, one word naming the refusal, so a caller can
 branch without reading the message. An option the parser refuses is a usage error with
 `kind: "parser"` and no other detail; an internal error may carry a kind too, such as
-`special-file` from `move`:
+`special-file` from `move`, and so may a not-found, `task-replaced`:
 
 | `kind`                  | Refused by                                     | With                                    |
 | ----------------------- | ---------------------------------------------- | --------------------------------------- |
@@ -154,6 +154,7 @@ branch without reading the message. An option the parser refuses is a usage erro
 | `history`, `descendants` | `delete` of a task that was worked, or has tasks beneath (`descendants` only without `--keep-children`) | `entries` or `descendants`, and `alternative: "archive"` |
 | `state-changed`         | `state --edit` when the file changed meanwhile | `kept`                                  |
 | `body-changed`          | `edit`, `new --edit` when the body of `task.md` changed meanwhile | `kept`; `created` for `new --edit` |
+| `task-replaced`         | `edit`, `state`, `new --edit` when the task was moved away and another created at its id meanwhile (not found, exit `3`) | `id`; `kept` for an editor's copy; `created` for `new --edit` |
 | `editor`                | `state --edit`, `edit`, `new --edit` when the editor exits non-zero | `editor`, `code`, `signal`; `output`, the end of what the editor printed when it had no terminal to draw on; `created` for `new --edit` |
 | `collection`            | `set` of a key that holds a list or a mapping  | `id`, `key`                             |
 | `locked`                | any write while another command holds the tree lock | `lock`, `holder`                   |

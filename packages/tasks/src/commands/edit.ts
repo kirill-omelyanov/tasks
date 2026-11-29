@@ -1,3 +1,4 @@
+import fs from "node:fs/promises";
 import path from "node:path";
 
 import { Command } from "commander";
@@ -89,26 +90,97 @@ function passedOver(authorization: Authorization): string | null {
       );
 }
 
-/** The task an editor was opened for: its tree, and its id there. */
+/**
+ * Which directory on the file system a task's is: its device and inode.
+ * `null` where the file system reports no usable identity (an inode of 0),
+ * and the comparison is then skipped.
+ */
+export interface DirIdentity {
+  dev: bigint;
+  ino: bigint;
+}
+
+/** The identity of the directory `dir` as it is now. */
+export async function dirIdentity(dir: string): Promise<DirIdentity | null> {
+  const stat = await fs.stat(dir, { bigint: true });
+  return stat.ino === 0n ? null : { dev: stat.dev, ino: stat.ino };
+}
+
+/** The task an editor was opened for: its tree, its id there, its directory. */
 export interface EditedTask {
   load: LoadedTree;
   /** The id the argument resolved to before the editor opened. */
   id: string;
+  /**
+   * The task's directory as it was then. A path names whatever lies at it:
+   * a task moved away and another created at its id has the same id, and
+   * only its directory tells them apart. `tasks move` renames the
+   * directory, so a task moved away and back is still itself.
+   */
+  identity: DirIdentity | null;
+  /** What the text was written for, as a refusal names it. */
+  source?: "editor" | "input";
+}
+
+/**
+ * Pin `task`, just resolved in `load`, before the editor opens or input is
+ * read: its id and its directory's identity.
+ */
+export async function pinTask(
+  context: CommandContext,
+  load: LoadedTree,
+  task: Task,
+  source: EditedTask["source"] = "editor",
+): Promise<EditedTask> {
+  let identity: DirIdentity | null;
+  try {
+    identity = await dirIdentity(task.dir);
+  } catch {
+    const shown = context.projects.qualify(load, task.id);
+    throw TaskError.notFound(`No task "${shown}".`, { id: shown });
+  }
+  return { load, id: task.id, identity, source };
 }
 
 /**
  * The task an editor was opened for, as `load` holds it now: looked up by
  * the id the argument resolved to, exactly, never by the argument again (a
- * task that came to match it meanwhile is another task). One that is gone
- * (deleted, moved, archived) is not found.
+ * task that came to match it meanwhile is another task), and only when its
+ * directory is the one the editor was opened for. One that is gone
+ * (deleted, moved, archived) is not found; one replaced by another task at
+ * the same id is not found either.
  */
-export function editedTask(
+export async function editedTask(
   context: CommandContext,
   load: LoadedTree,
-  id: string,
-): Task {
-  return findTask(load.tree, id, (value) =>
+  target: EditedTask,
+): Promise<Task> {
+  const task = findTask(load.tree, target.id, (value) =>
     context.projects.qualify(load, value),
+  );
+  // Skipped where the file system gives no identity to compare.
+  if (target.identity === null) return task;
+  const shown = context.projects.qualify(load, task.id);
+  let now: DirIdentity | null;
+  try {
+    now = await dirIdentity(task.dir);
+  } catch {
+    // Removed since the tree was read: gone, as a lookup would find it.
+    throw TaskError.notFound(`No task "${shown}".`, { id: shown });
+  }
+  if (
+    now === null ||
+    (now.dev === target.identity.dev && now.ino === target.identity.ino)
+  ) {
+    return task;
+  }
+  const opened =
+    target.source === "input"
+      ? "standard input was read for"
+      : "the editor was opened for";
+  throw TaskError.notFound(
+    `${shown}: the task ${opened} is no longer at this id, and another task is there now; nothing was written.`,
+    { id: shown, kind: "task-replaced" },
   );
 }
 
@@ -132,7 +204,7 @@ export async function writeBody(
   options: { force?: boolean; authorized?: boolean } = {},
 ): Promise<BodyWrite> {
   return withMutation(context, target.load, async (fresh) => {
-    const task = editedTask(context, fresh.load, target.id);
+    const task = await editedTask(context, fresh.load, target);
     const shown = context.projects.qualify(fresh.load, task.id);
     const authorization =
       options.authorized === true
@@ -199,6 +271,7 @@ export function editCommand(): Command {
         command: "edit",
       });
 
+      const target = await pinTask(context, addressed.load, task);
       const basis = task.body;
       const edited = await editInEditor(`${basis}\n`, BODY_EDIT, {
         json: context.json,
@@ -212,31 +285,26 @@ export function editCommand(): Command {
       }
 
       const changed = body !== basis;
-      if (changed) {
-        try {
-          await writeBody(
+      try {
+        if (changed) {
+          await writeBody(context, target, body, basis, {
+            force: options.force,
+          });
+        } else {
+          // An unchanged save answers with the task as it is now, so it is
+          // read again, and the task must still be the one opened.
+          await editedTask(
             context,
-            { load: addressed.load, id: task.id },
-            body,
-            basis,
-            { force: options.force },
+            await context.projects.reload(addressed.load),
+            target,
           );
-        } catch (err) {
-          // The editor's copy stays, so the person's text is never lost.
-          throw keptEdit(err, edited.file);
         }
+      } catch (err) {
+        // The editor's copy stays, so the person's text is never lost.
+        throw keptEdit(err, edited.file);
       }
       await discardEdit(edited.dir);
 
-      // An unchanged save answers with the task as it is now: another
-      // command may have changed it while the editor was open.
-      if (!changed) {
-        editedTask(
-          context,
-          await context.projects.reload(addressed.load),
-          task.id,
-        );
-      }
       const json = await derivedTaskJson(context, addressed.load, task.id);
       if (context.json) {
         emitTaskJson(context, json);

@@ -16,7 +16,7 @@ import { readState, writeState } from "../core/workspace.js";
 import { TaskError } from "../errors.js";
 import { emitJson, ui, uiErr, writeErr, writeOut } from "../output.js";
 import type { EditedTask } from "./edit.js";
-import { editedTask } from "./edit.js";
+import { editedTask, pinTask } from "./edit.js";
 import type { EditTarget } from "./editor.js";
 import { discardEdit, editInEditor, keptEdit } from "./editor.js";
 
@@ -79,9 +79,9 @@ async function writeResumePoint(
   // No transition, no log entry, no manifest change. index.md is refreshed
   // as after any write: whether state.md exists decides `parked`. The task
   // is the one the argument resolved to before input was read or the editor
-  // opened, looked up again by its id.
+  // opened, looked up again by its id, in the directory it had then.
   return withMutation(context, target.load, async (fresh) => {
-    const task = editedTask(context, fresh.load, target.id);
+    const task = await editedTask(context, fresh.load, target);
     const shown = context.projects.qualify(fresh.load, task.id);
     // The fence: re-checked inside the lock, so a session whose claim was
     // taken over learns of it here instead of overwriting the new
@@ -137,9 +137,9 @@ export function stateCommand(): Command {
         command: "state",
       });
 
-      const target = { load: addressed.load, id: task.id };
       let result: StateResult;
       if (options.edit === true) {
+        const target = await pinTask(context, addressed.load, task);
         const basis = await readState(task.dir);
         const edited = await editInEditor(basis ?? STATE_SKELETON, STATE_EDIT, {
           json: context.json,
@@ -172,6 +172,7 @@ export function stateCommand(): Command {
             ),
           );
         }
+        const target = await pinTask(context, addressed.load, task, "input");
         const content = await readStdin();
         assertNotEmpty(content);
         result = await writeResumePoint(

@@ -261,7 +261,9 @@ has happened. The key declares by being there, even empty; without it no task
 waits and the commands of a wait are usage errors. An event name YAML reads as
 a number (`10`, `001`) is refused.
 
-Only `tasks events check` runs a check, once for an event with a waiting task:
+Two commands run a check, `tasks events check` and the session-start hook
+(`tasks hooks run SessionStart`, unless given `--no-check`), which prints the
+same report; each runs it once for an event with a waiting task:
 through the shell, from the project root, the event's waiting tasks on stdin
 as a JSON array of task objects (`waits`, `custom_fields`). The command prints
 `<task id><tab><evidence>` for each task whose event has happened; exit `0`

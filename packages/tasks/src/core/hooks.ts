@@ -64,6 +64,12 @@ export const SESSION_START_FIELDS = [
 export const SESSION_START_CHECK = "check --every 12h --brief";
 
 /**
+ * What the hook prints in place of the report when `check` itself could not
+ * be run: no apostrophe, as it stands in single quotes.
+ */
+const SESSION_START_CHECK_FAILED = `tasks ${SESSION_START_CHECK} could not be run here: run tasks check to see why.`;
+
+/**
  * The line the hook prints above its output. It names both commands, so an
  * agent knows the entry's `mine` and the report of `check` have been run
  * for this tree, the latter also when it printed nothing. It is spliced
@@ -88,12 +94,14 @@ function hookCommands(actor: string): Record<HookEvent, string> {
     SessionStart: [
       "sid=$(jq -r .session_id)",
       String.raw`[ -n "$CLAUDE_ENV_FILE" ] && printf 'export TASKS_SESSION=%s\nexport ${env}\n' "$sid" >> "$CLAUDE_ENV_FILE"`,
-      String.raw`mine=$(${env} tasks mine --json --fields ${SESSION_START_FIELDS} --session "$sid" 2>/dev/null) && printf '${SESSION_START_NOTE}\n%s\n' "$mine"`,
       // The harness takes one tasks hook per event, so the report of `check`
-      // is the same command line's second statement. It runs a project's
-      // own check commands: code of the repository, trusted as these hooks
-      // are.
-      String.raw`checks=$(${env} tasks ${SESSION_START_CHECK} 2>/dev/null) && [ -n "$checks" ] && printf '%s\n' "$checks"`,
+      // follows `mine` in the same command line, and only where `mine`
+      // answered: without a tree, or with a `tasks` older than this line,
+      // the hook prints nothing at all. `check` runs a project's own check
+      // commands: code of the repository, trusted as these hooks are. Where
+      // it cannot be run the hook says so, since the note promises that
+      // nothing below the document means nothing waits.
+      String.raw`mine=$(${env} tasks mine --json --fields ${SESSION_START_FIELDS} --session "$sid" 2>/dev/null) && { printf '${SESSION_START_NOTE}\n%s\n' "$mine"; checks=$(${env} tasks ${SESSION_START_CHECK} 2>/dev/null) || checks='${SESSION_START_CHECK_FAILED}'; [ -n "$checks" ] && printf '%s\n' "$checks"; }`,
       "exit 0",
     ].join("; "),
     PostToolUse: [

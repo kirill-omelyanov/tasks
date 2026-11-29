@@ -213,8 +213,8 @@ function hasProgram(program: string): boolean {
 interface HookRun extends BinResult {
   /** The note above the output: its first line. */
   note: string;
-  /** The document `mine` printed. */
-  mine: CollectionJson;
+  /** The document `mine` printed; `null` when the hook printed none. */
+  mine: CollectionJson | null;
   /** Whatever follows the document: the report of `check`. */
   report: string[];
 }
@@ -229,12 +229,17 @@ async function sessionStart(
   name: string,
   spec: Parameters<typeof writeTree>[1],
   files: Record<string, string> = {},
+  /** Subcommands the `tasks` on PATH refuses, each with its exit code. */
+  refusing: Record<string, number> = {},
 ): Promise<() => Promise<HookRun>> {
-  const binDir = path.join(root, "hook-path");
+  const binDir = path.join(root, `${name}-path`);
   await fs.mkdir(binDir, { recursive: true });
+  const refusals = Object.entries(refusing)
+    .map(([subcommand, code]) => `[ "$1" = ${subcommand} ] && exit ${code}\n`)
+    .join("");
   await fs.writeFile(
     path.join(binDir, "tasks"),
-    `#!/bin/sh\nexec "${process.execPath}" "${bin}" "$@"\n`,
+    `#!/bin/sh\n${refusals}exec "${process.execPath}" "${bin}" "$@"\n`,
     { mode: 0o755 },
   );
   const tree = path.join(root, name);
@@ -283,7 +288,10 @@ async function sessionStart(
       stdout,
       stderr,
       note: lines[0] ?? "",
-      mine: JSON.parse(lines.slice(1, end + 1).join("\n")) as CollectionJson,
+      mine:
+        end === -1
+          ? null
+          : (JSON.parse(lines.slice(1, end + 1).join("\n")) as CollectionJson),
       report: lines.slice(end + 1).filter((line) => line !== ""),
     };
   };
@@ -338,7 +346,7 @@ for (const task of tasks) {
       );
       expect(first.note).toContain("tasks check --every 12h --brief");
       // A step awaited from the agent is on it, and the row names its event.
-      expect(first.mine.tasks).toEqual([
+      expect(first.mine!.tasks).toEqual([
         expect.objectContaining({
           id: "pending",
           yours: "awaited",
@@ -389,9 +397,55 @@ for (const task of tasks) {
           stderr: "",
         });
         expect(run.note).toContain("tasks check --every 12h --brief");
-        expect(run.mine.tasks).toEqual([]);
+        expect(run.mine!.tasks).toEqual([]);
         expect(run.report).toEqual([]);
       }
+    },
+    30_000,
+  );
+  it.skipIf(!runnable)(
+    "says so in one line where check itself cannot be run, since nothing below the document means nothing waits",
+    async () => {
+      const run = await (
+        await sessionStart(
+          "hook-broken-check",
+          {
+            events: { landing: "merged" },
+            tasks: { waiting: { waits: { for: "landing" } } },
+          },
+          {},
+          { check: 1 },
+        )
+      )();
+      expect({ code: run.code, stderr: run.stderr }).toEqual({
+        code: 0,
+        stderr: "",
+      });
+      expect(run.mine).not.toBeNull();
+      expect(run.report).toEqual([
+        "tasks check --every 12h --brief could not be run here: run tasks check to see why.",
+      ]);
+    },
+    30_000,
+  );
+
+  it.skipIf(!runnable)(
+    "prints nothing at all, and still exits 0, with a tasks on PATH that does not know its options",
+    async () => {
+      // An older binary answers the hook's `mine` with a usage error.
+      const run = await (
+        await sessionStart(
+          "hook-older-binary",
+          { tasks: { free: {} } },
+          {},
+          { mine: 2, check: 2 },
+        )
+      )();
+      expect({
+        code: run.code,
+        stdout: run.stdout,
+        stderr: run.stderr,
+      }).toEqual({ code: 0, stdout: "", stderr: "" });
     },
     30_000,
   );

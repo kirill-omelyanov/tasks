@@ -53,7 +53,7 @@ reaches the main checkout's tree by discovery, so the heartbeat, the end-of-turn
         "hooks": [
           {
             "type": "command",
-            "command": "sid=$(jq -r .session_id); [ -n \"$CLAUDE_ENV_FILE\" ] && printf 'export TASKS_SESSION=%s\\nexport TASKS_ACTOR=agent\\n' \"$sid\" >> \"$CLAUDE_ENV_FILE\"; mine=$(TASKS_ACTOR=agent tasks mine --json --fields id,title,yours,situation,liveness,effective_priority,last_entry,waits --session \"$sid\" 2>/dev/null) && printf 'Your tasks in this tree (tasks mine --json --fields id,title,yours,situation,liveness,effective_priority,last_entry,waits), the entry step: do not run mine again for this tree. Resume a claimed task with tasks resume <id> before taking new work; a task only assigned to you is your inbox, and one whose yours is awaited waits for a step of yours. Below the document, the report of tasks check --every 12h --brief, empty when nothing waits for an outside event: a wait whose event has happened is ended on that evidence, by the rule of the event.\\n%s\\n' \"$mine\"; checks=$(TASKS_ACTOR=agent tasks check --every 12h --brief 2>/dev/null) && [ -n \"$checks\" ] && printf '%s\\n' \"$checks\"; exit 0"
+            "command": "sid=$(jq -r .session_id); [ -n \"$CLAUDE_ENV_FILE\" ] && printf 'export TASKS_SESSION=%s\\nexport TASKS_ACTOR=agent\\n' \"$sid\" >> \"$CLAUDE_ENV_FILE\"; mine=$(TASKS_ACTOR=agent tasks mine --json --fields id,title,yours,situation,liveness,effective_priority,last_entry,waits --session \"$sid\" 2>/dev/null) && { printf 'Your tasks in this tree (tasks mine --json --fields id,title,yours,situation,liveness,effective_priority,last_entry,waits), the entry step: do not run mine again for this tree. Resume a claimed task with tasks resume <id> before taking new work; a task only assigned to you is your inbox, and one whose yours is awaited waits for a step of yours. Below the document, the report of tasks check --every 12h --brief, empty when nothing waits for an outside event: a wait whose event has happened is ended on that evidence, by the rule of the event.\\n%s\\n' \"$mine\"; checks=$(TASKS_ACTOR=agent tasks check --every 12h --brief 2>/dev/null) || checks='tasks check --every 12h --brief could not be run here: run tasks check to see why.'; [ -n \"$checks\" ] && printf '%s\\n' \"$checks\"; }; exit 0"
           }
         ]
       }
@@ -144,9 +144,16 @@ whole report. `--every 12h` keeps to a check's last run while it is younger than
 covers every task waiting now, so a start, resume, clear or compaction does not run the
 project's commands again, and a check that failed or hung is not paid for a second time
 until the interval has passed. The note above the output names both commands, so the agent
-knows that the report was made, also when it is empty. A hook installed before this prints
+knows that the report was made, also when it is empty; where `tasks check` itself cannot be
+run, the hook prints one line saying so in its place. A hook installed before this prints
 no report, and its note names `mine` alone: the agent runs `tasks check --every 12h
 --brief` itself, and `tasks hooks install --force` brings the hook up to date.
+
+The command line is written for the version of `tasks` that installed it. The file is
+committed and the binary is each machine's own: with a `tasks` on `PATH` older than the
+hook, which does not know its options, `mine` answers nothing and the hook prints nothing
+at all, as it does outside a tree. The agent then takes the entry steps itself; upgrade
+the binary.
 
 <Callout type="warn" title="A check is code of the repository">
   An event's `check` is a command `config.yml` names, and this hook runs it at session
@@ -220,10 +227,10 @@ unless `--force`.
 - **The actor in hooks.** Hooks do not read `CLAUDE_ENV_FILE`, so each command sets
   `TASKS_ACTOR` itself: `mine` answers for that actor, and the other three act on the
   session alone.
-- **No checks at session start.** Delete the statement that begins `checks=$(` from the
-  SessionStart command, up to the next `;`. The agent then runs `tasks check` itself where
-  the tree waits for outside events, as its protocol says. To run them less often, change
-  `12h`.
+- **No checks at session start.** In the SessionStart command, replace
+  `tasks check --every 12h --brief` with `true`, and take the sentence about it out of the
+  note. The agent then runs `tasks check` itself where the tree waits for outside events,
+  as its protocol says. To run the checks less often, change `12h`.
 - **Compaction.** A `PreCompact` hook may warn, but no hook can write the content of a
   resume point; that stays the agent's job under the freshness rule.
 - **Sibling repositories.** A session rooted in a [tracker repository](/docs/guides/projects)

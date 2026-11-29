@@ -144,14 +144,15 @@ describe("hooks install", () => {
     expect(SESSION_START_FIELDS.split(",")).toContain("waits");
     expect(SESSION_START_CHECK).toBe("check --every 12h --brief");
 
-    // `mine` first, with the note; then what `check` printed, and nothing
-    // when it printed nothing; and the hook never fails the session start.
+    // `mine` first, with the note, and only where it answered: then what
+    // `check` printed, nothing when it printed nothing, and a line saying so
+    // when it could not be run. The hook never fails the session start.
     expect(line).toContain(
-      `; mine=$(TASKS_ACTOR=agent tasks mine --json --fields ${SESSION_START_FIELDS} --session "$sid" 2>/dev/null) && printf '`,
+      `; mine=$(TASKS_ACTOR=agent tasks mine --json --fields ${SESSION_START_FIELDS} --session "$sid" 2>/dev/null) && { printf '`,
     );
     expect(
       line.endsWith(
-        String.raw`\n%s\n' "$mine"; checks=$(TASKS_ACTOR=agent tasks ${SESSION_START_CHECK} 2>/dev/null) && [ -n "$checks" ] && printf '%s\n' "$checks"; exit 0`,
+        String.raw`\n%s\n' "$mine"; checks=$(TASKS_ACTOR=agent tasks ${SESSION_START_CHECK} 2>/dev/null) || checks='tasks ${SESSION_START_CHECK} could not be run here: run tasks check to see why.'; [ -n "$checks" ] && printf '%s\n' "$checks"; }; exit 0`,
       ),
     ).toBe(true);
 

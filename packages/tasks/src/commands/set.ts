@@ -244,6 +244,8 @@ async function writeKeys(
       );
       return { id: task.id, shown, changed, unchanged };
     },
+    // A call that changes nothing writes nothing, index.md included.
+    { refreshIndex: (written) => written.changed.length > 0 },
   );
 
   const json = await derivedTaskJson(context, load, outcome.id);

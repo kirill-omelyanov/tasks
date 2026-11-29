@@ -15,9 +15,13 @@ export interface Fresh {
   now: string;
 }
 
-export interface MutationOptions {
-  /** Regenerate `index.md` afterwards when it exists; on by default. */
-  refreshIndex?: boolean;
+export interface MutationOptions<T = unknown> {
+  /**
+   * Regenerate `index.md` afterwards when it exists; on by default. A
+   * function decides from what the mutation returned, so a call that wrote
+   * nothing leaves the index as it is.
+   */
+  refreshIndex?: boolean | ((value: T) => boolean);
   /**
    * Refuse the write when the local roster does not list the acting
    * identity; on by default. Off for a write that records no actor — the
@@ -38,8 +42,12 @@ export async function withMutation<T>(
   context: CommandContext,
   load: LoadedTree,
   fn: (fresh: Fresh) => Promise<T>,
-  options: MutationOptions = {},
+  options: MutationOptions<T> = {},
 ): Promise<T> {
+  const refresh = (value: T): boolean =>
+    typeof options.refreshIndex === "function"
+      ? options.refreshIndex(value)
+      : options.refreshIndex !== false;
   if (options.checkActor !== false) {
     assertActingActorListed(
       context.tree.config,
@@ -55,7 +63,7 @@ export async function withMutation<T>(
 
     const after = await context.projects.reload(before);
     context.gates.invalidate();
-    if (options.refreshIndex !== false) {
+    if (refresh(value)) {
       await refreshIndexFor(snapshotFromContext(context), after);
     }
     return value;
@@ -64,7 +72,7 @@ export async function withMutation<T>(
   // A write into a listed tree can change what the local overview says
   // (`blocked by backend:x` comes and goes with that task), so the local
   // index follows it too, under its own lock, once the foreign one is free.
-  if (options.refreshIndex !== false && !load.local) {
+  if (refresh(result) && !load.local) {
     await refreshLocalIndex(context, load);
   }
   return result;

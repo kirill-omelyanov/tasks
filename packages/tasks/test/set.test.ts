@@ -138,10 +138,14 @@ describe("set", () => {
     });
   });
 
-  it("changes nothing when every value is already so", async () => {
+  it("changes nothing when every value is already so, index.md included", async () => {
     const s = await box();
     await s.run("set", "refund", "branch=feature-x");
     const file = await manifest(s, "payments/refund");
+    // A stale index stays as it is: nothing was written to bring it up.
+    expect((await s.run("reindex")).code).toBe(0);
+    const stale = `${await s.read(".tasks/index.md")}a stale line\n`;
+    await s.write(".tasks/index.md", stale);
     const result = await s.runWith(
       { env: PLAIN_TERMINAL_ENV },
       "set",
@@ -154,6 +158,7 @@ describe("set", () => {
     );
     expect(await manifest(s, "payments/refund")).toBe(file);
     expect(await logOf(s, "payments/refund")).toHaveLength(1);
+    expect(await s.read(".tasks/index.md")).toBe(stale);
   });
 
   it("logs only what changed when part of the call is already so", async () => {
@@ -342,9 +347,12 @@ describe("unset", () => {
     expect(await ownLines(s, "payments/tagged")).toEqual([]);
   });
 
-  it("changes nothing for a key the task does not carry", async () => {
+  it("changes nothing for a key the task does not carry, index.md included", async () => {
     const s = await box();
     const file = await manifest(s, "payments/refund");
+    expect((await s.run("reindex")).code).toBe(0);
+    const stale = `${await s.read(".tasks/index.md")}a stale line\n`;
+    await s.write(".tasks/index.md", stale);
     const result = await s.runWith(
       { env: PLAIN_TERMINAL_ENV },
       "unset",
@@ -357,6 +365,7 @@ describe("unset", () => {
     );
     expect(await manifest(s, "payments/refund")).toBe(file);
     expect(await logOf(s, "payments/refund")).toHaveLength(0);
+    expect(await s.read(".tasks/index.md")).toBe(stale);
   });
 
   it("refuses a defined field and a malformed name", async () => {

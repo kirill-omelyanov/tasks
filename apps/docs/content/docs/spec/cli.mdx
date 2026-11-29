@@ -261,8 +261,10 @@ failed check is part of the report: the exit code of `events check` is `0` unles
 itself is invalid.
 
 A check reports and nothing more. `events check` MUST NOT change the tree: no transition, no log
-entry, no field. Whoever reads the report ends the wait, with the evidence in the message
-([Waits](/docs/spec/lifecycle#waits)).
+entry, no field. Since it only reports, a working copy that cannot be written MUST still get the
+report: there a failure to write what is kept under `.locks/`, the session's heartbeat
+([Heartbeats](/docs/spec/sessions#heartbeats)) included, is ignored. Whoever reads the report
+ends the wait, with the evidence in the message ([Waits](/docs/spec/lifecycle#waits)).
 
 `--every <age>` takes a duration in the grammar of `--since` (`12h`) and spares a command a
 run when its last run in this working copy is younger than that and covered every task that

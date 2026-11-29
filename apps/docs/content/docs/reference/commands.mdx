@@ -595,7 +595,9 @@ the working copy, never committed, safe to delete. It spares a run and decides n
 task waits until someone ends its wait, whatever a kept result says. Each check's run is
 kept as soon as it is over, so a report that is cut short while a later check hangs — a
 harness stops a hook that runs too long — has kept the earlier ones, and the next report
-does not pay for them again.
+does not pay for them again. A working copy that cannot be written gets the report all the
+same: nothing is kept, and the heartbeat of a session (`--session`, `TASKS_SESSION`) is
+skipped, where every other command fails on it.
 
 The checks run one after another. A command that has ended is taken at its word at once,
 whatever it left running in the background; one that runs past its time is stopped with

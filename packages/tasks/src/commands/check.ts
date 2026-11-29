@@ -93,8 +93,12 @@ export function checkCommand(): Command {
             : parseDuration(options.every, "--every");
         const timeout = timeoutSeconds(options.timeout);
         // A tree checks its own events: the local tree only, and not scoped,
-        // since what the tree waits for is not a place in it.
-        const span = await openSpan(command, { local: true }, false);
+        // since what the tree waits for is not a place in it. The report
+        // writes nothing to the tree, so a working copy that cannot be
+        // written still gets it: a session's heartbeat is skipped there.
+        const span = await openSpan(command, { local: true }, false, {
+          heartbeatOptional: true,
+        });
         const { context } = span;
         const result = await checkTree(context.tree, spanTasks(span), {
           events: names,

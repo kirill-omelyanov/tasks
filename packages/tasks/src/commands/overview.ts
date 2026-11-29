@@ -1,6 +1,6 @@
 import type { Command } from "commander";
 
-import type { CommandContext } from "../context.js";
+import type { CommandContext, OpenOptions } from "../context.js";
 import { openContext, resolveScope } from "../context.js";
 import type { DerivedTask, TimeKey } from "../core/derive.js";
 import {
@@ -278,9 +278,10 @@ export async function openSpan(
   command: Command,
   options: SpanOptionSet,
   scoped: boolean,
+  open: OpenOptions = {},
 ): Promise<Span> {
   const now = new Date();
-  return spanOf(await openContext(command), options, scoped, now);
+  return spanOf(await openContext(command, open), options, scoped, now);
 }
 
 /** Every option a span reads; a command declares the ones it takes. */

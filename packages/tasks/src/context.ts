@@ -140,12 +140,24 @@ export async function assertV2Tree(project: Project): Promise<void> {
   );
 }
 
+/** How a command opens its workspace, where it differs from the rest. */
+export interface OpenOptions {
+  /**
+   * A heartbeat that cannot be written is skipped rather than fatal: for a
+   * command that only reports, which a read-only working copy may run.
+   */
+  heartbeatOptional?: boolean;
+}
+
 /**
  * Open the workspace for a command: discovery from `-C`, the version check,
  * the local tree, the projects it lists, the acting identity, and the
  * heartbeat that every command with a session writes before its own work.
  */
-export async function openContext(command: Command): Promise<CommandContext> {
+export async function openContext(
+  command: Command,
+  open: OpenOptions = {},
+): Promise<CommandContext> {
   const options = globalOptions(command);
   const fields = fieldsOf(options);
   const startDir = startDirectory(options);
@@ -158,7 +170,11 @@ export async function openContext(command: Command): Promise<CommandContext> {
   const gates = new GateResolver(projects);
 
   if (identity.session) {
-    await heartbeat(projects, identity.session);
+    try {
+      await heartbeat(projects, identity.session);
+    } catch (err) {
+      if (!open.heartbeatOptional) throw err;
+    }
   }
 
   const context: CommandContext = {

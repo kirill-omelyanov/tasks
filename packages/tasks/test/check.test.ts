@@ -614,6 +614,60 @@ describe("a working copy that cannot keep the memo", () => {
   });
 });
 
+describe("a working copy that cannot be written", () => {
+  it("is reported on with a session too: the heartbeat it cannot write is skipped", async () => {
+    // A check that writes nothing of its own, as the directory is read-only.
+    sandbox = await checked(
+      TREE,
+      `import fs from "node:fs";
+for (const task of JSON.parse(fs.readFileSync(0, "utf8"))) {
+  if (task.custom_fields?.pr !== undefined) console.log(task.id + "\\tmerged");
+}
+`,
+    );
+    const chmodAll = async (dir: string, mode: "lock" | "unlock") => {
+      for (const entry of await fs.readdir(dir, {
+        recursive: true,
+        withFileTypes: true,
+      })) {
+        const file = path.join(entry.parentPath, entry.name);
+        if (entry.isDirectory() || entry.isFile()) {
+          await fs.chmod(
+            file,
+            entry.isDirectory()
+              ? mode === "lock"
+                ? 0o555
+                : 0o755
+              : mode === "lock"
+                ? 0o444
+                : 0o644,
+          );
+        }
+      }
+      await fs.chmod(dir, mode === "lock" ? 0o555 : 0o755);
+    };
+    await chmodAll(sandbox.dir, "lock");
+    try {
+      const result = await report(
+        sandbox.runWith(
+          { env: { [ACTOR_ENV]: "agent" } },
+          "events",
+          "check",
+          "--session",
+          "brandnew",
+          "--json",
+        ),
+      );
+      expect(result).toMatchObject({ happened: 1, open: 2, failed: 0 });
+    } finally {
+      await chmodAll(sandbox.dir, "unlock");
+    }
+    expect(
+      await sandbox.exists(`.tasks/${LOCKS_DIRNAME}/sessions/brandnew`),
+    ).toBe(false);
+  });
+});
+
 describe("a check that fails", () => {
   const FAILURES: Array<{
     name: string;

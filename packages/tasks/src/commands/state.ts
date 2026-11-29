@@ -137,7 +137,9 @@ export function stateCommand(): Command {
       let result: StateResult;
       if (options.edit === true) {
         const basis = await readState(task.dir);
-        const edited = await editInEditor(basis ?? STATE_SKELETON, STATE_EDIT);
+        const edited = await editInEditor(basis ?? STATE_SKELETON, STATE_EDIT, {
+          json: context.json,
+        });
         try {
           assertNotEmpty(edited.content);
         } catch (err) {

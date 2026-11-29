@@ -1245,9 +1245,14 @@ and `--json` answers with the task as it is once the editor has closed, with wha
 another command changed meanwhile; an empty save is refused (exit `2`), and so is a missing
 editor; an editor that exits non-zero abandons the edit (`editor`, exit `4`).
 
-The editor has the terminal. When stdout is redirected — `tasks edit <task> --json | jq` —
-it draws on stderr, so stdout carries the answer and nothing else; the same holds for
-`new --edit` and `state --edit`.
+The editor has the terminal. When stdout is redirected — `tasks edit <task> | less` — it
+draws on stderr, so stdout carries the answer and nothing else. Under `--json` a stream
+that is not a terminal never receives a byte from the editor, so the one document on stdout,
+or the error on stderr, stays parseable: each of the editor's streams goes to ours when that
+is a terminal, else to the controlling terminal, else (its stdout) to our stderr when that
+is a terminal, else into a pipe the command reads — dropped when the editor succeeds, its
+end carried as `details.output` when it fails. The same holds for `new --edit` and
+`state --edit`.
 
 The edit is authorized as every other write to a task, checked before the editor opens:
 an owner, the assignee or the assignee of an ancestor on an assigned task, the claimant

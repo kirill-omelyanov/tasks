@@ -217,7 +217,9 @@ async function editNewBody(
     addressed.path,
   );
   const basis = task.body;
-  const edit = await editInEditor(`${basis}\n`, BODY_EDIT);
+  const edit = await editInEditor(`${basis}\n`, BODY_EDIT, {
+    json: context.json,
+  });
   let body: string;
   try {
     body = editedBody(edit.content);

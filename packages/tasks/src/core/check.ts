@@ -261,7 +261,7 @@ interface Ran {
  * `STDERR_KEPT` code points, so that a cut never splits one, the ellipsis of
  * a cut counted among them.
  */
-function keptStderr(stderr: string): string {
+export function keptStderr(stderr: string): string {
   const text = stderr.trim();
   const points = Array.from(text);
   return points.length <= STDERR_KEPT

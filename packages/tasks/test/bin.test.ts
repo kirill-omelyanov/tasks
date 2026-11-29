@@ -151,7 +151,7 @@ describe("the bin", () => {
   );
 
   it.skipIf(process.platform === "win32")(
-    "keeps what an editor prints out of a piped stdout",
+    "keeps what an editor prints out of a piped stdout, and under --json out of a piped stderr",
     async () => {
       const tree = path.join(root, "edit-repo");
       await writeTree(path.join(tree, TASKS_DIRNAME), { tasks: { a: {} } });
@@ -171,11 +171,17 @@ describe("the bin", () => {
         const result = await runBin(["-C", tree, ...args, "--json"], { env });
         const what = args.join(" ");
         expect(result.code, what).toBe(ExitCode.Success);
-        // One document on stdout; the editor's screen went to stderr.
+        // One document on stdout, and neither stream, neither of them a
+        // terminal, received the editor's screen.
         expect(() => JSON.parse(result.stdout) as unknown, what).not.toThrow();
         expect(result.stdout, what).not.toContain("editor screen");
-        expect(result.stderr, what).toBe("editor screen\n");
+        expect(result.stderr, what).toBe("");
       }
+      // Without --json the screen goes to stderr, out of the reader's pipe.
+      const human = await runBin(["-C", tree, "edit", "a"], { env });
+      expect(human.code).toBe(ExitCode.Success);
+      expect(human.stdout).not.toContain("editor screen");
+      expect(human.stderr).toBe("editor screen\n");
     },
   );
 });

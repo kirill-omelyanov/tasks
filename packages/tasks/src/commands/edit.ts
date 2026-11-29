@@ -199,7 +199,9 @@ export function editCommand(): Command {
       });
 
       const basis = task.body;
-      const edited = await editInEditor(`${basis}\n`, BODY_EDIT);
+      const edited = await editInEditor(`${basis}\n`, BODY_EDIT, {
+        json: context.json,
+      });
       let body: string;
       try {
         body = editedBody(edited.content);

@@ -166,3 +166,78 @@ describe("an editor open while other commands run", () => {
     });
   });
 });
+
+/**
+ * An editor that prints on both of its output streams, then saves `content`
+ * and exits 0, or exits with `code`.
+ */
+async function printingEditor(options: {
+  content?: string;
+  code?: number;
+}): Promise<Record<string, string | undefined>> {
+  const script = path.join(root!, "printing.sh");
+  const act =
+    options.code !== undefined
+      ? `exit ${options.code}`
+      : `printf '%s' '${options.content ?? ""}' > "$1"`;
+  await fs.writeFile(
+    script,
+    `#!/bin/sh\necho 'drawing on stdout'\necho 'drawing on stderr' >&2\n${act}\n`,
+  );
+  return { VISUAL: `sh ${script}`, EDITOR: undefined };
+}
+
+describe("an editor that prints, with no terminal to draw on", () => {
+  it("leaves the error document on stderr alone when it fails, and carries what it printed", async () => {
+    const dir = await project({ tasks: { z: {} } });
+    const env = await printingEditor({ code: 1 });
+    for (const args of [
+      ["edit", "z", "--json"],
+      ["state", "z", "--edit", "--json"],
+    ]) {
+      const result = await runDetached(bin, dir, args, env);
+      expect(result.code).toBe(4);
+      expect(result.stdout).toBe("");
+      // Exactly one document: JSON.parse refuses anything around it.
+      const error = errorOf(result);
+      expect(error.details).toMatchObject({
+        kind: "editor",
+        code: 1,
+        output: "drawing on stdout\ndrawing on stderr",
+      });
+      expect(error.message).toContain("It printed output");
+    }
+  });
+
+  it("leaves the answer on stdout alone when it succeeds, and drops what it printed", async () => {
+    const dir = await project({ tasks: { z: {} } });
+    const env = await printingEditor({ content: "Changed body" });
+    const edit = await runDetached(bin, dir, ["edit", "z", "--json"], env);
+    expect(edit.code).toBe(0);
+    expect(edit.stderr).toBe("");
+    expect(JSON.parse(edit.stdout)).toMatchObject({ id: "z" });
+
+    const state = await runDetached(
+      bin,
+      dir,
+      ["state", "z", "--edit", "--json"],
+      env,
+    );
+    expect(state.code).toBe(0);
+    expect(state.stderr).toBe("");
+    expect(JSON.parse(state.stdout)).toMatchObject({ id: "z" });
+  });
+
+  it("draws on stderr without --json, as before", async () => {
+    const dir = await project({ tasks: { z: {} } });
+    const result = await runDetached(
+      bin,
+      dir,
+      ["edit", "z"],
+      await printingEditor({ code: 1 }),
+    );
+    expect(result.code).toBe(4);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("drawing on stdout\ndrawing on stderr\n");
+  });
+});

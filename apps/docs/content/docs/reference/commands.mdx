@@ -721,8 +721,9 @@ commits; the script does, and it acts under the committer's name:
 #!/bin/sh
 # .git/hooks/post-commit: the commit closes the task that waited for it.
 export TASKS_ACTOR=alice
-branch=$(git branch --show-current)
-sha=$(git rev-parse --short HEAD)
+branch=$(git branch --show-current) || exit 1
+[ -n "$branch" ] || exit 0
+sha=$(git rev-parse --short HEAD) || exit 1
 found=$(tasks list --all --local --event landing --where "branch=$branch" --json) || exit 1
 ids=$(printf '%s\n' "$found" | jq -r '.tasks[].id') || exit 1
 status=0
@@ -734,6 +735,9 @@ exit $status
 
 A `done` that is refused leaves the others to be closed and makes the hook exit non-zero;
 git keeps the commit all the same, and the refusal on standard error says what stays open.
+A `git` call that fails ends the hook with a failure before any task is listed, so no task
+is closed without the commit that closed it; a detached checkout has no branch, and the hook
+closes nothing there.
 
 A name the tree does not list selects whatever still waits for it; a tree that declares no
 events answers with no task, exit `0`.

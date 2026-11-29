@@ -1104,6 +1104,121 @@ describe("a project's post-commit script", () => {
     },
     30_000,
   );
+
+  it.skipIf(!runnable)(
+    "closes nothing when a git call fails, or on a detached checkout",
+    async () => {
+      const realGit = spawnSync("sh", ["-c", "command -v git"], {
+        encoding: "utf8",
+      }).stdout.trim();
+      const tree = path.join(root, "commit-repo-git-fails");
+      await writeTree(path.join(tree, TASKS_DIRNAME), {
+        actors: { alice: null, agent: null },
+        events: { landing: "alice commits the change; over when it is in" },
+        tasks: {
+          "web/change": {
+            waits: { for: "landing", by: "alice" },
+            extra: { branch: "feature-x" },
+          },
+        },
+      });
+      const empty = path.join(root, "empty-gitconfig-git-fails");
+      await fs.writeFile(empty, "");
+      const baseEnv = {
+        ...process.env,
+        GIT_CONFIG_GLOBAL: empty,
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_AUTHOR_NAME: "A Committer",
+        GIT_AUTHOR_EMAIL: "committer@example.com",
+        GIT_COMMITTER_NAME: "A Committer",
+        GIT_COMMITTER_EMAIL: "committer@example.com",
+        [ACTOR_ENV]: undefined,
+        [SESSION_ENV]: undefined,
+      };
+      for (const args of [
+        ["init", "-q", "-b", "feature-x"],
+        ["commit", "-q", "--allow-empty", "-m", "the change"],
+      ]) {
+        const git = spawnSync("git", args, { cwd: tree, env: baseEnv });
+        expect(git.status).toBe(0);
+      }
+      const hook = path.join(root, "post-commit-git-fails");
+      await fs.writeFile(hook, await postCommitScript(), { mode: 0o755 });
+
+      /**
+       * Run the hook with a `git` on PATH that fails for the one call
+       * `failing` names (its first word) and passes the rest to git.
+       */
+      const called = path.join(root, "commit-git-fails-tasks-called");
+      const runHook = async (failing: string | null) => {
+        const binDir = path.join(root, `commit-path-git-${failing ?? "none"}`);
+        await fs.mkdir(binDir, { recursive: true });
+        // A tasks that leaves a mark when the hook gets as far as calling it.
+        await fs.writeFile(
+          path.join(binDir, "tasks"),
+          `#!/bin/sh\necho "$*" >> "${called}"\nexec "${process.execPath}" "${bin}" "$@"\n`,
+          { mode: 0o755 },
+        );
+        await fs.writeFile(
+          path.join(binDir, "git"),
+          `#!/bin/sh
+if [ "$1" = "${failing ?? ""}" ]; then
+  echo "fatal: $1 failed" >&2
+  exit 128
+fi
+exec "${realGit}" "$@"
+`,
+          { mode: 0o755 },
+        );
+        return spawnSync("sh", [hook], {
+          cwd: tree,
+          env: {
+            ...baseEnv,
+            PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
+          },
+          encoding: "utf8",
+        });
+      };
+      const shown = async () =>
+        JSON.parse(
+          (await runBin(["-C", tree, "show", "web/change", "--json"])).stdout,
+        ) as Record<string, unknown>;
+      const waiting = { status: "TODO", situation: "pending" };
+      const tasksCalled = async () =>
+        fs.readFile(called, "utf8").then(
+          (text) => text,
+          () => "",
+        );
+
+      // The branch cannot be read: a failure, and nothing closed.
+      const branch = await runHook("branch");
+      expect(branch.status).toBe(1);
+      expect(branch.stderr).toContain("fatal: branch failed");
+      expect(await shown()).toMatchObject(waiting);
+
+      // The commit cannot be named: a failure, and nothing closed without it.
+      const sha = await runHook("rev-parse");
+      expect(sha.status).toBe(1);
+      expect(sha.stderr).toContain("fatal: rev-parse failed");
+      expect(await shown()).toMatchObject(waiting);
+
+      // A detached checkout is on no branch: nothing to close, no failure.
+      const detach = spawnSync("git", ["checkout", "-q", "--detach"], {
+        cwd: tree,
+        env: baseEnv,
+      });
+      expect(detach.status).toBe(0);
+      const detached = await runHook(null);
+      expect({ status: detached.status, stdout: detached.stdout }).toEqual({
+        status: 0,
+        stdout: "",
+      });
+      expect(await shown()).toMatchObject(waiting);
+      // In none of the three did the hook list a task.
+      expect(await tasksCalled()).toBe("");
+    },
+    30_000,
+  );
 });
 
 /* ------------------------------------------------------------------------ */

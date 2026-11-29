@@ -198,7 +198,9 @@ criteria` in place; an input received after the start goes to `## Notes`; a
   `tasks wait <task> <event>` on a task you are not working). The task reads
   `pending <event> (<who>)`, leaves `ready`, and stays yours to write. When the
   person comes back with more work, `tasks claim <task> -m "<why work resumes>"`:
-  a waiting task is claimed only with a message. When the event has happened,
+  a waiting task is claimed only with a message. A `tasks wait` for another
+  event or actor replaces the wait and ends it, so it needs `-m` with why the
+  wait in place is over. When the event has happened,
   act by the event's description: finish the task, or
   `tasks unwait <task> -m "<the evidence>"`. A wait ends only on evidence, and
   the evidence goes into the message; never end a wait because it is in the
@@ -323,7 +325,8 @@ with its syntax: `tasks <command> --help`.
   `log <task> "<text>"`; `note <task> "<text>"`; `pause <task> -m <text>`
   (`--until <event> [--by <actor>]` pauses into a wait);
   `handoff <task> <actor> -m <text>`; `done <task> -m <text>`; `release <task>`;
-  `wait <task> <event> [--by <actor>]`; `unwait <task> -m <evidence>`.
+  `wait <task> <event> [--by <actor>] [-m <text>]` (`-m` required when it
+  replaces a wait); `unwait <task> -m <evidence>`.
 - **Shape the tree:**
   `new <path> <title…> [--backlog] [--assign <actor>] [--priority <level>] [--description <text>]`;
   `edit <task>` (opens a person's editor on the body: not yours, you edit the

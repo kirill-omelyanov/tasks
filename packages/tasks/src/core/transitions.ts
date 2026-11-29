@@ -778,6 +778,27 @@ async function decide(run: Run, id: string): Promise<Outcome> {
     );
   }
 
+  // Another event or another actor replaces the wait, which ends the one
+  // in place: like every end of a wait it keeps its reason in the log.
+  const asked = run.prepared.wait;
+  if (
+    run.command === "wait" &&
+    waited &&
+    asked !== null &&
+    (asked.for !== waited.for || asked.by !== waited.by) &&
+    run.prepared.message === null
+  ) {
+    throw TaskError.usage(
+      `${run.shown(task.id)} is ${pendingText(waited)}; replacing it ends that wait and needs a message: pass -m <text> with why it is over ("landed; the release note is still owed").`,
+      {
+        command: run.command,
+        option: "--message",
+        id: run.shown(task.id),
+        waits: { ...waited },
+      },
+    );
+  }
+
   let superseded: SupersededClaim | null;
   let reached: Reach[];
   try {

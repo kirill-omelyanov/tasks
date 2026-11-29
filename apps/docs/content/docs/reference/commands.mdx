@@ -1103,7 +1103,17 @@ reports `holds` when open descendants exist. It needs no `state.md`: a task that
 started can wait for a third party. `--by` names the actor expected to make the event
 happen. It gives them nothing and takes nothing from anyone: a wait changes who is waited
 for, never who may write. Waiting for the same event on the same actor again only writes
-the log entry; another event replaces the wait, and the entry names the one it replaced.
+the log entry. Another event, or another actor, replaces the wait, which ends the one in
+place, so it needs `-m` with why that wait is over, and `--force` does not stand in for it;
+the entry names the wait it replaced, the message beneath:
+
+```txt
+## 2026-11-27T16:40:02Z agent s:7f3a
+wait: answer (bob)
+waited for landing (alice) since 2026-11-25T23:48:15Z
+landed as abc123; bob owes the release note
+```
+
 A task that is being worked takes its wait with [`tasks pause --until`](#tasks-pause).
 
 `unwait` ends the wait and leaves the status: the event happened, or the wait no longer
@@ -1124,9 +1134,9 @@ cancelled; `cancel` ends the wait of every task it cancels. Nothing else ends on
 edits leave it as it is, and the CLI never ends a wait by itself.
 
 **Fails** with exit `2`, writing nothing, in a tree that declares no `events`, for an event
-the tree does not list (the error names the ones it lists and the file), and for a `--by`
-the [roster](/docs/reference/configuration#actors) does not list; `--force` lifts none of
-these. `wait` on a task that is being worked is exit `4` (`illegal-transition`), and so is
+the tree does not list (the error names the ones it lists and the file), for a `--by`
+the [roster](/docs/reference/configuration#actors) does not list, and for a `wait` that
+replaces a wait without `-m`; `--force` lifts none of these. `wait` on a task that is being worked is exit `4` (`illegal-transition`), and so is
 `wait` on a task whose `task.md` records a claimant whatever its status, a hand edit's leftover
 (`claimed_by` in the details); and
 `unwait` on a task that waits for nothing is exit `4` (`not-waiting`).

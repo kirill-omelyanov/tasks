@@ -161,12 +161,12 @@ const SPECS: readonly Spec[] = [
   {
     name: "wait",
     description:
-      "make an open task that nobody claims wait for an outside event the tree declares: it leaves ready and holds its subtree, and who may write to it does not change",
+      "make an open task that nobody claims wait for an outside event the tree declares: it leaves ready and holds its subtree, and who may write to it does not change; replacing a wait for another event or actor ends it and needs a message",
     value: {
       name: "event",
       description: "the event, as config.yml lists it under events:",
     },
-    force: AUTHORIZATION_FORCE,
+    force: `${AUTHORIZATION_FORCE}; never the message a replaced wait needs`,
     options: [["--by <actor>", BY_HELP]],
   },
   {

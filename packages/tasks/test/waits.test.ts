@@ -349,14 +349,49 @@ describe("wait", () => {
   it("changes the wait to another event, and the entry names the one it replaced", async () => {
     const target = await box({ change: LANDING });
     const changed = await ok(
-      agentOf(target)("wait", "change", "answer", "--by", "bob", "--json"),
+      agentOf(target)(
+        "wait",
+        "change",
+        "answer",
+        "--by",
+        "bob",
+        "-m",
+        "landed; bob owes the release note",
+        "--json",
+      ),
     );
     expect(changed.waits).toMatchObject({ for: "answer", by: "bob" });
     expect(changed.waits!.since).not.toBe(FIXTURE_TIME);
     expect(await lastEntry(target, "change")).toEqual([
       "wait: answer (bob)",
       `waited for landing (alice) since ${FIXTURE_TIME}`,
+      "landed; bob owes the release note",
     ]);
+  });
+
+  it("needs a message to replace a wait, since it ends one, and no force stands in for it", async () => {
+    const target = await box({ change: LANDING });
+    const before = await target.read(".tasks/change/task.md");
+    for (const argv of [
+      ["answer", "--by", "alice"],
+      ["landing", "--by", "bob"],
+      ["landing"],
+      ["answer", "--by", "alice", "--force"],
+    ]) {
+      const error = await refused(
+        agentOf(target)("wait", "change", ...argv, "--json"),
+        2,
+      );
+      expect(error.message, argv.join(" ")).toContain(
+        "replacing it ends that wait and needs a message",
+      );
+      expect(error.details, argv.join(" ")).toMatchObject({
+        option: "--message",
+        waits: { for: "landing", by: "alice" },
+      });
+    }
+    expect(await target.read(".tasks/change/task.md")).toBe(before);
+    expect(await target.exists(".tasks/change/log.md")).toBe(false);
   });
 
   it("only logs when the task already waits for that event on that actor", async () => {

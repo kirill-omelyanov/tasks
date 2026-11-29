@@ -139,20 +139,20 @@ is effective priority, then `PAUSED` before `TODO`, then `created`.
 
 ## Transitions
 
-| Command                          | From → to                                                                                     | Requires                                             |
-| -------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `schedule`                       | `BACKLOG` → `PAUSED` with a `state.md`, else `TODO`                                           | no `BACKLOG` ancestor; cascades                      |
-| `defer`                          | `TODO`, `PAUSED` → `BACKLOG`                                                                  | no live claim beneath; cascades                      |
-| `claim`                          | `BACKLOG`, `TODO`, `PAUSED` → `IN_PROGRESS`                                                   | start gate; parent open; no held or backlog ancestor |
-| `pause`                          | `IN_PROGRESS` → `PAUSED`; a person's sets `assignee`                                          | `state.md`; message                                  |
-| `release`                        | `IN_PROGRESS` → `TODO`                                                                        | no `state.md`                                        |
-| `done`                           | open → `DONE`                                                                                 | start and finish gates; message                      |
-| `cancel`                         | open → `CANCELLED`                                                                            | no live claim beneath; message; cascades             |
-| `reopen`                         | resolved → `BACKLOG` under a `BACKLOG` ancestor, else `PAUSED` with a `state.md`, else `TODO` | parent open; message                                 |
-| `handoff <actor>`                | `IN_PROGRESS` → `PAUSED`, assignee set                                                        | `state.md`; message                                  |
-| `assign`, `unassign`, `priority` | open, unchanged                                                                               |                                                      |
-| `wait <event>`                   | unclaimed open, unchanged; sets `waits`                                                       | `events` declared; a listed event                    |
-| `unwait`                         | unclaimed open, unchanged; clears `waits`                                                     | a wait to end; message                               |
+| Command                          | From → to                                                                                     | Requires                                                           |
+| -------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `schedule`                       | `BACKLOG` → `PAUSED` with a `state.md`, else `TODO`                                           | no `BACKLOG` ancestor; cascades                                    |
+| `defer`                          | `TODO`, `PAUSED` → `BACKLOG`                                                                  | no live claim beneath; cascades                                    |
+| `claim`                          | `BACKLOG`, `TODO`, `PAUSED` → `IN_PROGRESS`                                                   | start gate; parent open; no held or backlog ancestor               |
+| `pause`                          | `IN_PROGRESS` → `PAUSED`; a person's sets `assignee`                                          | `state.md`; message                                                |
+| `release`                        | `IN_PROGRESS` → `TODO`                                                                        | no `state.md`                                                      |
+| `done`                           | open → `DONE`                                                                                 | start and finish gates; message                                    |
+| `cancel`                         | open → `CANCELLED`                                                                            | no live claim beneath; message; cascades                           |
+| `reopen`                         | resolved → `BACKLOG` under a `BACKLOG` ancestor, else `PAUSED` with a `state.md`, else `TODO` | parent open; message                                               |
+| `handoff <actor>`                | `IN_PROGRESS` → `PAUSED`, assignee set                                                        | `state.md`; message                                                |
+| `assign`, `unassign`, `priority` | open, unchanged                                                                               |                                                                    |
+| `wait <event>`                   | unclaimed open, unchanged; sets `waits`                                                       | `events` declared; a listed event; message when it replaces a wait |
+| `unwait`                         | unclaimed open, unchanged; clears `waits`                                                     | a wait to end; message                                             |
 
 - **Cascades:** `defer` sends every open descendant to `BACKLOG` (keeping
   `state.md` and assignees); `schedule` brings every `BACKLOG` descendant back;
@@ -164,8 +164,9 @@ is effective priority, then `PAUSED` before `TODO`, then `created`.
 [--by <actor>]` pauses into a wait, and `wait` sets one on an open task
   nobody claims (no `claimed_by`, whatever its status). A waiting task is not
   ready; who may write to it does not change, and the actor `--by` names gains
-  nothing. `claim` on it requires a
-  message, as `unwait` does; `done` and `cancel` end the wait too. Nothing
+  nothing. `claim` on it requires a message, as `unwait` does and as a `wait`
+  for another event or actor does, which replaces it; `done` and `cancel` end
+  the wait too. Nothing
   else ends one, and the CLI never does by itself.
 - **Authorization:** a live or unknown claim admits only its claimant (same
   actor, same session when one is recorded; a claim without a session admits

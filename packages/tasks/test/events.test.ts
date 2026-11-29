@@ -113,6 +113,22 @@ events:
     }
   });
 
+  it("refuses a name YAML reads as a number, quoting it as written, and keeps the configured order otherwise", () => {
+    for (const name of ["10", "001", "1e3", "0x1f", "0o7", '"22"']) {
+      const error = usage(() =>
+        v2(`version: 2\nevents:\n  ship: shipped\n  ${name}: a number\n`),
+      );
+      const written = name.replaceAll('"', "");
+      expect(error.message, name).toContain(`event "${written}"`);
+      expect(error.message, name).toContain("read by YAML as a number");
+      expect(error.details).toMatchObject({ file: FILE, key: "events" });
+    }
+    const config = v2(
+      "version: 2\nevents:\n  2fa: a second factor\n  ship: shipped\n  b10: the tenth build\n",
+    );
+    expect(Object.keys(config.events ?? {})).toEqual(["2fa", "ship", "b10"]);
+  });
+
   it("refuses an entry it cannot read", () => {
     const cases: Array<[string, string]> = [
       ["  landing: 12\n", "a one-line description or nothing"],

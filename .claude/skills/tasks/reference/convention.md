@@ -256,7 +256,8 @@ every command that opens it; `tasks migrate` upgrades it (`--dry-run` previews),
 its rule in one line, or as `{ description, rule, check }`: `rule` is where the
 rule is written, `check` a command of the project that tells whether the event
 has happened. The key declares by being there, even empty; without it no task
-waits and the commands of a wait are usage errors.
+waits and the commands of a wait are usage errors. An event name YAML reads as
+a number (`10`, `001`) is refused.
 
 Only `tasks events check` runs a check, once for an event with a waiting task:
 through the shell, from the project root, the event's waiting tasks on stdin

@@ -189,18 +189,27 @@ function relativeEntry(
 }
 
 /**
- * The `actors:` keys as written, before YAML typing: `007` or `True` reads
- * as a number or a boolean under the JSON schema and comes back as `7` or
- * `true`, a name nobody typed. Compared against the typed keys so such a
- * name is refused rather than silently changed.
+ * The keys of a mapping such as `actors:` as written, before YAML typing:
+ * `007` or `True` reads as a number or a boolean under the JSON schema and
+ * comes back as `7` or `true`, a name nobody typed. Compared against the
+ * typed keys so such a name is refused rather than silently changed.
  */
-function rawActorKeys(source: string): string[] {
+function rawKeys(source: string, key: string): string[] {
   try {
     const raw = yaml.load(source, { schema: yaml.FAILSAFE_SCHEMA });
-    if (!isMapping(raw) || !isMapping(raw.actors)) return [];
-    return Object.keys(raw.actors);
+    if (!isMapping(raw) || !isMapping(raw[key])) return [];
+    return Object.keys(raw[key]);
   } catch {
     return [];
+  }
+}
+
+/** Whether YAML, by its default schema, reads `text` as a number. */
+function readsAsNumber(text: string): boolean {
+  try {
+    return typeof yaml.load(text) === "number";
+  } catch {
+    return false;
   }
 }
 
@@ -352,6 +361,7 @@ function parseV2(
   doc: Record<string, unknown>,
   file: string,
   rawActors: readonly string[],
+  rawEvents: readonly string[],
 ): Config {
   for (const key of Object.keys(doc)) {
     if (!(CONFIG_KEYS as readonly string[]).includes(key)) {
@@ -519,6 +529,17 @@ function parseV2(
   if (Object.hasOwn(doc, "events")) {
     const events = doc.events;
     config.events = Object.create(null) as Record<string, EventEntry>;
+    // A name YAML reads as a number comes back spelt otherwise (`001` as
+    // `1`) and, as a number-like key, moved ahead of the others.
+    for (const name of rawEvents) {
+      if (readsAsNumber(name)) {
+        throw invalid(
+          file,
+          `event "${name}" is read by YAML as a number, which would change its spelling and its place in the list: give the event a name with a letter in it (pr-${name}).`,
+          "events",
+        );
+      }
+    }
     if (events !== null && events !== undefined) {
       if (!isMapping(events)) {
         throw invalid(
@@ -635,7 +656,15 @@ export function parseConfigText(source: string, file: string): TreeVersion {
   }
   if (version === 1) return { kind: "v1" };
   if (version !== CONVENTION_VERSION) return { kind: "unsupported", version };
-  return { kind: "v2", config: parseV2(doc, file, rawActorKeys(source)) };
+  return {
+    kind: "v2",
+    config: parseV2(
+      doc,
+      file,
+      rawKeys(source, "actors"),
+      rawKeys(source, "events"),
+    ),
+  };
 }
 
 async function realOrResolved(target: string): Promise<string> {

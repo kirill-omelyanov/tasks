@@ -397,6 +397,20 @@ describe("the top-level help", () => {
     );
     expect(result.stdout).toContain("--dry-run");
   });
+
+  it("says in the help what the hooks need, and when claim needs a message", async () => {
+    sandbox = await makeSandbox();
+    // Help wraps at the terminal's width; the words are what counts.
+    const help = async (...argv: string[]) =>
+      (await sandbox.run(...argv, "--help")).stdout.replace(/\s+/g, " ");
+    const hooks = await help("hooks", "install");
+    expect(hooks).not.toContain("jq");
+    expect(hooks).toContain("the hooks need tasks on PATH and nothing else");
+    expect(hooks).toContain("upgrade tasks on every machine first");
+    expect(await help("claim")).toContain(
+      "required when the task waits for an outside event",
+    );
+  });
 });
 
 describe("tasks alone", () => {

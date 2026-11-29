@@ -189,8 +189,11 @@ export function transitionCommands(): Command[] {
 }
 
 function messageHelp(name: string): string {
-  return MESSAGE_REQUIRED.has(name)
-    ? "the note for the log, required: what happened and what comes next"
+  if (MESSAGE_REQUIRED.has(name)) {
+    return "the note for the log, required: what happened and what comes next";
+  }
+  return name === "claim"
+    ? "a note for the log entry; required when the task waits for an outside event, as the reason work resumes"
     : "a note for the log entry";
 }
 

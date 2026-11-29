@@ -72,7 +72,7 @@ export function hooksCommand(): Command {
   hooks
     .command("install")
     .description(
-      `write the SessionStart, PostToolUse, Stop and SessionEnd hooks into ${SETTINGS_RELATIVE_PATH} at the root of the tree, keeping the rest of the file (the hooks need jq on PATH)`,
+      `write the SessionStart, PostToolUse, Stop and SessionEnd hooks into ${SETTINGS_RELATIVE_PATH} at the root of the tree, keeping the rest of the file; each runs tasks hooks run <Event>, so the hooks need tasks on PATH and nothing else`,
     )
     .option(
       "--actor <name>",
@@ -80,7 +80,7 @@ export function hooksCommand(): Command {
     )
     .option(
       "--force",
-      "replace the tasks hooks already in the file with the current ones: needed once, for hooks an older version wrote",
+      "replace the tasks hooks already in the file with the current ones: needed once, for hooks an older version wrote; upgrade tasks on every machine first, since an older tasks does nothing for the new hooks",
     )
     .option("--json", "emit machine-readable JSON")
     .action(async (options: InstallOptions, command: Command) => {

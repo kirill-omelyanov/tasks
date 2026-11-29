@@ -8,6 +8,7 @@ import {
   COMMAND_ARGUMENTS,
   SHELLS,
   readWords,
+  shellWords,
 } from "../src/core/completion.js";
 import { readSession } from "../src/core/sessions.js";
 import { HELP_GROUPS } from "../src/help.js";
@@ -285,7 +286,7 @@ describe("completion candidates: groups, actors, levels", () => {
     expect(await offered("assign", "refund", "a")).toEqual(["alice", "agent"]);
   });
 
-  it("completes a value written into its option, and no option after --", async () => {
+  it("completes a value written into its option, and arguments but no option after --", async () => {
     sandbox = await treeSandbox(TREE);
     expect(await offered("list", "--ids=sh")).toEqual(["--ids=short"]);
     expect(await offered("list", "--ids=")).toEqual([
@@ -304,10 +305,17 @@ describe("completion candidates: groups, actors, levels", () => {
     // An option that takes no value, or one the command lacks, offers nothing.
     expect(await offered("list", "--top=")).toEqual([]);
     expect(await offered("list", "--nope=x")).toEqual([]);
-    // After a literal `--`, every word is an argument.
+    // After a literal `--`, every word is an argument: no option is
+    // offered, and an argument completes as it does anywhere, as the
+    // command takes it there.
     expect(await offered("show", "--", "--")).toEqual([]);
     expect(await offered("show", "--", "-")).toEqual([]);
     expect(await offered("show", "--", "char")).toEqual(["chargeback"]);
+    expect(await offered("show", "--", "")).toContain(
+      "ops/payments/chargeback",
+    );
+    expect(await offered("assign", "--", "refund", "al")).toEqual(["alice"]);
+    expect((await sandbox.run("show", "--", "chargeback")).code).toBe(0);
     expect(await offered("list", "--ids", "s")).toEqual(["short"]);
     expect(await offered("defer", "x", "--j")).toEqual(["--json"]);
   });
@@ -338,6 +346,20 @@ describe("completion candidates: groups, actors, levels", () => {
     ]) {
       expect(await line(`tasks -C ${dir} show umb`), dir).toEqual(["umbrella"]);
     }
+    // Bash's own quoting: $'…' with its escapes, $"…" as "…".
+    for (const dir of [
+      "$'../target tree'",
+      "$'../target\\x20tree'",
+      "$'../target\\040tree'",
+      '$"../target tree"',
+    ]) {
+      expect(await line(`tasks -C ${dir} show umb`), dir).toEqual(["umbrella"]);
+    }
+    // A backslash before a newline joins the lines and starts no word.
+    expect(await line("tasks show \\\n  charg")).toEqual(["chargeback"]);
+    expect(await line("tasks assign \\\n  refund-round \\\n  al")).toEqual([
+      "alice",
+    ]);
     expect(await line("tasks show charg")).toEqual(["chargeback"]);
     expect(await line('tasks show "charg')).toEqual(["chargeback"]);
     expect(await line("tasks list --ids=sh")).toEqual(["--ids=short"]);
@@ -698,6 +720,43 @@ describe("completion candidates: what it reads and writes", () => {
     expect(bare.json<{ error: { message: string } }>().error.message).toContain(
       "completion needs a shell: tasks completion zsh",
     );
+  });
+});
+
+describe("shellWords", () => {
+  it("reads bash's $'…' with its escapes and evaluates nothing", () => {
+    const one = (text: string) => shellWords(`tasks ${text}`)[1];
+    expect(one("$'a b'")).toBe("a b");
+    expect(one("$'\\\\ \\' \\\" \\?'")).toBe("\\ ' \" ?");
+    expect(one("$'\\a\\b\\e\\E\\f\\n\\r\\t\\v'")).toBe(
+      "\x07\b\x1b\x1b\f\n\r\t\v",
+    );
+    // Octal of one to three digits, hex of one or two, \u of up to four
+    // and \U of up to eight.
+    expect(one("$'\\101\\0612\\7'")).toBe("A12\x07");
+    expect(one("$'\\x41\\x4g\\xg'")).toBe("A\x04g\\xg");
+    expect(one("$'\\u00e9\\u00e9x\\U0001F600'")).toBe("ééx😀");
+    expect(one("$'\\uz'")).toBe("\\uz");
+    expect(one("$'\\ca\\cZ\\c?'")).toBe("\x01\x1a\x7f");
+    // An escape bash does not know keeps its backslash.
+    expect(one("$'\\q'")).toBe("\\q");
+    // Nothing is expanded inside it, and $"…" is "…".
+    expect(one("$'$(touch x) $HOME'")).toBe("$(touch x) $HOME");
+    expect(one('$"a b"')).toBe("a b");
+    expect(one('$"a \\" b"')).toBe('a " b');
+    // A $' left open runs to the end of the line: the word being typed.
+    expect(shellWords("tasks -C $'a\\tb")).toEqual(["tasks", "-C", "a\tb"]);
+    // A $ before anything else is itself.
+    expect(one("$x")).toBe("$x");
+    expect(one('"$\'x"')).toBe("$'x");
+  });
+
+  it("joins the lines at a backslash before a newline and starts no word there", () => {
+    expect(shellWords("tasks show \\\n  ")).toEqual(["tasks", "show", ""]);
+    expect(shellWords("tasks sh\\\now x")).toEqual(["tasks", "show", "x"]);
+    expect(shellWords('tasks "sh\\\now" x')).toEqual(["tasks", "show", "x"]);
+    expect(shellWords("tasks 'a\\\nb'")).toEqual(["tasks", "a\\\nb"]);
+    expect(shellWords("tasks a\\ b")).toEqual(["tasks", "a b"]);
   });
 });
 

@@ -264,25 +264,98 @@ export function readWords(program: Command, words: readonly string[]): Typed {
   return typed;
 }
 
+/** The control character `\cx` names in bash's `$'…'`. */
+function control(char: string): string {
+  return char === "?"
+    ? "\x7f"
+    : String.fromCharCode(char.toUpperCase().charCodeAt(0) & 0x1f);
+}
+
+const ANSI_C_SIMPLE: Readonly<Record<string, string>> = {
+  "\\": "\\",
+  "'": "'",
+  '"': '"',
+  "?": "?",
+  a: "\x07",
+  b: "\b",
+  e: "\x1b",
+  E: "\x1b",
+  f: "\f",
+  n: "\n",
+  r: "\r",
+  t: "\t",
+  v: "\v",
+};
+
+/** The digits bash's `$'…'` takes for a number: base and how many at most. */
+const ANSI_C_NUMBERS: Readonly<Record<string, [RegExp, number, number]>> = {
+  x: [/[0-9A-Fa-f]/, 16, 2],
+  u: [/[0-9A-Fa-f]/, 16, 4],
+  U: [/[0-9A-Fa-f]/, 16, 8],
+};
+
+/**
+ * The escape of bash's `$'…'` that starts at `line[at]` (just after its
+ * backslash): what it stands for, and how many characters it takes. One
+ * bash does not know stays as written, its backslash included.
+ */
+function ansiCEscape(line: string, at: number): [string, number] {
+  const char = line[at];
+  if (char === undefined) return ["\\", 0];
+  const simple = ANSI_C_SIMPLE[char];
+  if (simple !== undefined) return [simple, 1];
+  if (char >= "0" && char <= "7") {
+    let length = 1;
+    while (length < 3 && /[0-7]/.test(line[at + length] ?? "")) length += 1;
+    const value = parseInt(line.slice(at, at + length), 8);
+    return [String.fromCharCode(value & 0xff), length];
+  }
+  if (char === "c" && at + 1 < line.length) {
+    return [control(line[at + 1]!), 2];
+  }
+  const number = ANSI_C_NUMBERS[char];
+  if (number !== undefined) {
+    const [digit, base, most] = number;
+    let length = 0;
+    while (length < most && digit.test(line[at + 1 + length] ?? "")) {
+      length += 1;
+    }
+    const value = parseInt(line.slice(at + 1, at + 1 + length), base);
+    if (length > 0 && value <= 0x10ffff) {
+      return [String.fromCodePoint(value), 1 + length];
+    }
+  }
+  return [`\\${char}`, 1];
+}
+
 /**
  * A command line as a POSIX shell splits it into words, with the quotes and
  * escapes removed and nothing expanded: `-C "../a tree"` is two words, the
- * second `../a tree`, and `$(x)` stays the text it is. The last word is the
- * one being typed, empty after a blank, and runs to the end of the line
- * when a quote is left open. What bash hands its completion function keeps
- * the quotes and splits at blanks inside them, so its script passes the
- * line here instead.
+ * second `../a tree`, and `$(x)` stays the text it is. Bash's `$'…'` is read
+ * with its backslash escapes and `$"…"` as `"…"`; a backslash before a
+ * newline joins the lines and starts no word. The last word is the one being
+ * typed, empty after a blank, and runs to the end of the line when a quote
+ * is left open. What bash hands its completion function keeps the quotes
+ * and splits at blanks inside them, so its script passes the line here
+ * instead.
  */
 export function shellWords(line: string): string[] {
   const words: string[] = [];
   let word = "";
   let started = false;
-  let quote: "'" | '"' | null = null;
+  let quote: "'" | '"' | "$'" | null = null;
   for (let index = 0; index < line.length; index += 1) {
     const char = line[index]!;
     if (quote === "'") {
       if (char === "'") quote = null;
       else word += char;
+    } else if (quote === "$'") {
+      if (char === "'") quote = null;
+      else if (char === "\\") {
+        const [text, length] = ansiCEscape(line, index + 1);
+        word += text;
+        index += length;
+      } else word += char;
     } else if (quote === '"') {
       const next = line[index + 1];
       if (char === '"') quote = null;
@@ -295,12 +368,24 @@ export function shellWords(line: string): string[] {
         if (next !== "\n") word += next;
       } else word += char;
     } else if (char === "\\") {
-      started = true;
       const next = line[index + 1];
+      // A continuation: both go, and no word is started by them.
+      if (next === "\n") {
+        index += 1;
+        continue;
+      }
+      started = true;
       if (next !== undefined) {
         index += 1;
-        if (next !== "\n") word += next;
+        word += next;
       }
+    } else if (
+      char === "$" &&
+      (line[index + 1] === "'" || line[index + 1] === '"')
+    ) {
+      started = true;
+      index += 1;
+      quote = line[index] === "'" ? "$'" : '"';
     } else if (char === "'" || char === '"') {
       started = true;
       quote = char;

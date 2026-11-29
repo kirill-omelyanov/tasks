@@ -4,7 +4,7 @@ import { Readable } from "node:stream";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CHECK_MEMO_FILENAME } from "../src/core/check.js";
+import { CHECK_MEMO_FILENAME, writingOf } from "../src/core/check.js";
 import type { CheckJson, TaskWithDerivedJson } from "../src/core/types.js";
 import { ACTOR_ENV, LOCKS_DIRNAME } from "../src/core/types.js";
 import { FIXTURE_TIME } from "./fixtures.js";
@@ -489,6 +489,88 @@ describe("tasks events check --every", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("runs again for a wait ended and set again after the clock was set back, before the clock catches up with the kept run and after", async () => {
+    // A clock corrected backwards gives the second wait the `since` of the
+    // first, a time earlier than the kept run: the `since` cannot tell them
+    // apart, the task's files can.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const at = (time: string) =>
+      vi.setSystemTime(new Date(`2026-11-28T${time}Z`));
+    try {
+      at("12:00:10.100");
+      sandbox = await checked(
+        TREE,
+        check(`if (fs.existsSync("round")) console.log("free\\tfirst round");`),
+      );
+      const agent = as(sandbox, "agent");
+      const every = () =>
+        report(agent("events", "check", "--every", "12h", "--json"));
+      const since = async () =>
+        (await agent("show", "free", "--json")).json<{
+          waits: { since: string };
+        }>().waits.since;
+      await sandbox.write("round", "");
+      expect((await agent("wait", "free", "landing")).code).toBe(0);
+      const first = await since();
+      at("12:00:25.100");
+      expect(verdicts(await every())).toContainEqual([
+        "landing",
+        "free",
+        true,
+        "first round",
+      ]);
+
+      at("12:00:09.100");
+      expect((await agent("unwait", "free", "-m", "round ended")).code).toBe(0);
+      await fs.rm(path.join(sandbox.dir, "round"));
+      at("12:00:10.100");
+      expect((await agent("wait", "free", "landing")).code).toBe(0);
+      expect(await since()).toBe(first);
+
+      at("12:00:11.100");
+      const before = await every();
+      expect(before.events[0]!.check!.fresh).toBe(true);
+      expect(verdicts(before)).toContainEqual(["landing", "free", false, null]);
+      at("12:00:26.100");
+      const after = await every();
+      expect(verdicts(after)).toContainEqual(["landing", "free", false, null]);
+      // The run made for the second wait is the one kept to now.
+      expect(after.events[0]!.check).toEqual({
+        ran: before.events[0]!.check!.ran,
+        fresh: false,
+        failure: null,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("runs again when a waiting task's manifest was written since the kept run, and keeps to the run while it was not", async () => {
+    sandbox = await checked();
+    const agent = as(sandbox, "agent");
+    const every = () =>
+      report(agent("events", "check", "--every", "12h", "--json"));
+    await every();
+    await every();
+    expect(await runs(sandbox)).toBe(1);
+
+    // Any write of the manifest: the kept result was said of the file before.
+    expect((await agent("priority", "pending", "high")).code).toBe(0);
+    expect((await every()).events[0]!.check!.fresh).toBe(true);
+    expect(await runs(sandbox)).toBe(2);
+    expect((await every()).events[0]!.check!.fresh).toBe(false);
+    expect(await runs(sandbox)).toBe(2);
+
+    // A memo kept by a release that did not record the writing covers nothing.
+    const memo = JSON.parse(await sandbox.read(MEMO)) as {
+      events: Record<string, { results: Array<Record<string, unknown>> }>;
+    };
+    for (const result of memo.events.landing!.results) delete result.written;
+    await sandbox.write(MEMO, JSON.stringify(memo));
+    expect((await every()).events[0]!.check!.fresh).toBe(true);
+    expect(await runs(sandbox)).toBe(3);
   });
 
   it("runs every command when the option is absent, and keeps what each run said", async () => {
@@ -1053,8 +1135,12 @@ fs.writeFileSync("kept-when-deploy-ran.txt", kept);
   });
 
   it("leaves in the memo what another run kept meanwhile", async () => {
-    sandbox = await checked(
-      TWO,
+    sandbox = await checked(TWO);
+    // What a run of `deploy` would record of the task it answers for.
+    const written = await writingOf(path.join(sandbox.tasksDir, "rollout"));
+    expect(written).not.toBeNull();
+    await sandbox.write(
+      SCRIPT,
       // While this check runs, another report keeps the run of `deploy`.
       check(`fs.mkdirSync(${JSON.stringify(`.tasks/${LOCKS_DIRNAME}`)}, { recursive: true });
 fs.writeFileSync(${JSON.stringify(MEMO)}, JSON.stringify({
@@ -1064,7 +1150,7 @@ fs.writeFileSync(${JSON.stringify(MEMO)}, JSON.stringify({
       command: "node .tasks/checks/deploy.mjs",
       ran: new Date().toISOString().replace(/\\.\\d+Z$/, "Z"),
       failure: null,
-      results: [{ id: "rollout", since: ${JSON.stringify(FIXTURE_TIME)}, happened: true, evidence: "rolled out" }],
+      results: [{ id: "rollout", since: ${JSON.stringify(FIXTURE_TIME)}, written: ${JSON.stringify(written)}, happened: true, evidence: "rolled out" }],
     },
   },
 }));

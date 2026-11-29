@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import fs from "node:fs/promises";
 import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 
@@ -20,7 +21,7 @@ import type {
   EventEntry,
   TaskWithDerivedJson,
 } from "./types.js";
-import { LOCKS_DIRNAME } from "./types.js";
+import { LOCKS_DIRNAME, LOG_FILENAME, TASK_FILENAME } from "./types.js";
 
 /**
  * `tasks events check`: every open wait of one tree, grouped by event, and for the
@@ -97,6 +98,12 @@ interface MemoResult {
   id: string;
   /** When the wait was set: a wait ended and set again is another wait. */
   since: string;
+  /**
+   * The writing of the task's files the run read (`writingOf`): the `since`
+   * alone does not tell two waits apart. `null` in a memo that did not
+   * record it, whose results then stand for nothing.
+   */
+  written: string | null;
   happened: boolean;
   evidence: string | null;
 }
@@ -177,6 +184,7 @@ function memoResult(value: unknown): MemoResult | undefined {
   return {
     id: value.id,
     since: value.since,
+    written: typeof value.written === "string" ? value.written : null,
     happened: value.happened,
     evidence: value.evidence,
   };
@@ -547,6 +555,35 @@ const sinceOf = (d: DerivedTask): string =>
   d.snapshot.task.frontmatter.waits!.since;
 
 /**
+ * What tells one writing of a task's files from the next: the manifest as
+ * the file is now (its size and its times: every write replaces the file,
+ * and the time of its last change is the system's to set, not a writer's)
+ * and the length of the log, which only grows. A wait that ended and was
+ * set again has rewritten the one and added to the other, whatever its
+ * `since` says: a clock set back gives a later wait the `since` of an
+ * earlier one. No inode: a file system that numbers a file anew at every
+ * look would keep no result at all. `null` where the files do not read.
+ */
+export async function writingOf(dir: string): Promise<string | null> {
+  try {
+    const manifest = await fs.stat(path.join(dir, TASK_FILENAME), {
+      bigint: true,
+    });
+    const log = await fs
+      .stat(path.join(dir, LOG_FILENAME), { bigint: true })
+      .catch(() => null);
+    return [
+      manifest.size,
+      manifest.mtimeNs,
+      manifest.ctimeNs,
+      log?.size ?? 0n,
+    ].join(":");
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Keep the run of one event's check, at once: a report that is cut short
  * while a later check hangs (a harness stops a hook that runs too long)
  * has then kept what the earlier checks said, the hanging ones among them,
@@ -596,6 +633,10 @@ async function resultsOf(
   results: Map<string, MemoResult>;
 }> {
   const kept = memo.events[event];
+  const written = new Map<string, string | null>();
+  for (const d of rows) {
+    written.set(d.json.id, await writingOf(d.snapshot.task.dir));
+  }
   if (
     kept !== undefined &&
     options.every !== null &&
@@ -607,15 +648,23 @@ async function resultsOf(
     // one set since, or ended and set again, calls for a new run. Times
     // carry seconds, so a wait whose `since` is not earlier than the run's
     // second counts as set after it: it may be another wait of the same
-    // `since`. A failed run concluded nothing and is not repeated within
-    // the interval: a check that hangs or cannot reach its source costs its
-    // time once.
+    // `since`. And a clock can be set back, so the result stands only while
+    // the task's files are as the run read them: a wait set again has
+    // written them, at whatever time. A failed run concluded nothing and is
+    // not repeated within the interval: a check that hangs or cannot reach
+    // its source costs its time once.
     const ranSecond = Math.floor(Date.parse(kept.ran) / 1000);
-    const covers = rows.every(
-      (d) =>
-        results.get(d.json.id)?.since === sinceOf(d) &&
-        Math.floor(Date.parse(sinceOf(d)) / 1000) < ranSecond,
-    );
+    const covers = rows.every((d) => {
+      const result = results.get(d.json.id);
+      const now = written.get(d.json.id) ?? null;
+      return (
+        result !== undefined &&
+        result.since === sinceOf(d) &&
+        Math.floor(Date.parse(sinceOf(d)) / 1000) < ranSecond &&
+        now !== null &&
+        result.written === now
+      );
+    });
     if (kept.failure !== null || covers) {
       return {
         check: { ran: kept.ran, fresh: false, failure: kept.failure },
@@ -638,6 +687,9 @@ async function resultsOf(
       : rows.map((d) => ({
           id: d.json.id,
           since: sinceOf(d),
+          // As read before the command ran: a write during the run is one
+          // the result does not answer for.
+          written: written.get(d.json.id) ?? null,
           happened: ran.happened.has(d.json.id),
           evidence: ran.happened.get(d.json.id) ?? null,
         }));

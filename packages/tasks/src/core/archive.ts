@@ -1154,23 +1154,24 @@ export async function deleteTask(
       );
     }
 
-    if (beneath.length > 0) {
+    if (options.keepChildren === true) {
       // The manifest first: without it the directory is a group, whatever
       // happens next. Then the other reserved files, which were the task's
       // alone (a `state.md` was refused above): left behind, a `design.md`
-      // would be taken for the next task created at this path. A file the
-      // convention does not name may have been the group's before, and stays.
+      // would be taken for the next task created at this path. Nothing else
+      // is the task's to remove, whether or not anything lies beneath: a
+      // file the convention does not name may have been a group's before,
+      // or a person's, and stays. The directory goes when nothing is left.
       await fs.rm(task.file, { force: true });
       for (const name of [LOG_FILENAME, DESIGN_FILENAME, PLAN_FILENAME]) {
         await fs.rm(path.join(task.dir, name), { force: true });
       }
+      await removeEmptyDirs(task.dir, tree.project.tasksDir);
       return { id: shown, deleted: true, kept: beneath };
     }
 
     await fs.rm(task.dir, { recursive: true, force: true });
     await removeEmptyDirs(path.dirname(task.dir), tree.project.tasksDir);
-    return options.keepChildren === true
-      ? { id: shown, deleted: true, kept: [] }
-      : { id: shown, deleted: true };
+    return { id: shown, deleted: true };
   });
 }

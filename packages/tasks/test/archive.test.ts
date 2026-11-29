@@ -663,6 +663,25 @@ describe("delete", () => {
     expect(await s.exists(".tasks/g")).toBe(false);
   });
 
+  it("with --keep-children on a leaf removes the task's own files and leaves every other one", async () => {
+    const s = await box({});
+    expect((await s.run("new", "p/x", "A leaf")).code).toBe(0);
+    await s.write(".tasks/p/x/design.md", "# Design\n");
+    await s.write(".tasks/p/x/worksheet.csv", "a,b\n");
+    await s.write(".tasks/p/x/Assets/img.png", "png\n");
+    const result = await s.run("delete", "p/x", "--keep-children", "--json");
+    expect(result.code).toBe(0);
+    expect(result.json()).toEqual({ id: "p/x", deleted: true, kept: [] });
+    expect(await s.exists(".tasks/p/x/task.md")).toBe(false);
+    expect(await s.exists(".tasks/p/x/log.md")).toBe(false);
+    expect(await s.exists(".tasks/p/x/design.md")).toBe(false);
+    expect(await s.read(".tasks/p/x/worksheet.csv")).toBe("a,b\n");
+    expect(await s.read(".tasks/p/x/Assets/img.png")).toBe("png\n");
+    const validation = await s.run("validate", "--json");
+    expect(validation.code).toBe(0);
+    expect(validation.json()).toMatchObject({ ok: true, findings: [] });
+  });
+
   it("keeps a listed project's tasks by their qualified ids", async () => {
     const s = await box({});
     await s.project("api", "../api", { tasks: { "g/a": {} } });

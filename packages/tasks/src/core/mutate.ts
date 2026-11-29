@@ -91,10 +91,13 @@ export async function withMutation<T>(
 }
 
 /**
- * Decide a write without making it: the acting identity is checked as a
- * write checks it and the tree is re-read as a mutation reads it, so `fn`
- * decides from what the real run would find. No lock is taken and nothing is
- * refreshed afterwards, since nothing changes.
+ * Decide a write without making it: everything `withMutation` does up to
+ * the write. The acting identity is checked before and inside, the tree's
+ * lock is taken with the same wait and the same `locked` refusal, and the
+ * tree and its `config.yml` are re-read inside it, so `fn` decides from what
+ * the real run would find and never from the middle of another command's
+ * cascade. The lock is released without a write and `index.md` is left as it
+ * is; a `.locks/` the lock had to create goes with it.
  */
 export async function withPreview<T>(
   context: CommandContext,
@@ -106,9 +109,22 @@ export async function withPreview<T>(
     context.project,
     context.identity.actor,
   );
-  const before = await context.projects.reload(load);
-  context.gates.invalidate();
-  return fn({ load: before, tree: before.tree, now: nowIso() });
+  return withTreeLock(
+    load.project.tasksDir,
+    async () => {
+      const before = await context.projects.reload(load);
+      context.gates.invalidate();
+      if (before.local) {
+        assertActingActorListed(
+          before.tree.config,
+          context.project,
+          context.identity.actor,
+        );
+      }
+      return fn({ load: before, tree: before.tree, now: nowIso() });
+    },
+    { leaveNoTrace: true },
+  );
 }
 
 /**

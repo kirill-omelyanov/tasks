@@ -1,3 +1,7 @@
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { TransitionJson } from "../src/core/transitions.js";
@@ -924,6 +928,72 @@ describe("--dry-run", () => {
       expect(real.code, argv.join(" ")).toBe(code);
       expect(errorOf(real), argv.join(" ")).toEqual(refusals[index]);
     }
+  });
+
+  /** A lock another live command holds: this process, as of now. */
+  const holdLock = (s: Sandbox): Promise<void> =>
+    s.write(
+      ".tasks/.locks/tree.lock",
+      JSON.stringify({
+        pid: process.pid,
+        hostname: os.hostname(),
+        timestamp: new Date().toISOString(),
+      }),
+    );
+
+  it.each([
+    ["cancel", ["-m", "dropped"]],
+    ["defer", []],
+    ["schedule", []],
+  ] as const)(
+    "%s takes the tree lock as the real run does: a lock held throughout is the real run's refusal",
+    async (command, extra) => {
+      sandbox = await treeSandbox({
+        tasks: {
+          epic: command === "schedule" ? { status: "BACKLOG" } : {},
+          "epic/a": command === "schedule" ? { status: "BACKLOG" } : {},
+        },
+      });
+      await holdLock(sandbox);
+      const before = await treeFiles(sandbox);
+
+      const dry = await sandbox.run(
+        command,
+        "epic",
+        ...extra,
+        "--dry-run",
+        "--json",
+      );
+      expect(dry.code).toBe(4);
+      expect(errorOf(dry).details).toMatchObject({ kind: "locked" });
+      const real = await sandbox.run(command, "epic", ...extra, "--json");
+      expect(refusal(real)).toEqual(refusal(dry));
+      // The holder's lock is still there, untouched, and nothing else moved.
+      expect(await treeFiles(sandbox)).toEqual(before);
+    },
+    15_000,
+  );
+
+  it("waits for a lock released within the wait, then answers and leaves no lock behind", async () => {
+    sandbox = await treeSandbox({
+      tasks: { epic: {}, "epic/a": {}, done: { status: "DONE" } },
+    });
+    await holdLock(sandbox);
+    const lock = path.join(sandbox.tasksDir, ".locks", "tree.lock");
+    const pending = sandbox.run("defer", "epic", "--dry-run", "--json");
+    setTimeout(() => void fs.rm(lock, { force: true }), 300);
+    const dry = await pending;
+    expect(dry.code).toBe(0);
+    expect(dry.json<TransitionJson>()).toMatchObject({
+      dry_run: true,
+      cascaded: ["epic/a"],
+    });
+    expect(await sandbox.exists(".tasks/.locks/tree.lock")).toBe(false);
+
+    // Refused inside the lock, by the task's status: released all the same.
+    const refused = await sandbox.run("defer", "done", "--dry-run", "--json");
+    expect(refused.code).toBe(4);
+    expect(await sandbox.exists(".tasks/.locks/tree.lock")).toBe(false);
   });
 
   it("is an option of the three cascading commands only", async () => {

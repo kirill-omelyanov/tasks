@@ -87,8 +87,8 @@ tasks dep add payout-holidays refund-round
 when nobody changed the body meanwhile.
 
 **Look before a cascade.** `cancel`, `defer` and `schedule` reach every task beneath the
-one you name. `--dry-run` runs every check and lists what the cascade would reach, without
-writing:
+one you name. `--dry-run` runs every check under the tree's lock, as the real run would, and
+lists what the cascade would reach, without writing into the tree:
 
 ```sh
 tasks cancel ops/payments -m "moved to the provider" --dry-run

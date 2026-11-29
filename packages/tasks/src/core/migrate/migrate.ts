@@ -93,9 +93,9 @@ export interface MigrateTreeOptions extends MigrateOptions {
    */
   qualifier: string | null;
   /**
-   * Plan and report without writing anything: not the tree, and not its
-   * lock, which would leave `.locks/` in a tree the run promises to leave
-   * as it is.
+   * Plan and report without writing anything into the tree: the plan is
+   * made under the tree's lock as the real run's is, and a `.locks/` the
+   * lock had to create is removed again with it.
    */
   dryRun?: boolean;
 }
@@ -1084,9 +1084,8 @@ async function planFrom(
 /**
  * Migrate the v1 tree of `target`, once: plan everything from the tree as
  * read inside its lock, refuse with every problem listed before anything is
- * written, then perform the seven steps. A dry run stops after the plan,
- * and reads without the lock: taking it would create `.locks/` in a tree
- * the run promises not to touch.
+ * written, then perform the seven steps. A dry run takes the same lock,
+ * the same wait and the same `locked` refusal, and stops after the plan.
  */
 export async function migrateTree(
   target: Project,
@@ -1097,16 +1096,18 @@ export async function migrateTree(
   const root = await realpathOr(target.root);
   const project: Project = { root, tasksDir: path.join(root, TASKS_DIRNAME) };
 
-  if (options.dryRun === true) {
-    return (await planFrom(project, options)).migration;
-  }
-  return withTreeLock(project.tasksDir, async () => {
-    // Another migrate may have finished between the check and the lock.
-    await assertV1Tree(project);
-    const planned = await planFrom(project, options);
-    await perform(project, planned);
-    return planned.migration;
-  });
+  const dryRun = options.dryRun === true;
+  return withTreeLock(
+    project.tasksDir,
+    async () => {
+      // Another migrate may have finished between the check and the lock.
+      await assertV1Tree(project);
+      const planned = await planFrom(project, options);
+      if (!dryRun) await perform(project, planned);
+      return planned.migration;
+    },
+    { leaveNoTrace: dryRun },
+  );
 }
 
 /* ------------------------------------------------------------------------ */

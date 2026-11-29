@@ -32,6 +32,12 @@ export interface TreeLockOptions {
   waitMs?: number;
   /** How often the held lock is touched; for tests. */
   refreshMs?: number;
+  /**
+   * Remove `.locks/` again when this call created it and it is empty once
+   * the lock is released: a dry run takes the lock as the real run does but
+   * leaves the tree as it found it.
+   */
+  leaveNoTrace?: boolean;
 }
 
 export function treeLockPath(tasksDir: string): string {
@@ -191,8 +197,22 @@ export async function withTreeLock<T>(
   options: TreeLockOptions = {},
 ): Promise<T> {
   const file = treeLockPath(tasksDir);
-  await fs.mkdir(path.dirname(file), { recursive: true });
+  const dir = path.dirname(file);
+  const created = options.leaveNoTrace === true && (await ageMs(dir)) === null;
+  await fs.mkdir(dir, { recursive: true });
+  try {
+    return await holding(file, fn, options);
+  } finally {
+    // Only an empty directory goes: anything in it is someone else's.
+    if (created) await fs.rmdir(dir).catch(() => undefined);
+  }
+}
 
+async function holding<T>(
+  file: string,
+  fn: () => Promise<T>,
+  options: TreeLockOptions,
+): Promise<T> {
   const payload: LockPayload = {
     pid: process.pid,
     hostname: os.hostname(),
@@ -203,7 +223,16 @@ export async function withTreeLock<T>(
   let delay = 5;
 
   for (;;) {
-    if (await tryCreate(file, text)) break;
+    let took: boolean;
+    try {
+      took = await tryCreate(file, text);
+    } catch (err) {
+      // A dry run that created `.locks/` removed it again meanwhile.
+      if (errnoCode(err) !== "ENOENT") throw err;
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      continue;
+    }
+    if (took) break;
     const age = await ageMs(file);
     // Released between our attempt and the stat: try again at once.
     if (age === null) continue;

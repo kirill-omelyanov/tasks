@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
@@ -396,7 +397,7 @@ describe("migrate: the repository's own v1 tree", () => {
     );
   });
 
-  it("previews everything with --dry-run and writes nothing, not even the lock", async () => {
+  it("previews everything with --dry-run and leaves nothing behind, not even the lock directory", async () => {
     const s = await fixtureSandbox();
     const before = await snapshotFiles(s.tasksDir);
 
@@ -436,6 +437,35 @@ describe("migrate: the repository's own v1 tree", () => {
     // The preview changed nothing the real run depends on.
     expect(migrated(await s.run("migrate", "--json")).tasks).toBe(15);
   });
+
+  it("plans a dry run under the tree's lock: a lock held throughout is the real run's refusal", async () => {
+    const s = await fixtureSandbox();
+    await s.write(
+      ".tasks/.locks/tree.lock",
+      JSON.stringify({
+        pid: process.pid,
+        hostname: os.hostname(),
+        timestamp: new Date().toISOString(),
+      }),
+    );
+    const before = await snapshotFiles(s.tasksDir);
+
+    const dry = await s.run("migrate", "--dry-run", "--json");
+    expect(dry.code).toBe(ExitCode.Conflict);
+    expect(errorOf(dry).details).toMatchObject({ kind: "locked" });
+    const real = await s.run("migrate", "--json");
+    expect(real.code).toBe(ExitCode.Conflict);
+    expect(errorOf(real)).toEqual(errorOf(dry));
+    expect(await snapshotFiles(s.tasksDir)).toEqual(before);
+
+    // Released within the wait: the dry run answers and leaves the
+    // directory as it found it, without a lock of its own.
+    const lock = path.join(s.tasksDir, ".locks", "tree.lock");
+    const pending = s.run("migrate", "--dry-run", "--json");
+    setTimeout(() => void fs.rm(lock, { force: true }), 300);
+    expect(migrated(await pending).dry_run).toBe(true);
+    expect(await fs.readdir(path.join(s.tasksDir, ".locks"))).toEqual([]);
+  }, 15_000);
 
   it("prints a summary and the kept reference as a ! line", async () => {
     const s = await fixtureSandbox();

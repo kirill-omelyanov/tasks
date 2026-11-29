@@ -120,7 +120,8 @@ Transitions take `-m, --message <text>` — required by `pause`, `handoff`, `don
 the command allows, the start gate, a live claim or a hold; never the finish gate
 or the `state.md` rules. Every force is recorded in the task's log. `schedule`,
 `defer` and `cancel` reach the whole subtree; `--dry-run` on them runs every
-check, names the tasks the cascade would reach and writes nothing. The full
+check under the tree's lock, as the real run would, names the tasks the cascade
+would reach and writes nothing into the tree. The full
 reference is at
 [agenttasks.dev/docs/reference/commands](https://agenttasks.dev/docs/reference/commands).
 

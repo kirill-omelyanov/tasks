@@ -33,10 +33,12 @@ rewrite them in the tree the command runs in and in every tree that tree lists u
 one tree at a time under each tree's lock, and MUST list the ones it finds in trees it can read but
 not write; those resolve as `missing` until edited.
 
-An implementation SHOULD offer a dry run (`--dry-run`) that performs every check above, refuses
-as the migration's checks would (a busy tree lock is met by the real run alone), and reports what it would do — the counts, the mappings, the
-references it would rewrite and the ones it would keep — without writing anything into the tree, its lock
-included. The references other trees hold into the tree MAY be left out of the preview when that
+An implementation SHOULD offer a dry run (`--dry-run`) that does what the migration does up to its
+first write: it takes the tree's lock, performs every check above inside it and refuses as the
+migration would, a lock another command holds past the wait included, and reports what it would
+do — the counts, the mappings, the references it would rewrite and the ones it would keep —
+without writing anything into the tree: it releases the lock and removes a `.locks/` the lock had
+to create. The references other trees hold into the tree MAY be left out of the preview when that
 tree is the one the command runs in, and the report then says so.
 
 Two consequences the migration SHOULD print: a task migrated to `IN_PROGRESS` carries

@@ -4,7 +4,11 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { buildCli } from "../src/cli.js";
 import type { Candidate } from "../src/core/completion.js";
-import { COMMAND_ARGUMENTS, SHELLS } from "../src/core/completion.js";
+import {
+  COMMAND_ARGUMENTS,
+  SHELLS,
+  readWords,
+} from "../src/core/completion.js";
 import { readSession } from "../src/core/sessions.js";
 import { HELP_GROUPS } from "../src/help.js";
 import type { TreeSpec } from "./fixtures.js";
@@ -562,6 +566,56 @@ describe("completion candidates: what it reads and writes", () => {
     expect(fromInvalid.stderr).toBe("");
     expect(fromInvalid.stdout).toBe("umbrella\tThe umbrella\n");
     expect((await readSession(there, "from-invalid")).exists).toBe(true);
+  });
+
+  it("reads -C with its directory attached, as the CLI does, for the candidates and the heartbeat", async () => {
+    sandbox = await treeSandbox(TREE);
+    const peer = await sandbox.project("peer", "../peer", {
+      tasks: { remote: { title: "The remote" } },
+    });
+    // The CLI itself takes the attached form for that checkout.
+    const shown = await sandbox.run("-C../peer", "show", "remote", "--json");
+    expect(shown.code).toBe(0);
+    const there = path.join(peer, ".tasks");
+    for (const [session, words] of [
+      ["attached-words", ["--", "-C../peer", "show", "re"]],
+      ["attached-line", ["--line", "tasks -C../peer show re"]],
+    ] as const) {
+      const result = await sandbox.runWith(
+        { env: { TASKS_SESSION: session } },
+        "completion",
+        "candidates",
+        ...words,
+      );
+      expect(result.code, session).toBe(0);
+      expect(result.stdout, session).toBe("remote\tThe remote\n");
+      expect((await readSession(there, session)).exists, session).toBe(true);
+      expect(
+        (await readSession(sandbox.tasksDir, session)).exists,
+        session,
+      ).toBe(false);
+    }
+  });
+
+  it("reads an option word as commander does", () => {
+    const program = buildCli();
+    const read = (...words: string[]) => readWords(program, [...words, ""]);
+    expect(read("-C../peer", "show").dir).toBe("../peer");
+    expect(read("--dir=../peer", "show").dir).toBe("../peer");
+    expect(read("-C", "../peer", "show").dir).toBe("../peer");
+    // commander keeps the "=" of a short flag in its value.
+    expect(read("-C=../peer").dir).toBe("=../peer");
+    // The last -C stands, as it does for the CLI.
+    expect(read("-C", "a", "-Cb", "show").dir).toBe("b");
+    // A value attached to -m is no word of its own: the next one is the task.
+    const done = read("done", "-mshipped", "x");
+    expect(done.positionals).toEqual(["x"]);
+    expect(done.valueOf).toBeNull();
+    // A group of short flags: a boolean, then -C with what follows it.
+    expect(read("-vC", "../peer").dir).toBe("../peer");
+    expect(read("-vC../peer").dir).toBe("../peer");
+    // A required value is the next word, and the word being typed is it.
+    expect(read("done", "x", "-m").valueOf?.long).toBe("--message");
   });
 
   it("never fails a Tab for the tree's sake", async () => {

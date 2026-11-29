@@ -334,8 +334,8 @@ that directory, and no script runs what was typed; bash keeps the quotes in its 
 script hands over the line itself, which the call splits the same way. That call reads the tree and writes nothing — no lock,
 no `.locks/` — except the heartbeat of a session the environment names, as every command
 leaves it; it runs no `git`, and on a tree of sixty tasks it adds some 15 ms to the start
-of the runtime. A `-C` among the words names the tree it reads, and the heartbeat goes to
-that tree alone. A Tab never fails for the tree's sake: where there is no tree it can read
+of the runtime. A `-C` among the words names the tree it reads, in any spelling the CLI
+takes (`-C dir`, `-Cdir`, `--dir dir`, `--dir=dir`), and the heartbeat goes to that tree alone. A Tab never fails for the tree's sake: where there is no tree it can read
 (none, a v1 tree, an invalid `config.yml`), it leaves no heartbeat and still completes
 commands and options.
 

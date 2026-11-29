@@ -158,8 +158,7 @@ export interface Typed {
   current: string;
 }
 
-function findOption(command: Command, program: Command, word: string) {
-  const flag = word.includes("=") ? word.slice(0, word.indexOf("=")) : word;
+function findOption(command: Command, program: Command, flag: string) {
   for (const owner of [command, program]) {
     const option = owner.options.find(
       (candidate) => candidate.long === flag || candidate.short === flag,
@@ -167,6 +166,47 @@ function findOption(command: Command, program: Command, word: string) {
     if (option !== undefined) return option;
   }
   return null;
+}
+
+/** An option one word gives, and the value written into the word, if any. */
+interface Given {
+  option: Option;
+  inline: string | null;
+}
+
+/**
+ * The options a word that starts with "-" gives, as commander reads it: the
+ * flag itself (`-C`, `--dir`); a short flag with its value attached when it
+ * takes one (`-C../peer`), else a group of short flags (`-ab` is `-a -b`);
+ * a long flag that takes a value with it after "=" (`--dir=../peer`; `-C=x`
+ * is `-C` with the value `=x`). A word none of these reads gives nothing.
+ */
+function optionsIn(command: Command, program: Command, word: string): Given[] {
+  const given: Given[] = [];
+  let arg = word;
+  for (;;) {
+    const exact = findOption(command, program, arg);
+    if (exact !== null) return [...given, { option: exact, inline: null }];
+    if (arg.length > 2 && arg[0] === "-" && arg[1] !== "-") {
+      const option = findOption(command, program, arg.slice(0, 2));
+      if (option !== null) {
+        if (option.required || option.optional) {
+          return [...given, { option, inline: arg.slice(2) }];
+        }
+        given.push({ option, inline: null });
+        arg = `-${arg.slice(2)}`;
+        continue;
+      }
+    }
+    if (/^--[^=]+=/.test(arg)) {
+      const equals = arg.indexOf("=");
+      const option = findOption(command, program, arg.slice(0, equals));
+      if (option !== null && (option.required || option.optional)) {
+        given.push({ option, inline: arg.slice(equals + 1) });
+      }
+    }
+    return given;
+  }
 }
 
 /** Walk the words typed before the current one, as the parser would. */
@@ -189,19 +229,22 @@ export function readWords(program: Command, words: readonly string[]): Typed {
     } else if (word === "--") {
       typed.literal = true;
     } else if (word.startsWith("-") && word !== "-") {
-      const option = findOption(typed.command, program, word);
-      if (option === null) continue;
-      if (option.long !== undefined) typed.flags.add(option.long);
-      const inline = word.includes("=")
-        ? word.slice(word.indexOf("=") + 1)
-        : null;
-      // A required value is the next word; an optional one is left alone.
-      const value = inline ?? (option.required ? before[index + 1] : undefined);
-      if (option.required && inline === null) {
-        if (index + 1 >= before.length) typed.valueOf = option;
-        index += 1;
+      for (const { option, inline } of optionsIn(
+        typed.command,
+        program,
+        word,
+      )) {
+        if (option.long !== undefined) typed.flags.add(option.long);
+        // A required value not in the word is the next word, whatever it
+        // is; the CLI has no option whose value is optional.
+        const value =
+          inline ?? (option.required ? before[index + 1] : undefined);
+        if (option.required && inline === null) {
+          if (index + 1 >= before.length) typed.valueOf = option;
+          index += 1;
+        }
+        if (option.long === "--dir" && value !== undefined) typed.dir = value;
       }
-      if (option.long === "--dir" && value !== undefined) typed.dir = value;
     } else {
       const sub =
         typed.positionals.length === 0

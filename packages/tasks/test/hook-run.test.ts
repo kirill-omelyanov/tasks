@@ -9,6 +9,7 @@ import {
   SESSION_START_BUDGET,
   SESSION_START_FIELDS,
   fitDocument,
+  moreNotPrinted,
 } from "../src/commands/hook-run.js";
 import type * as CheckModule from "../src/core/check.js";
 import { installedHookForms } from "../src/core/hooks.js";
@@ -545,6 +546,52 @@ describe("what a session start has room for", () => {
           : [],
       );
     }
+  });
+
+  it("says how many were left out in number with the count", () => {
+    expect(moreNotPrinted(1, "line of the report", "lines of the report")).toBe(
+      "1 more line of the report is not printed here",
+    );
+    expect(moreNotPrinted(2, "line of the report", "lines of the report")).toBe(
+      "2 more lines of the report are not printed here",
+    );
+    expect(moreNotPrinted(1, "task of yours", "of your tasks")).toBe(
+      "1 more task of yours is not printed here",
+    );
+    expect(moreNotPrinted(3, "listed project", "listed projects")).toBe(
+      "3 more listed projects are not printed here",
+    );
+  });
+
+  it("says one more malformed manifest is not printed, in the singular, when one is left out", async () => {
+    const malformed = async (count: number) => {
+      sandbox = await tree();
+      for (let at = 0; at < count; at += 1) {
+        await sandbox.write(
+          `.tasks/bad-${String(at).padStart(3, "0")}/task.md`,
+          "---\nstatus: WHAT\n---\n",
+        );
+      }
+      const result = await hook(
+        sandbox,
+        "SessionStart",
+        { session_id: "s1" },
+        { argv: ["--no-check"] },
+      );
+      const lines = result.stdout.trimEnd().split("\n");
+      const end = lines.indexOf("}");
+      const document = JSON.parse(
+        lines.slice(1, end + 1).join("\n"),
+      ) as CollectionJson;
+      return { shown: document.malformed.length, after: lines.slice(end + 1) };
+    };
+    // As many as fit, learnt from a tree with more; then one more than that.
+    const { shown } = await malformed(100);
+    await sandbox!.cleanup();
+    const { after } = await malformed(shown + 1);
+    expect(after).toEqual([
+      "1 more malformed manifest is not printed here, since a session start has room for the first ones only: tasks mine --json lists them all.",
+    ]);
   });
 
   it("holds a session start with a long inbox inside what the harness passes on", async () => {

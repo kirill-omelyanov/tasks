@@ -258,12 +258,29 @@ export function fitDocument(
   return { text: render(cap, shown), left: rows.length - shown, omitted };
 }
 
-/** What the line that says entries of a side list were left out calls them. */
-const SIDE_LIST_NAMES: Record<SideList, string> = {
-  malformed: "malformed manifests",
-  unavailable: "listed projects that could not be read",
-  projects: "listed projects",
+/** What the line that says entries of a side list were left out calls them: one, many. */
+const SIDE_LIST_NAMES: Record<SideList, readonly [string, string]> = {
+  malformed: ["malformed manifest", "malformed manifests"],
+  unavailable: [
+    "listed project that could not be read",
+    "listed projects that could not be read",
+  ],
+  projects: ["listed project", "listed projects"],
 };
+
+/**
+ * The start of a line that says how many were left out, in number with its
+ * count: `1 more line … is`, `2 more lines … are`.
+ */
+export function moreNotPrinted(
+  count: number,
+  one: string,
+  many: string,
+): string {
+  return count === 1
+    ? `1 more ${one} is not printed here`
+    : `${count} more ${many} are not printed here`;
+}
 
 /** How old a kept check may be: as the hook's line gives it, and in milliseconds. */
 interface Age {
@@ -314,7 +331,7 @@ async function checkReport(span: Span, every: Age): Promise<string[]> {
   let room = tail.reduce((left, line) => left - line.length - 1, REPORT_ROOM);
   for (const [at, line] of rows.entries()) {
     const rest = rows.length - at;
-    const more = `${rest} more lines of the report are not printed here: tasks events check --every ${every.text} --brief prints them all.`;
+    const more = `${moreNotPrinted(rest, "line of the report", "lines of the report")}: tasks events check --every ${every.text} --brief prints them all.`;
     const needs =
       rest > 1 ? line.length + 1 + more.length + 1 : line.length + 1;
     if (needs > room) {
@@ -360,9 +377,9 @@ async function sessionStart(
   // takes is set aside before the document is fitted into the rest.
   const report = every === null ? [] : await checkReport(span, every);
   const moreTasks = (left: number): string =>
-    `${left} more of your tasks are not printed here, since a session start has room for the first ones only: tasks mine --json --fields ${fields} lists them all.`;
+    `${moreNotPrinted(left, "task of yours", "of your tasks")}, since a session start has room for the first ones only: tasks mine --json --fields ${fields} lists them all.`;
   const moreOf = (key: SideList, left: number): string =>
-    `${left} more ${SIDE_LIST_NAMES[key]} are not printed here, since a session start has room for the first ones only: tasks mine --json lists them all.`;
+    `${moreNotPrinted(left, ...SIDE_LIST_NAMES[key])}, since a session start has room for the first ones only: tasks mine --json lists them all.`;
   const room =
     SESSION_START_BUDGET -
     note.length -

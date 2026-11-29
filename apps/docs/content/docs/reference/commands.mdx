@@ -545,7 +545,10 @@ everything it started in its process group.
 `mine`, `events`, `list`, `show`, `resume` and `validate` read it and run nothing. A check is
 code of the repository, trusted as its hooks are: read it before the first run in a
 repository you do not know. The command reads this tree alone, and in a tree that declares
-no events it reports nothing and exits `0`.
+no events it reports nothing and exits `0`. The overviews span the projects a tree lists
+and `check` does not, since it would run another repository's commands: a listed project
+checks its own events, `tasks -C ../backend check`, and the report names that command for
+each project the tree lists.
 
 ### `tasks list`
 

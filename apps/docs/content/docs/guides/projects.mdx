@@ -160,6 +160,15 @@ reaches every listed tree, so its claims there stay live, and `session-check` an
 `session-end` cover them too. `move` and `migrate` run from the tracker rewrite references
 in every listed tree, so that is where to run them.
 
+A task waits for the [outside events](/docs/concepts#waiting-for-something-outside-the-tree)
+of the tree it lives in: `tasks pause backend:kernel/claims-api --until landing --by alice`
+names an event of the backend's `config.yml`, and the tracker's overviews show the wait.
+Whether such an event has happened is asked of that tree, with its own check:
+`tasks -C ../backend check`. `tasks check` in the tracker reads the tracker's tree alone
+and runs no other repository's commands; the harness guide shows
+[a hook](/docs/guides/harness#adjusting-it) that reports a listed project's waits at
+session start.
+
 The agent's harness loads instructions from the working directory only. The tracker's
 own instructions should require reading each product repository's rules before editing
 its files.

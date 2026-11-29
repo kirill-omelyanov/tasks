@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { Command } from "commander";
 
 import {
@@ -6,6 +8,7 @@ import {
   checkTree,
 } from "../core/check.js";
 import { parseDuration } from "../core/time.js";
+import type { Tree } from "../core/tree.js";
 import { TaskError } from "../errors.js";
 import {
   emitJson,
@@ -20,6 +23,21 @@ interface CheckOptions {
   timeout?: string;
   brief?: boolean;
   json?: boolean;
+}
+
+/**
+ * The projects the tree lists, each as the directory to give `-C` from where
+ * the caller stands: a listed project checks its own events, and the report
+ * says where.
+ */
+function listedDirs(tree: Tree): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(tree.config.projects).map(([alias, relPath]) => [
+      alias,
+      path.relative(process.cwd(), path.resolve(tree.project.root, relPath)) ||
+        ".",
+    ]),
+  );
 }
 
 /** `--timeout`: a whole number of seconds a check may run. */
@@ -90,7 +108,7 @@ export function checkCommand(): Command {
         }
         const text = options.brief
           ? renderCheckBrief(result)
-          : renderCheck(result, span.now);
+          : renderCheck(result, span.now, listedDirs(context.tree));
         // The short form says nothing where nothing waits.
         if (text !== "") writeOut(text);
       },

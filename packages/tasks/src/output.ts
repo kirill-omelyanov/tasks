@@ -1084,13 +1084,28 @@ function checkNotes(row: CheckEventJson, now: Date): string {
  * waiting, which for an event without a check, or with one that failed, is
  * all that is known.
  */
-export function renderCheck(result: CheckJson, now: Date = new Date()): string {
+export function renderCheck(
+  result: CheckJson,
+  now: Date = new Date(),
+  projects: Readonly<Record<string, string>> = {},
+): string {
+  // The report is this tree's alone, while the overviews beside it span the
+  // projects it lists: a person who saw a waiting task of one there is told
+  // where its events are checked, since nothing here ran that tree's commands.
+  const paths = Object.values(projects);
+  const elsewhere =
+    paths.length === 0
+      ? null
+      : ui.dim(
+          `This tree alone: a project it lists checks its own events (${paths.map((dir) => `tasks -C ${dir} check`).join(", ")}).`,
+        );
   if (result.events.length === 0) {
-    return ui.dim(
+    const nothing = ui.dim(
       result.declared
         ? "No task waits for an outside event: nothing to check."
         : "This tree declares no events, so no task of it waits for one: nothing to check.",
     );
+    return elsewhere === null ? nothing : `${nothing}\n${elsewhere}`;
   }
   const lines: Array<string[] | string> = [];
   result.events.forEach((row, index) => {
@@ -1134,6 +1149,7 @@ export function renderCheck(result: CheckJson, now: Date = new Date()): string {
       ),
     );
   }
+  if (elsewhere !== null) lines.push(elsewhere);
   return aligned(lines);
 }
 

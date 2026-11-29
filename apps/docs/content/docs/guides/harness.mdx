@@ -231,6 +231,20 @@ unless `--force`.
   `tasks check --every 12h --brief` with `true`, and take the sentence about it out of the
   note. The agent then runs `tasks check` itself where the tree waits for outside events,
   as its protocol says. To run the checks less often, change `12h`.
+- **Listed projects.** `tasks check` reads the tree it runs in, and so does the hook: a
+  session rooted in a [tracker repository](/docs/guides/projects) sees a product task that
+  waits in `tasks list --awaiting`, and hears nothing of it at its start. To have the start
+  report the waits of a project this tree lists, give `SessionStart` a second hook of its
+  own, in an entry of its own, so that `tasks hooks install --force` leaves it alone:
+
+  ```sh
+  # A second SessionStart hook: the waits of the listed project in ../backend.
+  out=$(TASKS_ACTOR=agent tasks -C ../backend check --every 12h --brief 2>/dev/null) && [ -n "$out" ] && printf 'Waits in ../backend, by tasks -C ../backend check --every 12h --brief (ids as that tree names them):\n%s\n' "$out"; exit 0
+  ```
+
+  One hook for each project, on purpose: it runs the checks of that repository at every
+  session start of this one, and whether to trust another repository's commands as your
+  own hooks is a decision to take for each.
 - **Compaction.** A `PreCompact` hook may warn, but no hook can write the content of a
   resume point; that stays the agent's job under the freshness rule.
 - **Sibling repositories.** A session rooted in a [tracker repository](/docs/guides/projects)

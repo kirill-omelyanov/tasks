@@ -452,6 +452,127 @@ for (const task of tasks) {
 });
 
 /* ------------------------------------------------------------------------ */
+/* A second SessionStart hook, for a project the tree lists                 */
+/* ------------------------------------------------------------------------ */
+
+/** The harness guide, where the hooks and their adjustments are shown. */
+const HARNESS_GUIDE = fileURLToPath(
+  new URL(
+    "../../../apps/docs/content/docs/guides/harness.mdx",
+    import.meta.url,
+  ),
+);
+
+/** The hook of the guide that reports a listed project's waits. */
+async function listedProjectHook(): Promise<string> {
+  const page = await fs.readFile(HARNESS_GUIDE, "utf8");
+  const command = /^ *# A second SessionStart hook: .*\n *(out=\$\(.*)$/m
+    .exec(page)
+    ?.at(1);
+  if (command === undefined) {
+    throw new Error(`${HARNESS_GUIDE} has no hook for a listed project`);
+  }
+  return command;
+}
+
+describe("a second SessionStart hook for a listed project", () => {
+  const runnable = process.platform !== "win32" && hasProgram("jq");
+
+  it.skipIf(!runnable)(
+    "reports the waits of the project in ../backend from a session rooted in the tracker, and nothing where none waits",
+    async () => {
+      const binDir = path.join(root, "tracker-path");
+      await fs.mkdir(binDir, { recursive: true });
+      await fs.writeFile(
+        path.join(binDir, "tasks"),
+        `#!/bin/sh\nexec "${process.execPath}" "${bin}" "$@"\n`,
+        { mode: 0o755 },
+      );
+      const tracker = path.join(root, "trackers", "tracker");
+      const backend = path.join(root, "trackers", "backend");
+      await writeTree(path.join(tracker, TASKS_DIRNAME), {
+        actors: { alice: null, agent: null },
+        projects: { backend: "../backend" },
+      });
+      const backendTree = (
+        waits: boolean,
+      ): Parameters<typeof writeTree>[1] => ({
+        actors: { alice: null, agent: null },
+        events: {
+          landing: {
+            description: "the pull request is merged",
+            check: `"${process.execPath}" .tasks/checks/landing.mjs`,
+          },
+        },
+        tasks: {
+          "kernel/claims-api": waits
+            ? { waits: { for: "landing", by: "alice" }, extra: { pr: 12 } }
+            : {},
+        },
+      });
+      await writeTree(path.join(backend, TASKS_DIRNAME), backendTree(true));
+      await fs.mkdir(path.join(backend, TASKS_DIRNAME, "checks"), {
+        recursive: true,
+      });
+      await fs.writeFile(
+        path.join(backend, TASKS_DIRNAME, "checks", "landing.mjs"),
+        `import fs from "node:fs";
+for (const task of JSON.parse(fs.readFileSync(0, "utf8"))) {
+  console.log(task.id + "\\tmerged as abc123 (#" + task.custom_fields.pr + ")");
+}
+`,
+      );
+
+      const command = await listedProjectHook();
+      const start = async (): Promise<BinResult> => {
+        const child = spawn("/bin/sh", ["-c", command], {
+          cwd: tracker,
+          env: {
+            ...process.env,
+            PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
+            [ACTOR_ENV]: undefined,
+            [SESSION_ENV]: undefined,
+          },
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        const [stdout, stderr, code] = await Promise.all([
+          collect(child.stdout),
+          collect(child.stderr),
+          new Promise<number | null>((resolve, reject) => {
+            child.on("error", reject);
+            child.on("close", (exitCode) => resolve(exitCode));
+          }),
+        ]);
+        return { code, stdout, stderr };
+      };
+
+      const waiting = await start();
+      expect({ code: waiting.code, stderr: waiting.stderr }).toEqual({
+        code: 0,
+        stderr: "",
+      });
+      expect(waiting.stdout.split("\n")).toEqual([
+        "Waits in ../backend, by tasks -C ../backend check --every 12h --brief (ids as that tree names them):",
+        "kernel/claims-api: landing happened: merged as abc123 (#12)",
+        "",
+      ]);
+      // The tracker's own check reads its own tree, and ran nothing there.
+      const own = await runBin(["-C", tracker, "check", "--json"]);
+      expect(JSON.parse(own.stdout)).toMatchObject({
+        declared: false,
+        events: [],
+      });
+
+      // The wait is over: the hook has nothing to say, and says nothing.
+      await writeTree(path.join(backend, TASKS_DIRNAME), backendTree(false));
+      const quiet = await start();
+      expect(quiet).toEqual({ code: 0, stdout: "", stderr: "" });
+    },
+    30_000,
+  );
+});
+
+/* ------------------------------------------------------------------------ */
 /* A project's own script: the commit closes the task                       */
 /* ------------------------------------------------------------------------ */
 

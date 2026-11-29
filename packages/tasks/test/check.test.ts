@@ -948,6 +948,43 @@ process.exit(3);`),
     expect(one.stdout).toBe("1 wait still open\n");
   });
 
+  it("says where a listed project's events are checked, since it reads this tree alone", async () => {
+    sandbox = await checked();
+    await sandbox.project("backend", "../backend", {
+      events: { landing: "merged" },
+      tasks: { api: { waits: { for: "landing" } } },
+    });
+    const printed = await plain(sandbox, "check");
+    expect(printed.code, printed.stderr).toBe(0);
+    // The overviews beside it span the listed project; this report does not.
+    expect(printed.stdout.trimEnd().split("\n").at(-1)).toBe(
+      "This tree alone: a project it lists checks its own events (tasks -C ../backend check).",
+    );
+    expect(printed.stdout).not.toContain("api");
+    // The directory is the one to type from where the caller stands.
+    await sandbox.write("src/deep/file.txt", "");
+    const below = await sandbox.runWith(
+      {
+        env: { ...PLAIN_TERMINAL_ENV, [ACTOR_ENV]: "agent" },
+        cwd: path.join(sandbox.dir, "src/deep"),
+      },
+      "check",
+    );
+    expect(below.stdout.trimEnd().split("\n").at(-1)).toContain(
+      "(tasks -C ../../../backend check)",
+    );
+
+    // The same where this tree has nothing to check, and never in the
+    // short form, which says what needs action here and nothing else.
+    await sandbox.tree({ projects: { backend: "../backend" } });
+    const nothing = await plain(sandbox, "check");
+    expect(nothing.stdout.trimEnd().split("\n")).toEqual([
+      "This tree declares no events, so no task of it waits for one: nothing to check.",
+      expect.stringMatching(/^This tree alone: .*\(tasks -C \S+ check\)\.$/),
+    ]);
+    expect((await plain(sandbox, "check", "--brief")).stdout).toBe("");
+  });
+
   it("--json carries the whole report whatever the text form", async () => {
     sandbox = await checked();
     const agent = as(sandbox, "agent");

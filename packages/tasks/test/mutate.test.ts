@@ -57,6 +57,39 @@ describe("withMutation", () => {
     expect(await sandbox.exists(".tasks/.locks/tree.lock")).toBe(false);
   });
 
+  it("re-reads config.yml inside the lock, and reports by it after the write", async () => {
+    sandbox = await treeSandbox({ tasks: { a: {} } });
+    const context = await openContext(command({ dir: sandbox.dir }));
+    expect(context.tree.config.events).toBeNull();
+
+    // The configuration changes while the command waits for the lock.
+    await sandbox.tree({ events: { landing: "the change is merged" } });
+
+    const seen = await withMutation(
+      context,
+      context.projects.local,
+      async (fresh) => fresh.tree.config.events,
+    );
+    expect(seen).toMatchObject({ landing: expect.anything() });
+    expect(context.tree.config.events).toMatchObject({
+      landing: expect.anything(),
+    });
+  });
+
+  it("refuses an actor that a roster listed while it waited lacks", async () => {
+    sandbox = await treeSandbox({ tasks: { a: {} } });
+    const context = await openContext(command({ dir: sandbox.dir }));
+    await sandbox.tree({ actors: { someone_else: null } });
+
+    let ran = false;
+    await expect(
+      withMutation(context, context.projects.local, async () => {
+        ran = true;
+      }),
+    ).rejects.toMatchObject({ exitCode: 2 });
+    expect(ran).toBe(false);
+  });
+
   it("regenerates index.md when it exists and leaves it alone otherwise", async () => {
     sandbox = await treeSandbox({ tasks: { a: {} } });
     const context = await openContext(command({ dir: sandbox.dir }));

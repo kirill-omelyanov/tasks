@@ -31,9 +31,10 @@ export interface MutationOptions<T = unknown> {
 }
 
 /**
- * Run a write against one tree. The tree's lock is taken, the tree is
- * re-read inside it before `fn` decides anything (whatever the command read
- * earlier may be stale), and after the write the tree is re-read again so
+ * Run a write against one tree. The tree's lock is taken, the tree and its
+ * `config.yml` are re-read inside it before `fn` decides anything (whatever
+ * the command read earlier may be stale), and after the write the tree is
+ * re-read again, by the same configuration, so
  * every later lookup sees the result and `index.md` follows it. A command
  * that writes several trees calls this once per tree: there are no
  * cross-tree transactions.
@@ -56,12 +57,23 @@ export async function withMutation<T>(
     );
   }
   const result = await withTreeLock(load.project.tasksDir, async () => {
+    // The manifests and config.yml as they are now: what the command read
+    // before it waited for the lock may have changed meanwhile.
     const before = await context.projects.reload(load);
     context.gates.invalidate();
+    if (options.checkActor !== false && before.local) {
+      assertActingActorListed(
+        before.tree.config,
+        context.project,
+        context.identity.actor,
+      );
+    }
 
     const value = await fn({ load: before, tree: before.tree, now: nowIso() });
 
-    const after = await context.projects.reload(before);
+    const after = await context.projects.reload(before, {
+      config: before.tree.config,
+    });
     context.gates.invalidate();
     if (refresh(value)) {
       await refreshIndexFor(snapshotFromContext(context), after);
@@ -111,7 +123,7 @@ async function refreshLocalIndex(
   const local = context.projects.local;
   try {
     await withTreeLock(local.project.tasksDir, async () => {
-      await context.projects.reload(local);
+      await context.projects.reload(local, { config: local.tree.config });
       context.gates.invalidate();
       await refreshIndexFor(
         snapshotFromContext(context),

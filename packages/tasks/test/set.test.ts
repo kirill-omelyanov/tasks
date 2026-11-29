@@ -1,3 +1,4 @@
+import fs from "node:fs/promises";
 import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 
@@ -296,6 +297,29 @@ describe("set", () => {
     const result = await s.run("set", "closed", "pr=12", "--json");
     expect(result.code).toBe(0);
     expect(result.json<TaskWithDerivedJson>().status).toBe("DONE");
+  });
+
+  it("decides by the configuration read inside the lock: one that declared events while it waited refuses waits", async () => {
+    const s = await box({ tasks: { x: {} } });
+    const file = await manifest(s, "x");
+    // Another command holds the lock: set opens the tree, then waits.
+    await s.write(
+      ".tasks/.locks/tree.lock",
+      JSON.stringify({ pid: 999999, hostname: "elsewhere", timestamp: "t" }),
+    );
+    const running = s.session("s1")("set", "x", "waits=x", "--json");
+    // The session's heartbeat is written once the tree is open.
+    while (!(await s.exists(".tasks/.locks/sessions/s1"))) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    await s.tree({ events: { landing: "the change is merged" } });
+    await fs.rm(path.join(s.tasksDir, ".locks", "tree.lock"));
+
+    const result = await running;
+    expect(result.code).toBe(2);
+    expect(errorOf(result)).toMatchObject({ code: "USAGE" });
+    expect(await manifest(s, "x")).toBe(file);
+    expect(await logOf(s, "x")).toHaveLength(0);
   });
 
   it("takes --fields with --json", async () => {

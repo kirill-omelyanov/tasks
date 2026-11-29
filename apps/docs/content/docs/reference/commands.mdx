@@ -110,8 +110,8 @@ refuses such an invocation as a usage error; until then, read the warning.
 ### What a write does
 
 Every command that changes a tree takes that tree's lock, `.tasks/.locks/tree.lock`,
-re-reads the tree inside it, and decides from what it finds there; a refused command
-writes nothing. Manifests are rewritten atomically in canonical form, and every
+re-reads the tree inside it, `config.yml` included, and decides from what it finds there; a
+refused command writes nothing. Manifests are rewritten atomically in canonical form, and every
 transition appends an entry to the task's `log.md`. When `.tasks/index.md` exists, it is
 regenerated after the write.
 

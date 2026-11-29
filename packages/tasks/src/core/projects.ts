@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { TaskError, isTaskError } from "../errors.js";
-import type { TreeVersion } from "./config.js";
+import type { Config, TreeVersion } from "./config.js";
 import { detectTreeVersion, projectPathOf } from "./config.js";
 import type { Project } from "./discovery.js";
 import { findProject } from "./discovery.js";
@@ -246,12 +246,18 @@ export class Projects {
   }
 
   /**
-   * Re-read a tree from disk, after a write, and make the result the
-   * snapshot every later lookup sees. The configuration is kept: no command
-   * that works through this class rewrites `config.yml`.
+   * Re-read a tree from disk and make the result the snapshot every later
+   * lookup sees. `config.yml` is read again with the manifests, so a
+   * mutation decides and writes by the configuration on disk inside its
+   * lock, not the one read before it waited for the lock. `config` keeps a
+   * configuration instead: the re-read after a write reports by the one the
+   * write was decided by.
    */
-  async reload(load: LoadedTree): Promise<LoadedTree> {
-    const tree = await loadTree(load.project, { config: load.tree.config });
+  async reload(
+    load: LoadedTree,
+    options: { config?: Config } = {},
+  ): Promise<LoadedTree> {
+    const tree = await loadTree(load.project, { config: options.config });
     const fresh: LoadedTree = { ...this.latest(load), tree };
     this.trees.set(load.key, fresh);
     if (load.key === this.current.key) this.current = fresh;

@@ -78,7 +78,7 @@ export function assertNotWaits(
   if (key !== WAITS_KEY || config.events === null) return;
   const text =
     use === "--where"
-      ? `${key} is a field of the convention in a tree that declares events; --where asks for the project's own keys (custom_fields). --awaiting lists the tasks that wait, and --event <name> the ones that wait for one event.`
+      ? `${key} is a field of the convention in a tree that declares events; --where asks for the project's own keys (custom_fields). --pending lists the tasks that wait, and --event <name> the ones that wait for one event.`
       : `${key} is a field of the convention in a tree that declares events, not a key of the project's own: it is written by ${WAITS_WRITTEN_BY}. ${use} writes only the project's own keys.`;
   throw TaskError.usage(text, {
     key,

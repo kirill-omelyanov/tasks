@@ -160,8 +160,8 @@ everyone else and may be taken over.
   | a person stops, meaning to come back | `pause` → `PAUSED` + assignee (a person's pause keeps the task) | waiting for alice; her `unassign` or `handoff` releases it |
   | session ended without `pause`, or crashed | `IN_PROGRESS` | working, orphaned with the age of the last heartbeat (`orphaned 3d`) — at once when the harness reported the end, after the timeout otherwise; the same actor's next session takes over |
   | started, waits for a task — another agent's or a person's | `pause` + `dep add` → `PAUSED` | blocked by X · started |
-  | a change ready, waits for a person's commit or merge outside the tree | `pause --until landing --by alice` → `PAUSED` + `waits` | awaiting landing (alice); the agent stays its writer, and ends the wait on evidence |
-  | waits for a third party's answer, started or not | `wait partner-answer`, or `pause --until` | awaiting partner-answer |
+  | a change ready, waits for a person's commit or merge outside the tree | `pause --until landing --by alice` → `PAUSED` + `waits` | pending landing (alice); the agent stays its writer, and ends the wait on evidence |
+  | waits for a third party's answer, started or not | `wait partner-answer`, or `pause --until` | pending partner-answer |
   | started, needs a decision or review | `handoff alice` → `PAUSED` | waiting for alice |
   | started, deferred until after Y | `pause` + `dep add Y` | blocked by Y · started |
   | started, set aside — until the maintainer says, or without a date | `pause`, then `defer` → `BACKLOG` | parked; in nobody's inbox, found by `list --parked`; `schedule` returns it to `PAUSED`, first in `ready` |
@@ -169,6 +169,6 @@ everyone else and may be taken over.
   | finished, awaits confirmation | `handoff alice` → `PAUSED` | waiting for alice; her `done` is the confirmation |
   | an epic whose child is being worked | `TODO` or `PAUSED` | open 2/5 · active |
   | an epic whose plan awaits approval, children already created | `handoff alice` → `PAUSED` + assignee; children `TODO` | waiting for alice; children held by the epic until her `unassign` |
-  | an epic whose plan awaits an approval given outside the CLI | `pause --until answer --by alice`; children `TODO` | awaiting answer (alice); children held by the epic until `unwait` records the approval |
+  | an epic whose plan awaits an approval given outside the CLI | `pause --until answer --by alice`; children `TODO` | pending answer (alice); children held by the epic until `unwait` records the approval |
   | an epic parked with everything under it | `defer` → `BACKLOG`, children `BACKLOG` | parked; children backlog or parked |
 </Callout>

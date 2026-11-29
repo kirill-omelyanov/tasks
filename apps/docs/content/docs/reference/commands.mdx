@@ -306,7 +306,7 @@ On a task that [waits](#tasks-wait-and-tasks-unwait), `show` and `resume` print 
 what the tree says of its event, so the local rule comes with the task:
 
 ```txt
-  situation   awaiting landing (alice) · started
+  situation   pending landing (alice) · started
   waits       for landing, by alice, since 2026-11-25T23:48:15Z (3d ago)
   event       alice commits and opens the pull request; over when it is merged into main
   rule        docs/tasks-rules.md
@@ -569,7 +569,7 @@ word, or by the `active` label, and combine with OR:
 | `--waiting`   | paused, waiting for their assignee              |
 | `--assigned`  | assigned to someone and not paused              |
 | `--held`      | held by a claimed, assigned or waiting ancestor |
-| `--awaiting`  | waiting for an outside event the tree declares  |
+| `--pending`   | waiting for an outside event the tree declares  |
 | `--working`   | claimed                                         |
 | `--active`    | a claimed task beneath them (the label, not a situation) |
 | `--parked`    | `BACKLOG` with started work                     |
@@ -611,7 +611,7 @@ its shape.
 
 `--event <name>` keeps the tasks that [wait](#tasks-wait-and-tasks-unwait) for that outside
 event, whatever their situation: a deferred waiting task reads `parked` or `backlog` and is
-selected all the same, where `--awaiting` selects the situation alone. It narrows what the
+selected all the same, where `--pending` selects the situation alone. It narrows what the
 other filters select, like `--where`, and the two serve a project's own scripts: the task of
 the current branch that waits for its commit is
 
@@ -938,7 +938,7 @@ the task has no `state.md` (`missing-state`): write it first with
 
 `--until <event>` pauses the task into a [wait](#tasks-wait-and-tasks-unwait): `pause` and
 `wait` in one log entry, `pause until landing (alice): IN_PROGRESS → PAUSED`. The task then
-reads `awaiting landing (alice)` instead of going back to `ready`, and whoever could write
+reads `pending landing (alice)` instead of going back to `ready`, and whoever could write
 to it still can. Use it when the next step is taken outside the tree — a person's commit, a
 merge, a deploy, an answer in chat — and the tree declares an event for it; with `handoff`
 the task would pass to that person, and the next review comment would find it locked.
@@ -1037,7 +1037,7 @@ tasks unwait <task> -m <evidence> [--force] [--json]
 
 `wait` makes an open task that nobody claims wait for an outside event the tree declares
 under [`events`](/docs/reference/configuration#events): the task reads
-`awaiting <event> (<actor>)`, leaves `ready`, and **holds** its subtree, so the result
+`pending <event> (<actor>)`, leaves `ready`, and **holds** its subtree, so the result
 reports `holds` when open descendants exist. It needs no `state.md`: a task that was never
 started can wait for a third party. `--by` names the actor expected to make the event
 happen. It gives them nothing and takes nothing from anyone: a wait changes who is waited

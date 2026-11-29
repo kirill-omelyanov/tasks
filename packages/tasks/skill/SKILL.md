@@ -184,7 +184,7 @@ criteria` in place; an input received after the start goes to `## Notes`; a
   already waits for it), pause into a wait:
   `tasks pause <task> --until <event> --by <who> -m <text>` (or
   `tasks wait <task> <event>` on a task you are not working). The task reads
-  `awaiting <event> (<who>)`, leaves `ready`, and stays yours to write. When the
+  `pending <event> (<who>)`, leaves `ready`, and stays yours to write. When the
   person comes back with more work, `tasks claim <task> -m "<why work resumes>"`:
   a waiting task is claimed only with a message. When the event has happened,
   act by the event's description: finish the task, or

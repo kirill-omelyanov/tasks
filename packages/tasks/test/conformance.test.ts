@@ -1799,7 +1799,7 @@ ${body}
       expect(await committedFiles(s)).toEqual(before);
       expect(
         success<ShowJson>(await s.run("show", "merged", "--json")).situation,
-      ).toBe("awaiting");
+      ).toBe("pending");
     },
   );
 

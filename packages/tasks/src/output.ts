@@ -6,7 +6,7 @@ import stringWidth from "string-width";
 import type { DerivedTask } from "./core/derive.js";
 import { pickFields } from "./core/fields.js";
 import {
-  awaitingText,
+  pendingText,
   labels,
   priorityLabel,
   referenceText,
@@ -317,7 +317,7 @@ type Tone = "mine" | "act" | "busy" | "stuck" | "over" | "faint" | "plain";
 function toneOf(d: DerivedTask, actor: string | null | undefined): Tone {
   const { derived } = d;
   switch (derived.situation) {
-    case "awaiting":
+    case "pending":
       // A step awaited from the caller is on them, whoever may write.
       return actor != null && d.snapshot.task.frontmatter.waits?.by === actor
         ? "mine"
@@ -1017,7 +1017,7 @@ export function renderEvents(
         wait.by ?? out.dim("—"),
         out.dim(compactAge(wait.since, now)),
         // The wait is a label where another situation comes first.
-        wait.situation === "awaiting" ? "" : out.dim(wait.situation),
+        wait.situation === "pending" ? "" : out.dim(wait.situation),
         wait.title,
       ]);
     }
@@ -1128,7 +1128,7 @@ export function renderCheck(
         wait.by ?? out.dim("—"),
         out.dim(compactAge(wait.since, now)),
         // The wait is a label where another situation comes first.
-        wait.situation === "awaiting" ? "" : out.dim(wait.situation),
+        wait.situation === "pending" ? "" : out.dim(wait.situation),
         wait.title,
       ]);
       if (wait.happened === true && wait.evidence !== null) {
@@ -1822,7 +1822,7 @@ function transitionHead(json: TaskWithDerivedJson, info: TransitionInfo) {
     // A pause that set a wait says what the task now waits for.
     const wait =
       info.command === "pause" && json.waits !== undefined
-        ? `, ${awaitingText(json.waits)}`
+        ? `, ${pendingText(json.waits)}`
         : "";
     return `${subject}${target}: ${info.from} → ${info.to}${wait}`;
   }
@@ -1834,7 +1834,7 @@ function transitionHead(json: TaskWithDerivedJson, info: TransitionInfo) {
     case "wait":
       return json.waits === undefined
         ? subject
-        : `${subject}: ${awaitingText(json.waits)}`;
+        : `${subject}: ${pendingText(json.waits)}`;
     default:
       return subject;
   }

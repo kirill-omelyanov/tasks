@@ -350,7 +350,7 @@ for (const task of tasks) {
         expect.objectContaining({
           id: "pending",
           yours: "awaited",
-          situation: "awaiting",
+          situation: "pending",
           waits: {
             for: "landing",
             by: "agent",
@@ -796,7 +796,7 @@ describe("a project's post-commit script", () => {
       // The task of another branch goes on waiting.
       expect(await shown("web/other")).toMatchObject({
         status: "TODO",
-        situation: "awaiting",
+        situation: "pending",
       });
     },
     30_000,

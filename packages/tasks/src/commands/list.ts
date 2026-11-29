@@ -48,7 +48,7 @@ export const LIST_FILTERS: ReadonlyArray<readonly [ListFilterName, string]> = [
   ],
   ["blocked", "only tasks blocked by a dependency"],
   ["waiting", "only paused tasks waiting for their assignee"],
-  ["awaiting", "only tasks that wait for an outside event"],
+  ["pending", "only tasks that wait for an outside event"],
   ["assigned", "only tasks assigned to someone and not paused"],
   ["held", "only tasks held by a claimed, assigned or waiting ancestor"],
   ["working", "only claimed tasks"],

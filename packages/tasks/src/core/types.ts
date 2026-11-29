@@ -344,7 +344,7 @@ export interface Identity {
 /* ------------------------------------------------------------------------ */
 
 /**
- * The one word an overview says, in precedence order. `held`, `awaiting`,
+ * The one word an overview says, in precedence order. `held`, `pending`,
  * `waiting`, `assigned`, `blocked` and `open` carry their object in a
  * separate field.
  */
@@ -355,7 +355,7 @@ export const SITUATIONS = [
   "parked",
   "backlog",
   "held",
-  "awaiting",
+  "pending",
   "waiting",
   "assigned",
   "blocked",
@@ -562,7 +562,7 @@ export interface EventWaitJson {
   /** The waiting task, as the command line names it. */
   id: string;
   title: string;
-  /** `awaiting`, or the situation that comes before it (`parked`, `held`). */
+  /** `pending`, or the situation that comes before it (`parked`, `held`). */
   situation: Situation;
   /** The actor the wait names, or `null`. */
   by: string | null;

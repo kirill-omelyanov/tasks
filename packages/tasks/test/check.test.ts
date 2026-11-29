@@ -171,7 +171,7 @@ describe("tasks check", () => {
       {
         id: "merged",
         title: "merged",
-        situation: "awaiting",
+        situation: "pending",
         by: "alice",
         since: FIXTURE_TIME,
         happened: true,
@@ -180,7 +180,7 @@ describe("tasks check", () => {
       {
         id: "pending",
         title: "pending",
-        situation: "awaiting",
+        situation: "pending",
         by: "alice",
         since: FIXTURE_TIME,
         happened: false,
@@ -193,7 +193,7 @@ describe("tasks check", () => {
       {
         id: "asked",
         title: "asked",
-        situation: "awaiting",
+        situation: "pending",
         by: "alice",
         since: FIXTURE_TIME,
         happened: null,
@@ -221,7 +221,7 @@ describe("tasks check", () => {
     expect(given).toEqual(listed);
     expect(given[0]).toMatchObject({
       id: "merged",
-      situation: "awaiting",
+      situation: "pending",
       waits: { for: "landing", by: "alice", since: FIXTURE_TIME },
       custom_fields: { branch: "feature-x", pr: 12 },
     });
@@ -1117,7 +1117,7 @@ describe("a project that works through pull requests", () => {
     expect(paused.code, paused.stderr).toBe(0);
     expect(paused.json<TaskWithDerivedJson>()).toMatchObject({
       status: "PAUSED",
-      situation: "awaiting",
+      situation: "pending",
       waits: { for: "landing", by: "alice" },
     });
 
@@ -1189,7 +1189,7 @@ describe("the commands that read a tree", () => {
       ["events"],
       ["events", "--json"],
       ["list"],
-      ["list", "--awaiting", "--json"],
+      ["list", "--pending", "--json"],
       ["list", "--event", "landing", "--json"],
       ["tree"],
       ["ready"],

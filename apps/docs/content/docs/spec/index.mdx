@@ -101,7 +101,7 @@ before.
 
 The `events` key of [Configuration](/docs/spec/configuration#events) is an addition. A tree
 that declares it gains the field `waits` ([Fields](/docs/spec/task-file#fields)), the situation
-`awaiting` and the rules under [Waits](/docs/spec/lifecycle#waits): a waiting task is not
+`pending` and the rules under [Waits](/docs/spec/lifecycle#waits): a waiting task is not
 ready, holds its subtree, and is claimed only with a message. None of this tightens a
 constraint on anything that existed. The rules bind only a task that carries the new field;
 the field is defined only in a tree that declares the key; and an implementation that does

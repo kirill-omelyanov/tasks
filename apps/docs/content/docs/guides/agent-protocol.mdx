@@ -217,7 +217,7 @@ out. Say so once in your report and go on.
   [`events`](/docs/reference/configuration#events) lists an event that fits, pause into a
   wait, `tasks pause <task> --until landing --by alice -m "Ready for commit"` (or
   `tasks wait <task> <event>` on a task you are not working). The task reads
-  `awaiting landing (alice)`, leaves `ready`, and stays yours to write. When the person
+  `pending landing (alice)`, leaves `ready`, and stays yours to write. When the person
   comes back with more work, claim it with the reason, `tasks claim <task> -m "review
   comments to address"`: a waiting task is claimed only with a message. When the event has
   happened, act by the event's description: finish the task, or end the wait with
@@ -320,15 +320,15 @@ Every case maps to a stored status plus what overviews show:
 | a person stops, meaning to come back                      | `pause` → `PAUSED` + assignee         | `waiting for alice`; her `unassign` or `handoff` releases it |
 | session ended without `pause`, or crashed                 | `IN_PROGRESS`                         | `working by agent · orphaned 3d`; the next session takes over |
 | started, waits for a task                                 | `pause` + `dep add` → `PAUSED`        | `blocked by X · started`                      |
-| a change ready, waits for a person's commit or merge      | `pause --until landing --by alice`    | `awaiting landing (alice)`; still yours to write |
-| waits for a third party's answer, started or not          | `wait partner-answer`                 | `awaiting partner-answer`                     |
+| a change ready, waits for a person's commit or merge      | `pause --until landing --by alice`    | `pending landing (alice)`; still yours to write |
+| waits for a third party's answer, started or not          | `wait partner-answer`                 | `pending partner-answer`                     |
 | started, needs a decision or review                       | `handoff alice` → `PAUSED`            | `waiting for alice`                           |
 | started, set aside                                        | `pause`, then `defer` → `BACKLOG`     | `parked`; `schedule` brings it back to `PAUSED` |
 | started, decided not to do                                | `cancel`                              | `cancelled`                                   |
 | finished, awaits confirmation                             | `handoff alice` → `PAUSED`            | `waiting for alice`; her `done` confirms it   |
 | an epic whose child is being worked                       | `TODO` or `PAUSED`                    | `open 2/5 · active`                           |
 | an epic whose plan awaits approval                        | `handoff alice` → `PAUSED`            | `waiting for alice`; children `held by` it    |
-| an epic whose plan awaits an approval given in chat       | `pause --until answer --by alice`     | `awaiting answer (alice)`; children `held by` it |
+| an epic whose plan awaits an approval given in chat       | `pause --until answer --by alice`     | `pending answer (alice)`; children `held by` it |
 
 ## When something looks wrong
 

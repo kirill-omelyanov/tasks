@@ -233,7 +233,7 @@ unless `--force`.
   as its protocol says. To run the checks less often, change `12h`.
 - **Listed projects.** `tasks check` reads the tree it runs in, and so does the hook: a
   session rooted in a [tracker repository](/docs/guides/projects) sees a product task that
-  waits in `tasks list --awaiting`, and hears nothing of it at its start. To have the start
+  waits in `tasks list --pending`, and hears nothing of it at its start. To have the start
   report the waits of a project this tree lists, give `SessionStart` a second hook of its
   own, in an entry of its own, so that `tasks hooks install --force` leaves it alone:
 

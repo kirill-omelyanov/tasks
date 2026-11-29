@@ -10,7 +10,7 @@ import {
   supersededClaimOf,
 } from "./authorization.js";
 import type { DerivedTask } from "./derive.js";
-import { awaitingText, holdsSubtree, isWaiting, readySet } from "./derive.js";
+import { pendingText, holdsSubtree, isWaiting, readySet } from "./derive.js";
 import { requireAvailable, toBlockedBy } from "./gates.js";
 import { compareIds } from "./ids.js";
 import type { Fresh } from "./mutate.js";
@@ -763,7 +763,7 @@ async function decide(run: Run, id: string): Promise<Outcome> {
   const waited = task.frontmatter.waits;
   if (run.command === "claim" && waited && run.prepared.message === null) {
     throw TaskError.usage(
-      `${run.shown(task.id)} is ${awaitingText(waited)}; claim ends that wait and needs a message: pass -m <text> with the reason work resumes ("review comments to address", "merged; finishing").`,
+      `${run.shown(task.id)} is ${pendingText(waited)}; claim ends that wait and needs a message: pass -m <text> with the reason work resumes ("review comments to address", "merged; finishing").`,
       {
         command: run.command,
         option: "--message",

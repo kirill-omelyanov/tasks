@@ -36,7 +36,7 @@ and MUST NOT be persisted to any file:
 | **blocked by** | An open task with at least one unsatisfied `depends_on` reference; the references and their reasons. |
 | **ready** (for an actor) | Status `TODO` or `PAUSED`; every `depends_on` reference satisfied; `assignee` null or equal to the actor; no wait; no live open child; no ancestor claimed, assigned or waiting. |
 | **waiting for** | `PAUSED` with an assignee: the task waits for that actor's decision or review. |
-| **awaiting** | An open task with a wait: it waits for the outside event its `waits` names (see [Waits](/docs/spec/lifecycle#waits)). |
+| **pending** | An open task with a wait: it waits for the outside event its `waits` names (see [Waits](/docs/spec/lifecycle#waits)). |
 | **assigned** | An assignee on an open task that is not `PAUSED`. |
 | **started** | A `state.md` exists on the task or on a descendant (meaningful for `BACKLOG`, where the status does not carry it). |
 | **parked** | `BACKLOG` and started: begun, then set aside. |
@@ -72,7 +72,7 @@ An overview says exactly one word about a task, its **situation**, chosen as the
 whose condition holds; every other condition that holds is shown after it as a secondary label
 (`started` for the task's own `state.md`, `blocked by X` — with the reason when the reference can
 never be satisfied, as in `blocked by A (cancelled)` — `active` for a parent with an `IN_PROGRESS`
-descendant, `N waiting`, `N blocked` and `N awaiting` for a parent with open descendants in those situations, so
+descendant, `N waiting`, `N blocked` and `N pending` for a parent with open descendants in those situations, so
 that an overview limited in depth does not hide a leaf that waits on a person, on a dependency or on an outside event,
 liveness, the wait where another situation comes first, the assignee, and `held by X` or `closable` when they are not the situation itself). Implementations MUST compute the
 situation by this table, so that two of them agree on what a tree looks like.
@@ -84,7 +84,7 @@ situation by this table, so that two of them agree on what a tree looks like.
 | `parked` | `BACKLOG` with started work at the task or beneath it | `BACKLOG` |
 | `backlog` | `BACKLOG` without started work | `BACKLOG` |
 | `held by X` | an ancestor X is claimed, assigned or waiting ([Hold](/docs/spec/containment#hold)) | `TODO`, `PAUSED` |
-| `awaiting E`, `awaiting E (X)` | a wait for the event E, with the actor X the wait names when it names one ([Waits](/docs/spec/lifecycle#waits)) | `TODO`, `PAUSED` (a waiting `BACKLOG` task shows `backlog` or `parked`, with the wait as a label) |
+| `pending E`, `pending E (X)` | a wait for the event E, with the actor X the wait names when it names one ([Waits](/docs/spec/lifecycle#waits)) | `TODO`, `PAUSED` (a waiting `BACKLOG` task shows `backlog` or `parked`, with the wait as a label) |
 | `waiting for X` | `PAUSED` with an assignee | `PAUSED` |
 | `assigned X` | an assignee, not `PAUSED` | `TODO` (an assigned `BACKLOG` task shows `backlog` or `parked`, an assigned `IN_PROGRESS` one `working`) |
 | `blocked by X` | an unsatisfied `depends_on` reference | `TODO`, `PAUSED` |
@@ -191,7 +191,7 @@ task wait for one of them. The field `waits` ([Fields](/docs/spec/task-file#fiel
 event, MAY name the actor expected to make it happen, and records when the wait was set. In a
 tree that does not declare the key no task waits, and nothing in this section applies.
 
-- A waiting task is not ready, and `claim --next` never takes it; its situation is `awaiting`.
+- A waiting task is not ready, and `claim --next` never takes it; its situation is `pending`.
 - A waiting task holds its subtree, as a claimed or an assigned one does
   ([Hold](/docs/spec/containment#hold)): what it waits for comes first.
 - A wait changes nothing about [authorization](/docs/spec/lifecycle#authorization): whoever

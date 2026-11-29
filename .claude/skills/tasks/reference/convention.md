@@ -116,11 +116,11 @@ updated: "2026-09-21T16:40:12Z"
 Overviews show one **situation** per task, the first that holds: `done`,
 `cancelled`, `working by X`, `parked` (`BACKLOG` with a `state.md` at or beneath it),
 `backlog`, `held by X` (an ancestor is claimed, assigned or waiting),
-`awaiting E (X)` (a wait for the outside event E, on X when it names one),
+`pending E (X)` (a wait for the outside event E, on X when it names one),
 `waiting for X` (`PAUSED` with an assignee), `assigned X`, `blocked by X`, `closable` (children
 and joins all resolved), `open N/M` (a parent with open children),
 `ready`. Secondary labels follow, in this order: `started` (the task's own
-`state.md`), `blocked by X`, `active`, `N waiting`, `N blocked` and `N awaiting`
+`state.md`), `blocked by X`, `active`, `N waiting`, `N blocked` and `N pending`
 (open descendants in those situations, which `--top` would otherwise hide), liveness,
 the assignee, `held by X` and `closable` — the last three only when they are not
 the situation itself. The

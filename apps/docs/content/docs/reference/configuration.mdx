@@ -323,7 +323,7 @@ says, in one line each, what counts as the event having happened. Names match
 
 Declaring the key is what lets a task wait. A task whose
 [`waits`](/docs/reference/file-format#taskmd) names an event reads
-`awaiting landing (alice)`, is in nobody's `ready`, and holds its subtree, while everyone
+`pending landing (alice)`, is in nobody's `ready`, and holds its subtree, while everyone
 who could write to it still can: a wait hands the task to nobody.
 
 The key declares by being there. `events:` with every entry commented out is still declared,

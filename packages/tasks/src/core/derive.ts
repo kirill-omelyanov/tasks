@@ -57,8 +57,8 @@ export interface TreeSnapshot {
 export interface BelowCounts {
   waiting: number;
   blocked: number;
-  /** Only in a tree that declares events: no task is `awaiting` elsewhere. */
-  awaiting: number;
+  /** Only in a tree that declares events: no task is `pending` elsewhere. */
+  pending: number;
 }
 
 export interface DerivedTask {
@@ -68,7 +68,7 @@ export interface DerivedTask {
   json: TaskWithDerivedJson;
   /**
    * How many open descendants are `waiting`, how many `blocked` and how many
-   * `awaiting`, for the `N waiting`, `N blocked` and `N awaiting` labels of
+   * `pending`, for the `N waiting`, `N blocked` and `N pending` labels of
    * a parent; zeros for a leaf. Not part of the JSON, whose rows carry each
    * task's own situation.
    */
@@ -204,7 +204,7 @@ export interface SituationFacts {
   started: boolean;
   heldBy: string | null;
   /** The task waits for an outside event. */
-  awaiting: boolean;
+  pending: boolean;
   assignee: string | null;
   blocked: boolean;
   closable: boolean;
@@ -229,7 +229,7 @@ export const SITUATION_TABLE: ReadonlyArray<
   ["parked", (f) => f.status === "BACKLOG" && f.started],
   ["backlog", (f) => f.status === "BACKLOG"],
   ["held", (f) => f.heldBy !== null],
-  ["awaiting", (f) => f.awaiting],
+  ["pending", (f) => f.pending],
   ["waiting", (f) => f.status === "PAUSED" && f.assignee !== null],
   ["assigned", (f) => f.assignee !== null],
   ["blocked", (f) => f.blocked],
@@ -336,7 +336,7 @@ function deriveTask(
       status: fm.status,
       started,
       heldBy: held_by,
-      awaiting: isWaiting(task),
+      pending: isWaiting(task),
       assignee: fm.assignee,
       blocked: blocked_by.length > 0,
       closable,
@@ -409,11 +409,11 @@ export function deriveTree(
       snapshot: entry,
       derived,
       json: { ...toTaskJson(entry.task, entry.project), ...derived },
-      below: { waiting: 0, blocked: 0, awaiting: 0 },
+      below: { waiting: 0, blocked: 0, pending: 0 },
     });
   }
   // A second pass, once every situation is known: each waiting, blocked or
-  // awaiting task counts on every task above it, so an epic shown alone
+  // pending task counts on every task above it, so an epic shown alone
   // still tells that a leaf beneath it waits on a person, on a dependency
   // or on an outside event. A task counts by its situation, as the filters
   // of `list` select: a deferred task that waits reads `backlog` and is in
@@ -423,7 +423,7 @@ export function deriveTree(
     if (
       situation !== "waiting" &&
       situation !== "blocked" &&
-      situation !== "awaiting"
+      situation !== "pending"
     ) {
       continue;
     }
@@ -632,10 +632,10 @@ function blockedText(d: DerivedTask): string {
  * A wait as an overview words it: the event, then in brackets the actor
  * expected to make it happen, when the wait names one.
  */
-export function awaitingText(wait: Wait): string {
+export function pendingText(wait: Wait): string {
   return wait.by === null
-    ? `awaiting ${wait.for}`
-    : `awaiting ${wait.for} (${wait.by})`;
+    ? `pending ${wait.for}`
+    : `pending ${wait.for} (${wait.by})`;
 }
 
 /** The situation as an overview prints it, with its object. */
@@ -648,9 +648,9 @@ export function situationText(d: DerivedTask): string {
     }
     case "held":
       return `held by ${derived.held_by}`;
-    case "awaiting": {
+    case "pending": {
       const wait = d.snapshot.task.frontmatter.waits;
-      return wait ? awaitingText(wait) : derived.situation;
+      return wait ? pendingText(wait) : derived.situation;
     }
     case "waiting":
       return `waiting for ${derived.waiting_for}`;
@@ -724,7 +724,7 @@ const IMPLIES_STARTED: ReadonlySet<Situation> = new Set([
 
 /**
  * The secondary labels, in a fixed order: started, blocked by (when not the
- * situation), active, the waiting, blocked and awaiting counts beneath (each
+ * situation), active, the waiting, blocked and pending counts beneath (each
  * the word of the `list` filter that shows them), liveness, the
  * wait (when another situation comes first), the assignee, held by,
  * closable. The priority is not one: overviews give it a column
@@ -751,13 +751,12 @@ export function labels(d: DerivedTask, now: Date = new Date()): string[] {
   if (derived.active) out.push("active");
   if (d.below.waiting > 0) out.push(`${d.below.waiting} waiting`);
   if (d.below.blocked > 0) out.push(`${d.below.blocked} blocked`);
-  // After the blocked count, so that `waiting` and `awaiting`, a letter
-  // apart, do not stand side by side where all three are shown.
-  if (d.below.awaiting > 0) out.push(`${d.below.awaiting} awaiting`);
+  // After the two counts that were there before it.
+  if (d.below.pending > 0) out.push(`${d.below.pending} pending`);
   const liveness = livenessLabel(d, now);
   if (liveness !== null) out.push(liveness);
   const wait = task.frontmatter.waits;
-  if (wait && derived.situation !== "awaiting") out.push(awaitingText(wait));
+  if (wait && derived.situation !== "pending") out.push(pendingText(wait));
   const assignee = assigneeLabel(d);
   if (assignee !== null) out.push(assignee);
   if (derived.held_by !== null && derived.situation !== "held") {

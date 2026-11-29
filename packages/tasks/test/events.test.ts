@@ -370,12 +370,12 @@ function row(
 }
 
 describe("a task that waits for an outside event", () => {
-  it("reads as awaiting its event and is nobody's ready work", async () => {
+  it("reads as pending its event and is nobody's ready work", async () => {
     sandbox = await treeSandbox(TREE);
     for (const actor of ["agent", "alice"]) {
       const rows = await rowsOf(as(sandbox, actor)("list", "--json"));
       for (const id of ["change", "partner", "epic"]) {
-        expect(row(rows, id).situation, `${actor} ${id}`).toBe("awaiting");
+        expect(row(rows, id).situation, `${actor} ${id}`).toBe("pending");
         expect(row(rows, id).ready, `${actor} ${id}`).toBe(false);
       }
       const ready = await rowsOf(as(sandbox, actor)("ready", "--json"));
@@ -403,7 +403,7 @@ describe("a task that waits for an outside event", () => {
     expect(row(rows, "begun").situation).toBe("parked");
     // A person's pause keeps the task for them: the wait is the situation
     // and the assignee the label.
-    expect(row(rows, "kept").situation).toBe("awaiting");
+    expect(row(rows, "kept").situation).toBe("pending");
 
     const listed = await sandbox.runWith(
       { env: { ...PLAIN_TERMINAL_ENV, [ACTOR_ENV]: "agent" } },
@@ -412,19 +412,19 @@ describe("a task that waits for an outside event", () => {
     const lines = listed.stdout.split("\n");
     const line = (id: string) =>
       lines.find((text) => text.startsWith(`${id} `));
-    expect(line("change")).toMatch(/^change +awaiting landing \(alice\) /);
-    expect(line("partner")).toMatch(/^partner +awaiting answer /);
-    expect(line("later")).toMatch(/^later +backlog .* awaiting landing /);
-    expect(line("begun")).toMatch(/^begun +parked .* awaiting landing /);
+    expect(line("change")).toMatch(/^change +pending landing \(alice\) /);
+    expect(line("partner")).toMatch(/^partner +pending answer /);
+    expect(line("later")).toMatch(/^later +backlog .* pending landing /);
+    expect(line("begun")).toMatch(/^begun +parked .* pending landing /);
     expect(line("kept")).toMatch(
-      /^kept +awaiting landing \(alice\) .* waiting for alice /,
+      /^kept +pending landing \(alice\) .* waiting for alice /,
     );
   });
 
-  it("is what --awaiting selects: the situation, not every task with a wait", async () => {
+  it("is what --pending selects: the situation, not every task with a wait", async () => {
     sandbox = await treeSandbox(TREE);
     const rows = await rowsOf(
-      as(sandbox, "agent")("list", "--awaiting", "--json"),
+      as(sandbox, "agent")("list", "--pending", "--json"),
     );
     expect(rows.map((task) => task.id)).toEqual([
       "change",
@@ -456,7 +456,7 @@ describe("a task that waits for an outside event", () => {
   it("keeps waiting for an event the tree no longer lists", async () => {
     sandbox = await treeSandbox({ ...TREE, events: {} });
     const rows = await rowsOf(as(sandbox, "agent")("list", "--json"));
-    expect(row(rows, "change").situation).toBe("awaiting");
+    expect(row(rows, "change").situation).toBe("pending");
     expect(row(rows, "change").ready).toBe(false);
   });
 
@@ -473,11 +473,9 @@ describe("a task that waits for an outside event", () => {
       return result.stdout;
     };
     expect(await seen("alice")).toContain(
-      `${esc}[1mawaiting landing (alice)${esc}[22m`,
+      `${esc}[1mpending landing (alice)${esc}[22m`,
     );
-    expect(await seen("agent")).toMatch(
-      /\nchange +awaiting landing \(alice\) /,
-    );
+    expect(await seen("agent")).toMatch(/\nchange +pending landing \(alice\) /);
   });
 });
 
@@ -502,10 +500,10 @@ describe("a tree that declares no events", () => {
     expect(change.custom_fields).toEqual({
       waits: { for: "landing", by: "alice", since: FIXTURE_TIME },
     });
-    const awaiting = await rowsOf(
-      as(sandbox, "agent")("list", "--awaiting", "--json"),
+    const pending = await rowsOf(
+      as(sandbox, "agent")("list", "--pending", "--json"),
     );
-    expect(awaiting).toEqual([]);
+    expect(pending).toEqual([]);
   });
 
   it("takes waits among --fields all the same, so one command line serves every tree", async () => {
@@ -567,7 +565,7 @@ describe("the name waits among a project's own keys", () => {
       // by it.
       expect(error.message, argv.join(" ")).toContain(
         argv[0] === "list"
-          ? "--awaiting lists the tasks that wait, and --event <name>"
+          ? "--pending lists the tasks that wait, and --event <name>"
           : "it is written by tasks wait and tasks pause --until, and ended by tasks unwait",
       );
     }
@@ -649,14 +647,14 @@ describe("tasks events", () => {
         {
           id: "older",
           title: "The older change",
-          situation: "awaiting",
+          situation: "pending",
           by: "alice",
           since: SINCE(2),
         },
         {
           id: "newer",
           title: "newer",
-          situation: "awaiting",
+          situation: "pending",
           by: "alice",
           since: SINCE(9),
         },
@@ -697,7 +695,7 @@ describe("tasks events", () => {
         {
           id: "stray",
           title: "stray",
-          situation: "awaiting",
+          situation: "pending",
           by: "bob",
           since: SINCE(3),
         },
@@ -750,8 +748,8 @@ describe("list --event", () => {
       ),
     ).toEqual([
       ["begun", "parked"],
-      ["change", "awaiting"],
-      ["kept", "awaiting"],
+      ["change", "pending"],
+      ["kept", "pending"],
       ["later", "backlog"],
     ]);
     expect(
@@ -769,7 +767,7 @@ describe("list --event", () => {
         await rowsOf(
           agent(
             "list",
-            "--awaiting",
+            "--pending",
             "--parked",
             "--event",
             "landing",
@@ -946,7 +944,7 @@ describe("show and resume on a waiting task", () => {
       const field = (name: string) =>
         lines.find((line) => line.trimStart().startsWith(`${name} `))?.trim();
       expect(field("situation"), command).toMatch(
-        /^situation +awaiting landing \(alice\) · started$/,
+        /^situation +pending landing \(alice\) · started$/,
       );
       expect(field("waits"), command).toMatch(
         new RegExp(

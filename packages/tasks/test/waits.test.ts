@@ -138,7 +138,7 @@ describe("pause --until", () => {
     );
     expect(paused).toMatchObject({
       status: "PAUSED",
-      situation: "awaiting",
+      situation: "pending",
       ready: false,
       // An agent's pause leaves the task free: the wait hands it to nobody.
       assignee: null,
@@ -216,7 +216,7 @@ describe("pause --until", () => {
     expect(paused).toMatchObject({
       status: "PAUSED",
       assignee: "alice",
-      situation: "awaiting",
+      situation: "pending",
       waits: { for: "partner-answer", by: null },
     });
     expect(await lastEntry(target, "change")).toEqual([
@@ -315,7 +315,7 @@ describe("wait", () => {
     );
     expect(waiting).toMatchObject({
       status: "TODO",
-      situation: "awaiting",
+      situation: "pending",
       ready: false,
       waits: { for: "partner-answer", by: null },
     });
@@ -343,7 +343,7 @@ describe("wait", () => {
       situation: "backlog",
       waits: { for: "landing", by: null },
     });
-    expect(await ids(agent("list", "--awaiting", "--json"))).toEqual([]);
+    expect(await ids(agent("list", "--pending", "--json"))).toEqual([]);
   });
 
   it("changes the wait to another event, and the entry names the one it replaced", async () => {
@@ -514,7 +514,7 @@ describe("what ends a wait", () => {
         "--json",
       ),
     );
-    expect(again.situation).toBe("awaiting");
+    expect(again.situation).toBe("pending");
   });
 
   it("done, on the evidence that the change landed", async () => {
@@ -599,7 +599,7 @@ describe("what leaves a wait as it is", () => {
     }
     const shown = await ok(agent("show", "change", "--json"));
     expect(shown.waits).toEqual(WAIT);
-    expect(shown.situation).toBe("awaiting");
+    expect(shown.situation).toBe("pending");
   });
 
   it("defer and schedule: a deferred waiting task is parked with its wait as a label", async () => {
@@ -612,13 +612,13 @@ describe("what leaves a wait as it is", () => {
       waits: WAIT,
     });
     // The situation flag leaves it out; it is there for whoever lists it.
-    expect(await ids(agent("list", "--awaiting", "--json"))).toEqual([]);
+    expect(await ids(agent("list", "--pending", "--json"))).toEqual([]);
     expect(await ids(agent("list", "--parked", "--json"))).toEqual(["change"]);
 
     const scheduled = await ok(agent("schedule", "change", "--json"));
     expect(scheduled).toMatchObject({
       status: "PAUSED",
-      situation: "awaiting",
+      situation: "pending",
       waits: WAIT,
     });
   });
@@ -802,9 +802,7 @@ describe("the vocabulary of events", () => {
     const error = await refused(agent("wait", "free", "landing", "--json"), 2);
     expect(error.details).toMatchObject({ field: "event", events: [] });
     // The wait that is there stays until someone ends it.
-    expect(await ids(agent("list", "--awaiting", "--json"))).toEqual([
-      "change",
-    ]);
+    expect(await ids(agent("list", "--pending", "--json"))).toEqual(["change"]);
     const ended = await ok(
       agent("unwait", "change", "-m", "merged long ago", "--json"),
     );
@@ -821,7 +819,7 @@ describe("the vocabulary of events", () => {
     const waiting = await ok(agent("wait", "api:there", "landing", "--json"));
     expect(waiting).toMatchObject({
       id: "api:there",
-      situation: "awaiting",
+      situation: "pending",
       waits: { for: "landing", by: null },
     });
     // The local tree declares none.

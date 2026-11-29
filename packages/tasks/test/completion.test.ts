@@ -384,6 +384,32 @@ describe("completion candidates: the project's own keys", () => {
     expect(await offered("wait", "api:x", "deploy", "--as", "")).toEqual([
       "alice",
     ]);
+    // An assignee is checked against the roster of the task's project.
+    for (const words of [
+      ["assign", "api:x", ""],
+      ["handoff", "api:x", ""],
+      ["new", "api:x/plan", "A title", "--assign", ""],
+    ]) {
+      expect(await offered(...words), words.join(" ")).toEqual(["bob"]);
+    }
+    for (const words of [
+      ["assign", "a", ""],
+      ["new", "a/plan", "A title", "--assign", ""],
+      ["log", "--since", "1d", "--actor", ""],
+    ]) {
+      expect(await offered(...words), words.join(" ")).toEqual(["alice"]);
+    }
+    // As the command itself does.
+    const assign = (who: string) =>
+      sandbox.run("assign", "api:x", who, "--as", "alice");
+    expect((await assign("alice")).code).toBe(2);
+    expect((await assign("bob")).code).toBe(0);
+    // A scope is a path of the local tree: no alias, no task of a project.
+    for (const command of ["list", "ready", "tree", "claim"]) {
+      expect(await offered(command, "--scope", ""), command).toEqual(["a"]);
+      expect(await offered(command, "--scope", "api:"), command).toEqual([]);
+    }
+    expect(await offered("log", "--since", "1d", "--scope", "")).toEqual(["a"]);
     // A task of the local tree keeps to the local tree's.
     expect(await offered("wait", "a", "")).toEqual(["landing"]);
     expect(await offered("set", "a", "")).toEqual(["branch="]);

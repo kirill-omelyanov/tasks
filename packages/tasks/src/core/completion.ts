@@ -44,6 +44,7 @@ export type Shell = (typeof SHELLS)[number];
  * What a positional argument names. `open`, `resolved`, `live` and
  * `archived` are tasks by status and place; `container` is where a new task
  * may go, a group or a task, ending in "/"; `movable` is a task or a group.
+ * `scope` is a task or a group of the local tree alone, as `--scope` takes it.
  * `key` is a key of the project's own, and `pair` the same key followed by
  * "=", for its value to be typed on. `event` is an outside event the tree
  * declares.
@@ -55,6 +56,7 @@ type Slot =
   | "archived"
   | "container"
   | "movable"
+  | "scope"
   | "actor"
   | "level"
   | "alias"
@@ -122,7 +124,7 @@ const OPTION_VALUES: Readonly<Record<string, Slot | readonly string[]>> = {
   "--as": "actor",
   "--assign": "actor",
   "--actor": "actor",
-  "--scope": "movable",
+  "--scope": "scope",
   "--priority": PRIORITIES,
   "--sort": ["created", "updated"],
   "--ids": ID_FORMS,
@@ -451,6 +453,20 @@ function targetAlias(typed: Typed): string | null {
   return splitTaskArgument(word).prefix;
 }
 
+/**
+ * The listed project whose roster an actor is checked against: the task's
+ * for `assign`, `handoff` and a wait's `--by`, the new task's for
+ * `new --assign`. `--as` and `--actor` name actors of the local tree.
+ */
+function actorAlias(typed: Typed, option: string | null): string | null {
+  if (option === "--as" || option === "--actor") return null;
+  if (typed.name === "new") {
+    const word = typed.positionals[0];
+    return word === undefined ? null : splitTaskArgument(word).prefix;
+  }
+  return targetAlias(typed);
+}
+
 async function slotCandidates(
   reader: Reader,
   slot: Slot,
@@ -460,6 +476,11 @@ async function slotCandidates(
   switch (slot) {
     case "actor":
       return actorCandidates(reader, alias);
+    case "scope": {
+      // A scope keeps a listing to the local tree: no alias, no project.
+      const tree = await reader.tree(null);
+      return tree === null ? [] : pathsOf(tree, "movable", current);
+    }
     case "level":
       return PRIORITIES.map((value) => ({ value, description: null }));
     case "event":
@@ -563,12 +584,10 @@ export async function complete(
     if (typeof values !== "string") {
       return starting(values.map((value) => ({ value, description: null })));
     }
-    // The actor a wait expects (`--by`) is one of the task's tree; `--as`,
-    // `--assign` and `--actor` name actors of this one.
     const alias =
-      values !== "actor" || typed.valueOf.long === "--by"
-        ? targetAlias(typed)
-        : null;
+      values === "actor"
+        ? actorAlias(typed, typed.valueOf.long ?? null)
+        : targetAlias(typed);
     return starting(await slotCandidates(reader, values, current, alias));
   }
   if (current.startsWith("-")) {
@@ -592,7 +611,7 @@ export async function complete(
       reader,
       slot,
       current,
-      slot === "actor" ? null : targetAlias(typed),
+      slot === "actor" ? actorAlias(typed, null) : targetAlias(typed),
     ),
   );
 }

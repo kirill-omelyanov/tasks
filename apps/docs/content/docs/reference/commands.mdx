@@ -200,7 +200,12 @@ of it, and says so in its [`notices`](#tasks-mine). A refresh never goes backwar
 `--force` **fails** with exit `4` (`details.kind` `newer-skill`) when a newer `tasks`
 installed the skill, since replacing it would take from everyone else what their CLI
 expects. Upgrade `tasks` instead; to replace the skill all the same, delete `VERSION`
-first.
+first. A `VERSION` that is not a whole version once trimmed (`2.0.0oops`) counts as none.
+
+The guard holds for installers from the version that introduced `VERSION`: `tasks` 1.0.0
+knows no stamp, overwrites the skill with its own and leaves `VERSION` as it was, so the
+stamp then names a newer skill than the one on disk. Upgrade `tasks` on every machine
+before anyone refreshes the skill or the hooks of a shared repository.
 
 ### `tasks hooks install`
 

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { readFileIfExists, writeFileAtomic } from "./fs-utils.js";
 import { TaskError } from "../errors.js";
-import { VERSION, compareVersions } from "../version.js";
+import { VERSION, compareVersions, wholeVersion } from "../version.js";
 
 /** Skill directory name, and therefore the `/tasks` command it installs as. */
 export const SKILL_NAME = "tasks";
@@ -67,6 +67,16 @@ async function collectFiles(root: string, prefix = ""): Promise<string[]> {
   return files;
 }
 
+/**
+ * The version the stamp beside the skill in `dir` names, or `null`: a
+ * stamp that is absent, or that is not a whole version once trimmed
+ * (`2.0.0oops`), is no stamp.
+ */
+async function readStamp(dir: string): Promise<string | null> {
+  const text = await readFileIfExists(path.join(dir, SKILL_VERSION_FILENAME));
+  return text === null ? null : wholeVersion(text);
+}
+
 export interface SkillInstallResult {
   /** False when an existing install was left alone; `force` overwrites it. */
   installed: boolean;
@@ -102,10 +112,8 @@ export async function installSkill(
   // project's, shared through the repository, and replacing it with this
   // version's would take from everyone else what their CLI expects. The
   // stamp exists only where this version or a later one installed.
-  const stamp = (
-    await readFileIfExists(path.join(dir, SKILL_VERSION_FILENAME))
-  )?.trim();
-  if (stamp && compareVersions(stamp, VERSION) === 1) {
+  const stamp = await readStamp(dir);
+  if (stamp !== null && compareVersions(stamp, VERSION) === 1) {
     throw TaskError.conflict(
       `The skill in ${path.join(SKILLS_RELATIVE_DIR, SKILL_NAME)} was installed by tasks ${stamp}, which is newer than this tasks (${VERSION}): upgrade tasks instead of replacing the skill with an older one. To replace it all the same, delete ${path.join(SKILLS_RELATIVE_DIR, SKILL_NAME, SKILL_VERSION_FILENAME)} first.`,
       { kind: "newer-skill", installed: stamp, version: VERSION, dir },
@@ -150,8 +158,7 @@ export async function installedSkill(
   if ((await readFileIfExists(path.join(dir, ENTRY_FILENAME))) === null) {
     return null;
   }
-  const stamp = await readFileIfExists(path.join(dir, SKILL_VERSION_FILENAME));
-  const version = stamp === null ? null : stamp.trim() || null;
+  const version = await readStamp(dir);
 
   const source = await findSkillSource();
   const shipped = await collectFiles(source);

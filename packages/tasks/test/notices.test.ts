@@ -82,6 +82,10 @@ describe("compareVersions", () => {
     expect(compareVersions(" 1.2.3\n", "1.2.3-beta.1")).toBe(0);
     expect(compareVersions("latest", "1.0.0")).toBeNull();
     expect(compareVersions("1.0", "1.0.0")).toBeNull();
+    // A whole version or none: nothing may follow but a pre-release or build.
+    expect(compareVersions("2.0.0oops", "1.0.0")).toBeNull();
+    expect(compareVersions("2.0.0 1", "1.0.0")).toBeNull();
+    expect(compareVersions("2.0.0+build.7", "2.0.0")).toBe(0);
   });
 });
 
@@ -293,5 +297,30 @@ describe("the skill of another version", () => {
     );
     expect(insisted.code, insisted.stderr).toBe(0);
     expect(await sandbox.read(entry)).not.toBe("the newer skill\n");
+  });
+
+  it("reads a stamp that is not a whole version as no stamp", async () => {
+    sandbox = await withSkill();
+    await sandbox.write(STAMP, "2.0.0oops\n");
+    const entry = `${SKILL_DIR}/SKILL.md`;
+    // Neither a newer CLI nor a refusal: an older install of unknown age.
+    expect(await noticesOf(sandbox)).toBeUndefined();
+    await sandbox.write(entry, "an edited skill\n");
+    expect(await noticesOf(sandbox)).toEqual([
+      {
+        kind: "skill-outdated",
+        message: `The skill in .claude/skills/tasks was installed by an older tasks, and this tasks (${VERSION}) ships another. A person runs \`tasks skill install --force\` to refresh it.`,
+        command: "tasks skill install --force",
+      },
+    ]);
+    const refreshed = await agent(
+      sandbox,
+      "skill",
+      "install",
+      "--force",
+      "--json",
+    );
+    expect(refreshed.code, refreshed.stderr).toBe(0);
+    expect(await sandbox.read(STAMP)).toBe(`${VERSION}\n`);
   });
 });

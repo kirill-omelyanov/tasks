@@ -270,7 +270,10 @@ it. `tasks mine` (and `tasks`, `tasks validate`) names each case with its comman
 - **A skill an older version installed.** Run `tasks skill install --force`.
 - **A skill a newer version installed.** The CLI on this machine is the one behind:
   upgrade it (`npm install -g @speekl/tasks@latest`). `tasks skill install --force` refuses
-  to replace a newer skill with an older one.
+  to replace a newer skill with an older one, from the version that leaves `VERSION`
+  beside the skill on: `tasks` 1.0.0 knows no such file and overwrites the skill all the
+  same, leaving `VERSION` as it was. So upgrade `tasks` on every machine first, then
+  refresh.
 
 Commit `.claude/settings.json` and `.claude/skills/tasks/` after the commands, so the
 others get them.

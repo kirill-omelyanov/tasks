@@ -245,7 +245,12 @@ After an upgrade, `tasks mine` says when something in the repository is behind
 the CLI — hooks an older version wrote, a skill an older version installed — or
 when the CLI is behind the skill, each with the command that settles it (also
 as `notices` in its JSON, which the session-start hook prints). It reads the
-repository alone: nothing asks a network which version is the latest.
+repository alone: nothing asks a network which version is the latest. It tells
+the cases apart by a `VERSION` file that `tasks skill install` leaves beside
+the skill, and `tasks skill install --force` refuses to replace a skill a newer
+`tasks` installed. That guard holds for installers that know the file: `tasks`
+1.0.0 overwrites the skill without touching `VERSION`. In a shared repository,
+upgrade `tasks` on every machine before anyone refreshes the skill or the hooks.
 
 ## Upgrading from v1
 

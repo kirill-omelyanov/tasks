@@ -881,6 +881,8 @@ export interface StatusView {
   scope: string | null;
   /** The rows each command would show the caller. */
   counts: { mine: number; working: number; ready: number; backlog: number };
+  /** What the project's setup of this CLI needs from a person; often none. */
+  notices?: readonly string[];
 }
 
 /**
@@ -922,6 +924,10 @@ export function renderStatus(view: StatusView): string {
         ...hint("tasks --help", "every command", true),
       ],
     ]),
+    // Last, and only when there is one: hooks or a skill behind this CLI.
+    ...(view.notices === undefined || view.notices.length === 0
+      ? []
+      : ["", ...view.notices.map((notice) => `${out.yellow("!")} ${notice}`)]),
   ].join("\n");
 }
 

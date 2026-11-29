@@ -1,0 +1,417 @@
+import fs from "node:fs/promises";
+
+import type { Command } from "commander";
+
+import { globalOptions, openContext } from "../context.js";
+import { checkTree } from "../core/check.js";
+import type { DerivedTask } from "../core/derive.js";
+import { pickFields } from "../core/fields.js";
+import type { HookEvent } from "../core/hooks.js";
+import { compareIds } from "../core/ids.js";
+import { setupNotices } from "../core/notices.js";
+import { sessionCheck, sessionEnd } from "../core/sessions.js";
+import { parseDuration } from "../core/time.js";
+import { ACTOR_ENV, ACTOR_PATTERN, SESSION_ENV } from "../core/types.js";
+import { ExitCode } from "../errors.js";
+import { emitJson, renderCheckBrief, writeErr, writeOut } from "../output.js";
+import { mineRows } from "./mine.js";
+import type { Span } from "./overview.js";
+import { collectionOf, openSpan } from "./overview.js";
+import { readStdin } from "./state.js";
+
+/**
+ * What an installed hook runs for its event: `tasks hooks run <Event>`.
+ * The harness hands a hook its input as JSON on standard input, and what
+ * the hook does with it is here, in the CLI, so that the line in
+ * `.claude/settings.json` is the same in every release. A hook never fails
+ * a session: whatever goes wrong, it prints nothing and exits 0, except the
+ * one refusal the protocol has, a turn ending with a claimed task that has
+ * no resume point.
+ *
+ * It answers the harness in one of its two forms. Without `--json`: text
+ * for the agent at a session start, and at the end of a turn standard error
+ * with exit 4 for the refusal, which the hook's line turns into the
+ * harness's blocking code, so that nothing a shell profile prints can undo
+ * it. With `--json`: the harness's JSON output and exit 0, the document
+ * carrying the context, the refusal or the message for the person.
+ */
+
+/**
+ * The keys of each task a session start prints: what the entry decision
+ * reads; the last entry, where a person's instruction to the agent (an
+ * `assign -m`, a `note`) stands until the claim displaces it; and the wait,
+ * so that a row whose `yours` is `expected` names the event it waits for.
+ * The rest of a task comes with `resume`, so the hook, which runs on every
+ * start, resume, clear and compaction, stays small.
+ */
+export const SESSION_START_FIELDS = [
+  "id",
+  "title",
+  "yours",
+  "situation",
+  "liveness",
+  "effective_priority",
+  "last_entry",
+  "waits",
+];
+
+/**
+ * How old a check's last run may be for a session start to keep to it: a
+ * start, a resume, a clear and a compaction all run the hook, and none of
+ * them should run a project's commands again, or pay again for a check that
+ * failed or hung.
+ */
+export const SESSION_START_CHECK_EVERY = "12h";
+
+/**
+ * The most a session start prints. The harness passes ten thousand
+ * characters of a hook's output on to the agent, and of anything longer
+ * only the beginning, with a file it is not asked to read: what the entry
+ * step needs has to fit.
+ */
+export const SESSION_START_BUDGET = 9500;
+
+/** How much of a last entry's text stays when the rows have to shrink. */
+const SHORT_ENTRY = 160;
+
+const STOP_NOTE =
+  "A claimed task has no state.md. Write its resume point (tasks state <task>), or pause, hand off or finish it, before ending the turn:";
+
+export interface HookRunOptions {
+  /** `--no-check`: a session start leaves the checks of events out. */
+  check?: boolean;
+  /** `--check-every <age>`: how old a kept check may be. */
+  checkEvery?: string;
+}
+
+/**
+ * How long a hook waits for its input. The harness writes it at once and
+ * closes the pipe; a standard input that is neither a terminal nor ever
+ * closed (a script that runs the command by hand) must not hang a hook.
+ */
+const INPUT_WAIT_MS = 2000;
+
+/** The hook's input: what the harness wrote on standard input, if anything. */
+async function readInput(): Promise<string> {
+  const stream = process.stdin;
+  // Run by hand in a terminal there is no input, and nothing to wait for.
+  if (stream.isTTY) return "";
+  let timer: NodeJS.Timeout | undefined;
+  let waited = false;
+  const gaveUp = new Promise<string>((resolve) => {
+    timer = setTimeout(() => {
+      waited = true;
+      resolve("");
+    }, INPUT_WAIT_MS);
+  });
+  try {
+    return await Promise.race([readStdin(stream), gaveUp]);
+  } finally {
+    clearTimeout(timer);
+    // A read that never ended would keep the process alive after its work.
+    if (waited) stream.destroy();
+  }
+}
+
+/** The session the harness names in the hook's input, when it is a token. */
+function sessionOf(input: string): string | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(input);
+  } catch {
+    return null;
+  }
+  const id =
+    typeof parsed === "object" && parsed !== null
+      ? (parsed as Record<string, unknown>).session_id
+      : undefined;
+  // The token names a file and is written into a file the shell reads: one
+  // that is not a session token is no session.
+  return typeof id === "string" && ACTOR_PATTERN.test(id) ? id : null;
+}
+
+/** The line a session start prints above its output: what follows, as facts. */
+function sessionStartNote(check: boolean): string {
+  const fields = SESSION_START_FIELDS.join(",");
+  const mine = `Your tasks in this tree (tasks mine --json --fields ${fields}): the entry step, already run by the SessionStart hook for this tree, actor and session, so mine is not run again here. A claimed task is resumed with tasks resume <id> before new work; a task whose yours is inbox is assigned to you, and one whose yours is expected waits for a step of yours.`;
+  return check
+    ? `${mine} After the document comes the report of tasks events check --every ${SESSION_START_CHECK_EVERY} --brief, also already run: it is empty when nothing waits for an outside event, and a wait whose event has happened is ended on that evidence, as the rule of the event says.`
+    : mine;
+}
+
+/** A document whose rows stand one on a line: the same JSON, far fewer characters. */
+function compact(document: Record<string, unknown>): string {
+  const { tasks, ...rest } = document;
+  const rows = (tasks as unknown[]).map(
+    (task) => `    ${JSON.stringify(task)}`,
+  );
+  const keys = Object.entries(rest).map(
+    ([key, value]) => `  ${JSON.stringify(key)}: ${JSON.stringify(value)}`,
+  );
+  const body = rows.length === 0 ? "[]" : `[\n${rows.join(",\n")}\n  ]`;
+  // `tasks` keeps its place among the keys of the collection.
+  const at = Object.keys(document).indexOf("tasks");
+  keys.splice(at, 0, `  "tasks": ${body}`);
+  return `{\n${keys.join(",\n")}\n}`;
+}
+
+/** A row with the text of its last entry cut to its beginning. */
+function withShortEntry(
+  task: Record<string, unknown>,
+): Record<string, unknown> {
+  const entry = task.last_entry;
+  if (typeof entry !== "object" || entry === null) return task;
+  const text = (entry as Record<string, unknown>).text;
+  if (typeof text !== "string" || text.length <= SHORT_ENTRY) return task;
+  return {
+    ...task,
+    last_entry: { ...entry, text: `${text.slice(0, SHORT_ENTRY)}…` },
+  };
+}
+
+/**
+ * The document of a session start within `budget` characters: as `mine
+ * --json` prints it when that fits; else its rows one on a line; else with
+ * the last entries cut short; else the first rows that fit, in the order of
+ * the entry step, which puts this session's claims first. The count is of
+ * the rows printed, and `left` says how many are not.
+ */
+export function fitDocument(
+  document: Record<string, unknown>,
+  budget: number,
+): { text: string; left: number } {
+  const pretty = JSON.stringify(document, null, 2);
+  if (pretty.length <= budget) return { text: pretty, left: 0 };
+  const dense = compact(document);
+  if (dense.length <= budget) return { text: dense, left: 0 };
+
+  const rows = (document.tasks as Array<Record<string, unknown>>).map(
+    withShortEntry,
+  );
+  for (let shown = rows.length; shown >= 0; shown -= 1) {
+    const text = compact({
+      ...document,
+      count: shown,
+      tasks: rows.slice(0, shown),
+    });
+    if (text.length <= budget || shown === 0) {
+      return { text, left: rows.length - shown };
+    }
+  }
+  return { text: dense, left: 0 };
+}
+
+/** The tasks of the local tree in a span, in id order. */
+function localTasks(span: Span): DerivedTask[] {
+  const local = span.trees.find(({ load }) => load.local);
+  return local === undefined
+    ? []
+    : [...local.derived.values()].sort((a, b) =>
+        compareIds(a.snapshot.task.id, b.snapshot.task.id),
+      );
+}
+
+/** The most the report of the checks takes of a session start. */
+const REPORT_ROOM = 1500;
+
+/**
+ * The short report of `events check` for a session start, as lines: what
+ * needs action, within its room. Where the report could not be made the one
+ * line says so, since the note promises that nothing after the document
+ * means nothing waits.
+ */
+async function checkReport(
+  span: Span,
+  options: HookRunOptions,
+): Promise<string[]> {
+  let lines: string[];
+  try {
+    const report = await checkTree(span.context.tree, localTasks(span), {
+      every: parseDuration(
+        options.checkEvery ?? SESSION_START_CHECK_EVERY,
+        "--check-every",
+      ),
+      now: span.now,
+    });
+    const brief = renderCheckBrief(report);
+    lines = brief === "" ? [] : brief.split("\n");
+  } catch {
+    return [
+      "The report of tasks events check could not be made here: tasks events check shows why.",
+    ];
+  }
+  const kept: string[] = [];
+  let room = REPORT_ROOM;
+  for (const [at, line] of lines.entries()) {
+    const rest = lines.length - at;
+    const more = `${rest} more lines of the report are not printed here: tasks events check --every ${SESSION_START_CHECK_EVERY} --brief prints them all.`;
+    // The last line always fits: it is the count of the waits still open.
+    if (rest > 1 && line.length + 1 > room - more.length - 1) {
+      kept.push(more);
+      break;
+    }
+    kept.push(line);
+    room -= line.length + 1;
+  }
+  return kept;
+}
+
+/**
+ * A session starts, resumes, is cleared or compacted. The session and the
+ * actor are exported for every later command of the harness; then the entry
+ * step is printed: what is on the actor, and which awaited events have
+ * happened.
+ */
+async function sessionStart(
+  command: Command,
+  session: string | null,
+  options: HookRunOptions,
+  json: boolean,
+): Promise<void> {
+  const envFile = process.env.CLAUDE_ENV_FILE;
+  if (envFile && session !== null) {
+    const actor = process.env[ACTOR_ENV];
+    const lines = [
+      `export ${SESSION_ENV}=${session}`,
+      // Only a name the shell reads as one word, which the actor pattern is.
+      ...(actor !== undefined && ACTOR_PATTERN.test(actor)
+        ? [`export ${ACTOR_ENV}=${actor}`]
+        : []),
+    ];
+    await fs.appendFile(envFile, `${lines.join("\n")}\n`);
+  }
+
+  const check = options.check !== false;
+  const span = await openSpan(command, {}, false);
+  const fields = SESSION_START_FIELDS.join(",");
+  const note = sessionStartNote(check);
+
+  // The report first: it is what needs action, and it is short. What it
+  // takes is set aside before the document is fitted into the rest.
+  const report = check ? await checkReport(span, options) : [];
+  const moreTasks = (left: number): string =>
+    `${left} more of your tasks are not printed here, since a session start has room for the first ones only: tasks mine --json --fields ${fields} lists them all.`;
+  const room =
+    SESSION_START_BUDGET -
+    note.length -
+    report.reduce((sum, line) => sum + line.length + 1, 0) -
+    // The line that says rows were left out, should one be needed.
+    (moreTasks(9999).length + 2);
+
+  const rows = mineRows(span);
+  const notices = await setupNotices(span.context.project.root);
+  const collection = collectionOf(span, rows);
+  const document: Record<string, unknown> = {
+    ...collection,
+    tasks: collection.tasks.map((task) =>
+      pickFields(task, SESSION_START_FIELDS),
+    ),
+    ...(notices.length > 0 ? { notices } : {}),
+  };
+  const fitted = fitDocument(document, room);
+  const out = [
+    note,
+    fitted.text,
+    ...(fitted.left > 0 ? [moreTasks(fitted.left)] : []),
+    ...report,
+  ];
+  const context = out.join("\n");
+  if (json) {
+    emitJson({
+      hookSpecificOutput: {
+        hookEventName: "SessionStart",
+        additionalContext: context,
+      },
+    });
+    return;
+  }
+  writeOut(context);
+}
+
+/**
+ * A turn ends. A task this session claims without a `state.md` keeps it
+ * from ending: the command says so on standard error and exits 4, which the
+ * hook's line turns into the harness's refusal. A warning (a resume point
+ * older than the claim) is shown to the person and stops nothing.
+ */
+async function stop(command: Command, json: boolean): Promise<void> {
+  const context = await openContext(command);
+  const trees = (await context.trees()).map((load) => ({
+    tree: load.tree,
+    alias: context.projects.qualifier(load),
+  }));
+  const result = await sessionCheck(trees, context.identity);
+  const reason = `${STOP_NOTE}\n${JSON.stringify(result, null, 2)}`;
+  const message =
+    result.warnings.length === 0
+      ? {}
+      : {
+          systemMessage: result.warnings
+            .map((warning) => warning.message)
+            .join("\n"),
+        };
+  if (json) {
+    emitJson({
+      ...(result.ok ? {} : { decision: "block", reason }),
+      ...message,
+    });
+    return;
+  }
+  if (!result.ok) {
+    writeErr(reason);
+    process.exitCode = ExitCode.Conflict;
+    return;
+  }
+  if (result.warnings.length > 0) writeOut(JSON.stringify(message));
+}
+
+/** The session ends: its claims are orphaned at once, for the next one. */
+async function end(command: Command, session: string | null): Promise<void> {
+  if (session === null) return;
+  const context = await openContext(command);
+  const trees = (await context.trees()).map((load) => ({
+    tree: load.tree,
+    alias: context.projects.qualifier(load),
+  }));
+  await sessionEnd(trees, session);
+}
+
+/**
+ * Run the hook of `event`. The session of the harness's input becomes the
+ * session of this command, so opening the tree leaves its heartbeat, which
+ * is all a tool call's hook has to do.
+ */
+export async function runHook(
+  event: HookEvent,
+  command: Command,
+  options: HookRunOptions = {},
+): Promise<void> {
+  const json = globalOptions(command).json === true;
+  const session = sessionOf(await readInput());
+  if (session !== null) process.env[SESSION_ENV] = session;
+  else delete process.env[SESSION_ENV];
+  try {
+    switch (event) {
+      case "SessionStart":
+        await sessionStart(command, session, options, json);
+        return;
+      case "Stop":
+        await stop(command, json);
+        return;
+      case "PostToolUse":
+        if (session !== null) await openContext(command);
+        break;
+      case "SessionEnd":
+        await end(command, session);
+        break;
+    }
+  } catch (error) {
+    // No tree here, a tree of another version, a settings file that does
+    // not read: none of it is a reason to trouble a session.
+    if (process.env.TASKS_DEBUG && error instanceof Error) {
+      writeErr(error.stack ?? error.message);
+    }
+  }
+  // Nothing to say: under --json that is still one document.
+  if (json) emitJson({});
+}

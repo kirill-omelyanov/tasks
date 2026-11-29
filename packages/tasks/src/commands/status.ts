@@ -5,6 +5,7 @@ import type { Command } from "commander";
 import { openContext } from "../context.js";
 import type { Situation } from "../core/types.js";
 import { situationFilter } from "../core/derive.js";
+import { setupNotices } from "../core/notices.js";
 import { renderStatus, writeOut } from "../output.js";
 import { mineRows } from "./mine.js";
 import { spanOf, spanTasks } from "./overview.js";
@@ -45,6 +46,9 @@ export async function showStatus(program: Command): Promise<void> {
         ready: readyRows(scoped).length,
         backlog: inSituation("backlog"),
       },
+      notices: (await setupNotices(context.project.root)).map(
+        (notice) => notice.message,
+      ),
     }),
   );
 }

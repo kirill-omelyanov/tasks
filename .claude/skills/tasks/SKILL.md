@@ -31,8 +31,7 @@ tree, actor and session that produced it; a tree a person points you at with
 `-C <dir>` gets its own `mine`. A row without the `last_entry` key (`null` is
 one) comes from a hook older than this skill: run the `mine` below once in its
 place (the hooks set your name and token, so without the prefix and
-`--session`), and tell the person that `tasks hooks install --force` brings the
-hook up to date, for the actor it has. Without the hooks — nothing headed `Your tasks` in your context
+`--session`). Without the hooks — nothing headed `Your tasks` in your context
 — set your name and session token first (next section), then run it yourself,
 the prefix only when `TASKS_ACTOR` is not set already (`echo $TASKS_ACTOR`):
 
@@ -49,17 +48,28 @@ TASKS_ACTOR=agent tasks mine --json --fields id,title,yours,situation,liveness,e
   name it lacks is refused.
 - Exit `2` with `details.version` `1`, a v1 tree: tell the person; the one-time
   `tasks migrate` is theirs to run (`tasks migrate --dry-run` previews it).
+- Exit `2` that names an unknown option, command or field (`--fields`,
+  `events check`, `waits`): the `tasks` on PATH is older than this skill. Tell
+  the person to upgrade it (`npm install -g @speekl/tasks@latest`), and until
+  then leave out what it refuses. With such a `tasks` the hooks print nothing.
 - If `tasks` is not on PATH, use `npx @speekl/tasks` in its place everywhere.
 - In a git worktree your commands reach the main checkout's tree by themselves;
   `-C <dir>` only when a person points you at a tree elsewhere.
 
-After `mine` the hook runs a second command, `tasks events check --every 12h --brief`,
-and prints its report below the `mine` document: which waits on outside events
-have happened, with the evidence. The line headed `Your tasks` names that
-command; where it does, nothing below the document means that nothing waits,
-and you do not run the check again. Where it names `mine` alone (an older hook:
-`tasks hooks install --force` brings it up to date), or without the hooks, run
-`tasks events check --every 12h --brief` yourself after your claims and your inbox.
+The `mine` document may carry `notices`: what the project's setup of `tasks`
+needs from a person, each with its command — hooks an older `tasks` wrote
+(`tasks hooks install --force`), a skill an older one installed
+(`tasks skill install --force`), or a `tasks` older than the skill here, to
+upgrade. Tell the person, once, what each says; these are theirs to run, not
+yours, unless they ask.
+
+Below the `mine` document the hook prints the report of
+`tasks events check --every 12h --brief`: which waits on outside events have
+happened, with the evidence. The line headed `Your tasks` names that command;
+where it does, nothing below the document means that nothing waits, and you do
+not run the check again. Where it names `mine` alone, or without the hooks, run
+`tasks events check --every 12h --brief` yourself after your claims and your
+inbox.
 
 ## Your name and session token
 
@@ -336,7 +346,8 @@ with its syntax: `tasks <command> --help`.
   `reindex`; `migrate [--dry-run]`; `init [--actors [<names>]]` and
   `hooks install [--actor <name>]` (ask first); `skill install --force`;
   `completion zsh|bash|fish` (a script for a person's shell).
-- **Run by the harness:** `heartbeat`, `session-check`, `session-end`.
+- **Run by the harness:** `hooks run <Event>`, which the installed hooks call
+  and which does what `heartbeat`, `session-check` and `session-end` do.
 
 `--force` overrides authorization and, per command, the start gate, a live
 claim or a hold — never the finish gate or the `state.md` rules — and the log

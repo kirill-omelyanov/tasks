@@ -194,12 +194,20 @@ An existing install is left alone unless `--force`, so local edits survive. Use 
 after upgrading the CLI. Commit `.claude/skills/tasks/` so every agent working in the
 repository gets it.
 
+An install leaves a file `VERSION` beside the skill: the version of the CLI that wrote it.
+It is how a later `tasks mine` tells a skill that is behind the CLI from one that is ahead
+of it, and says so in its [`notices`](#tasks-mine). A refresh never goes backwards:
+`--force` **fails** with exit `4` (`details.kind` `newer-skill`) when a newer `tasks`
+installed the skill, since replacing it would take from everyone else what their CLI
+expects. Upgrade `tasks` instead; to replace the skill all the same, delete `VERSION`
+first.
+
 ### `tasks hooks install`
 
 Write the [harness hooks](/docs/guides/harness) into `.claude/settings.json` at the root
 of the discovered tree, the directory that holds `.tasks/`: Claude Code then runs
-`tasks mine` on `SessionStart`, `tasks heartbeat` on `PostToolUse`, `tasks session-check`
-on `Stop` and `tasks session-end` on `SessionEnd`.
+[`tasks hooks run <Event>`](#tasks-hooks-run) on `SessionStart`, `PostToolUse`, `Stop` and
+`SessionEnd`.
 
 ```sh
 tasks hooks install [--actor <name>] [--force] [--json]
@@ -208,18 +216,23 @@ tasks hooks install [--actor <name>] [--force] [--json]
 | Option           | Effect                                                                                   |
 | ---------------- | ---------------------------------------------------------------------------------------- |
 | `--actor <name>` | The actor the hooks act as, set as `TASKS_ACTOR` in all four commands. A fresh install defaults to `agent`; hooks already in the file keep their actor when it is a complete literal, quoted or not, else `--actor` is required before adding or replacing hooks. Must be listed when the tree lists [actors](/docs/reference/configuration#actors). |
-| `--force`        | Replace the tasks hooks already in the file with the documented ones.                    |
+| `--force`        | Replace the tasks hooks already in the file with the documented ones. Needed once, for hooks an older version wrote. |
 
 The file and `.claude/` are created when absent, and what is written is the guide's
 [hooks block](/docs/guides/harness#the-hooks-block) exactly. Everything else an existing
 file holds — other settings, other events, other hooks of the same events — stays where it
-is. An event that already has a tasks hook, one whose command runs that event's
-subcommand (also through a path such as `./node_modules/.bin/tasks`), keeps it as it is
-unless `--force`, so local edits survive; with nothing to add or replace, the file is not
-touched and the command says so. Use `--force` after upgrading the CLI: the hooks are
-refreshed for the actor they were installed for. The hooks need
-`tasks` and [`jq`](https://jqlang.org) on `PATH`. Commit `.claude/settings.json` so every
-session in the repository runs them.
+is. An event that already has a tasks hook — one whose command runs
+`tasks hooks run <Event>`, or the subcommand a hook of an older version called
+(`tasks mine`, `tasks heartbeat`, `tasks session-check`, `tasks session-end`), also through
+a path such as `./node_modules/.bin/tasks` — keeps it as it is unless `--force`, so local
+edits survive; with nothing to add or replace, the file is not touched and the command
+says so. The hooks need `tasks` on `PATH` and nothing else. Commit `.claude/settings.json`
+so every session in the repository runs them.
+
+What is written never changes with a release: the hooks' logic is in `tasks hooks run`.
+`--force` is needed once, to replace hooks an older version wrote, which carried their
+logic in the line; [`tasks mine`](#tasks-mine) names those in its `notices`, and the
+replacement keeps their actor.
 
 **Fails** with exit `2`, changing nothing, when the file is not a JSON object or its
 `hooks` is not an object of event lists, when the tree's `config.yml` cannot be read, or
@@ -227,6 +240,34 @@ when it lists [actors](/docs/reference/configuration#actors) without the hooks' 
 (pass `--actor` with a listed one, or add `agent` to the roster), when hooks would be
 added or replaced beside tasks hooks whose actor cannot be read as a complete literal and
 `--actor` is not given, and with exit `3` when no tree is found.
+
+### `tasks hooks run`
+
+```sh
+tasks hooks run <SessionStart|PostToolUse|Stop|SessionEnd> [--no-check] [--check-every <age>] [--json]
+```
+
+What an installed hook runs for its event. It reads the JSON Claude Code hands a hook on
+standard input, takes the session from its `session_id`, and does the event's work; the
+[harness guide](/docs/guides/harness#what-each-hook-does) says what that is for each.
+
+| Event          | Does                                                                                         |
+| -------------- | -------------------------------------------------------------------------------------------- |
+| `SessionStart` | Exports the session and the actor through `CLAUDE_ENV_FILE`, then prints the entry step: a line that says what follows, the document of `tasks mine --json` trimmed to the keys the entry decision reads, and the short report of [`tasks events check --every 12h --brief`](#tasks-events-check). All of it within the ten thousand characters Claude Code passes on. |
+| `PostToolUse`  | Leaves the session's heartbeat in this tree and every listed one. Prints nothing.             |
+| `Stop`         | Exits `4`, with the instruction and the violations on standard error, when a task this session claims has no `state.md`; prints a `systemMessage` for a stale one; otherwise nothing. |
+| `SessionEnd`   | Marks the session ended, orphaning its claims at once. Prints nothing.                        |
+
+| Option                | Effect                                                                                  |
+| --------------------- | --------------------------------------------------------------------------------------- |
+| `--no-check`          | `SessionStart`: leave the report of `tasks events check` out, so that no command of the project runs. |
+| `--check-every <age>` | `SessionStart`: keep to a check's last run while it is younger than this (default `12h`). |
+| `--json`              | Answer in Claude Code's JSON output form and exit `0`: `hookSpecificOutput.additionalContext` for a session start, `decision: "block"` with its `reason` for a refused turn's end, `systemMessage` for a warning, `{}` when there is nothing to say. |
+
+A hook never fails a session. Where there is no tree, where the tree is one this version
+cannot read, where the input names no session, the command prints nothing and exits `0`;
+the only other exit code is the `4` of `Stop`, which the installed line turns into the `2`
+that keeps a turn from ending. An event that is none of the four is exit `2`.
 
 ### `tasks completion`
 
@@ -396,6 +437,20 @@ of `task.md`, `design.md`, `state.md`). Not restricted by `scope`. Use `--as <ac
 someone else's: `tasks mine --as agent` is what is on the agent: its claims, its inbox and
 the tasks where a step is expected of it.
 `--ids short` [names the tasks](#naming-tasks-in-a-listing) as it does for `list`.
+
+`mine` is where work starts, so it is also where the CLI says that the project's setup of
+it is out of step: hooks in `.claude/settings.json` that an older version wrote, a skill in
+`.claude/skills/tasks` that an older version installed, or one a newer version installed,
+which means this `tasks` is the one behind. Each is one line after the table, with the
+command that settles it, and a `notices` entry in the
+[JSON](/docs/reference/json-contract#collection-object), which the session-start hook
+prints, so an agent sees it and passes it on. It stops nothing, comes from the repository
+alone (no network is asked which version is the latest), and is gone once the command has
+run:
+
+```txt
+! The tasks hooks in .claude/settings.json (SessionStart, Stop) were written by an older tasks. A person runs `tasks hooks install --force` once to replace them, keeping their actor; the hooks this version writes need no refreshing after an upgrade.
+```
 
 ### `tasks actors`
 

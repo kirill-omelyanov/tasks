@@ -7,6 +7,7 @@ import { openReferrersOutside, resolvedRoots } from "./archive.js";
 import type { DerivedTask } from "./derive.js";
 import { docsDir, docsLocations } from "./docs.js";
 import { ruleFile } from "./events.js";
+import { setupNotices } from "./notices.js";
 import { errnoCode, isDirectory, mapBatched, pathExists } from "./fs-utils.js";
 import { GATE_FIELDS, UNSATISFIABLE_REASONS } from "./gates.js";
 import {
@@ -102,6 +103,9 @@ const SEVERITY: Record<FindingKind, FindingSeverity> = {
   "rule-missing": "warning",
   "unknown-event": "warning",
   "stray-wait": "warning",
+  "hooks-outdated": "warning",
+  "skill-outdated": "warning",
+  "cli-outdated": "warning",
   "resolved-unarchived": "warning",
   "index-stale": "warning",
 };
@@ -161,6 +165,7 @@ export async function validateTree(
     ...(await projectFindings(context)),
     ...(await docsFindings(tree)),
     ...(await waitFindings(tree)),
+    ...(await setupFindings(tree)),
     ...(await indexFindings(context, load)),
   ];
 
@@ -857,6 +862,17 @@ async function docsFindings(tree: Tree): Promise<FindingJson[]> {
         `docs ${location.name} (${location.path}) does not exist here: ${docsDir(tree, location.path)} is absent, so it is not checked out on this machine or the entry is stale`,
       ),
     );
+}
+
+/**
+ * The setup of this CLI in the project, where it is out of step with the
+ * CLI: hooks or a skill an older version wrote, or a skill a newer one
+ * wrote. The same notices `mine` carries, as findings of the project.
+ */
+async function setupFindings(tree: Tree): Promise<FindingJson[]> {
+  return (await setupNotices(tree.project.root)).map((notice) =>
+    finding(notice.kind, null, notice.message),
+  );
 }
 
 /**

@@ -501,8 +501,9 @@ export function emitOverview(
   rows: readonly DerivedTask[],
   render: (rows: DerivedTask[]) => string,
   hint: (rows: DerivedTask[]) => string | null = () => null,
+  extra: Partial<CollectionJson> = {},
 ): void {
-  const collection = collectionOf(span, rows);
+  const collection = { ...collectionOf(span, rows), ...extra };
   if (span.context.json) {
     emitCollectionJson(span.context, collection);
     return;
@@ -523,6 +524,7 @@ export function emitTable(
   span: Span,
   rows: readonly DerivedTask[],
   empty: string,
+  extra: Partial<CollectionJson> = {},
 ): void {
   const view = { ...viewOptions(span), empty };
   emitOverview(
@@ -530,5 +532,6 @@ export function emitTable(
     rows,
     (shown) => renderOverview(shown, view),
     (shown) => (span.ids === null ? idsHint(shown, view) : null),
+    extra,
   );
 }

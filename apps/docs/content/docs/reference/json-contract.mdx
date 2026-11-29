@@ -369,6 +369,26 @@ A task being worked carries its claim and its liveness:
 human output presents it. `--depth` and `--top` choose the rows and nothing else: the shape
 is the same, and `count` follows.
 
+`mine`, and only `mine`, adds `notices` when the project's setup of the CLI is out of step
+with it; the key is absent when all is in step, so the shape above is what a document
+usually has:
+
+```json
+"notices": [
+  { "kind": "hooks-outdated", "message": "The tasks hooks in .claude/settings.json (SessionStart, Stop) were written by an older tasks. A person runs `tasks hooks install --force` once to replace them, keeping their actor; the hooks this version writes need no refreshing after an upgrade.", "command": "tasks hooks install --force" }
+]
+```
+
+| `kind`           | Says                                                                                   |
+| ---------------- | -------------------------------------------------------------------------------------- |
+| `hooks-outdated` | `.claude/settings.json` holds tasks hooks in the form an older version wrote, their logic in the line. `command` is `tasks hooks install --force`. |
+| `skill-outdated` | The skill in `.claude/skills/tasks` was installed by an older version and differs from the one this version ships. `command` is `tasks skill install --force`. |
+| `cli-outdated`   | The skill was installed by a newer version than this CLI: the CLI is the one behind. `command` upgrades it. |
+
+A notice stops nothing: it is for a person, and an agent passes it on. It is read from the
+repository alone; nothing asks a network which version is the latest. `tasks validate`
+reports the same three as warnings.
+
 ## Log entries
 
 `log --since` emits entries across the trees in time order, oldest first:

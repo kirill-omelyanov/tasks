@@ -174,6 +174,10 @@ manifest could not be parsed (see [Structure](/docs/spec/task-file#structure)); 
 `tree` emits this same object: a flat
 list in which every task carries `parent`; the nesting and the lines that name a group or a
 project are how the human-readable rendering presents it, not a property of the JSON.
+An implementation MAY add `notices` to the object `mine` emits: what its own setup in the
+project needs from a person (see [Harness integration](/docs/spec/harness)), a list of
+`{ "kind", "message", "command" }`. When there is none the key MUST be absent, so the object
+keeps the shape above.
 
 ## Log entries
 

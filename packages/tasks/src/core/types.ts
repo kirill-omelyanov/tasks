@@ -493,6 +493,22 @@ export const TASK_OBJECT_KEYS: readonly string[] = [
   ...DERIVED_KEYS,
 ];
 
+/** What a notice is about: which part of a project's setup is out of step. */
+export type NoticeKind = "hooks-outdated" | "skill-outdated" | "cli-outdated";
+
+/**
+ * A notice: something the setup of this CLI in the project needs from a
+ * person. It stops nothing and changes no other key of the document that
+ * carries it.
+ */
+export interface NoticeJson {
+  kind: NoticeKind;
+  /** What is out of step, and what brings it back, in a sentence or two. */
+  message: string;
+  /** The command that does it, as a person types it. */
+  command: string;
+}
+
 export interface MalformedJson {
   path: string;
   message: string;
@@ -515,6 +531,11 @@ export interface CollectionJson<T = TaskWithDerivedJson> {
   malformed: MalformedJson[];
   /** Listed projects left out because they could not be read. */
   unavailable: UnavailableProjectJson[];
+  /**
+   * `mine` only, and only when there is one: what the project's setup of
+   * this CLI needs from a person (hooks or a skill an older version wrote).
+   */
+  notices?: NoticeJson[];
 }
 
 /** One row of `actors`: a listed actor, or one that an open task names. */
@@ -706,6 +727,9 @@ export const FINDING_KINDS = [
   "rule-missing",
   "unknown-event",
   "stray-wait",
+  "hooks-outdated",
+  "skill-outdated",
+  "cli-outdated",
   "resolved-unarchived",
   "index-stale",
 ] as const;

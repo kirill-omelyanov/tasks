@@ -25,8 +25,15 @@ export const HOOK_EVENTS = [
 
 export type HookEvent = (typeof HOOK_EVENTS)[number];
 
-/** The subcommand that makes a hook of each event a tasks hook. */
-const SUBCOMMANDS: Record<HookEvent, string> = {
+/** The command an installed hook runs for its event: `tasks hooks run <Event>`. */
+export const HOOK_RUN = "hooks run";
+
+/**
+ * The tasks subcommand an older hook of each event ran inline, in a shell
+ * line that carried the hook's whole logic. Such a hook is still a tasks
+ * hook, kept unless `--force`, and it is what a notice asks to replace.
+ */
+const LEGACY_SUBCOMMANDS: Record<HookEvent, string> = {
   SessionStart: "mine",
   PostToolUse: "heartbeat",
   Stop: "session-check",
@@ -34,91 +41,33 @@ const SUBCOMMANDS: Record<HookEvent, string> = {
 };
 
 /**
- * The keys of each task the SessionStart hook prints: what the entry
- * decision reads; the last entry, where a person's instruction to the agent
- * (an `assign -m`, a `note`) stands until the claim displaces it; and the
- * wait, so that a row whose `yours` is `expected` names the event it waits
- * for. The rest of a task comes with `resume`, so the hook, which runs on
- * every start, resume, clear and compaction, stays small. `--fields` takes
- * `waits` in every tree, so one command line serves a tree that declares
- * events and one that does not.
- */
-export const SESSION_START_FIELDS = [
-  "id",
-  "title",
-  "yours",
-  "situation",
-  "liveness",
-  "effective_priority",
-  "last_entry",
-  "waits",
-].join(",");
-
-/**
- * The second command of the SessionStart hook: which awaited events have
- * happened, in the short form, which prints what needs action and nothing
- * where no task waits. `--every` keeps a session start from running the
- * project's checks more often than that, and a check that failed or hung
- * from costing its time at every start.
- */
-export const SESSION_START_CHECK = "events check --every 12h --brief";
-
-/**
- * What the hook prints in place of the report when the check command could not
- * be run: no apostrophe, as it stands in single quotes.
- */
-const SESSION_START_CHECK_FAILED = `tasks ${SESSION_START_CHECK} could not be run here: run tasks events check to see why.`;
-
-/**
- * The line the hook prints above its output. It names both commands, so an
- * agent knows the entry's `mine` and the report of `events check` have been run
- * for this tree, the latter also when it printed nothing. It is spliced
- * into a single-quoted `printf` format: no apostrophe, no percent sign.
- */
-const SESSION_START_NOTE = `Your tasks in this tree (tasks mine --json --fields ${SESSION_START_FIELDS}), the entry step: do not run mine again for this tree. Resume a claimed task with tasks resume <id> before taking new work; a task only assigned to you is your inbox, and one whose yours is expected waits for a step of yours. Below the document, the report of tasks ${SESSION_START_CHECK}, empty when nothing waits for an outside event: a wait whose event has happened is ended on that evidence, by the rule of the event.`;
-
-const STOP_NOTE =
-  "A claimed task has no state.md. Write its resume point (tasks state <task>), or pause, hand off or finish it, before ending the turn:";
-
-/**
  * The shell command of each hook, for `actor`: the commands of the harness
  * guide (`apps/docs/content/docs/guides/harness.mdx`) character for
- * character, one statement per line here; a test holds the two together.
- * The actor matches the actor pattern, which admits nothing the shell or
- * `printf` would read as special, so it is spliced in as it is.
+ * character; a test holds the two together.
+ *
+ * One command of this CLI does the event's work: it reads the harness's
+ * JSON on standard input, and what a session start prints, what keeps a
+ * claim live and what a turn's end checks are its code, not the line's. So
+ * the line is the same in every release, and an upgrade of the CLI changes
+ * what a hook does without anyone installing the hooks again.
+ *
+ * What the line itself guards is the exit code. A `tasks` on `PATH` older
+ * than this command answers it with a usage error, exit 2, which the
+ * harness reads as a refusal on some events: at the end of a turn it would
+ * keep the agent from stopping. Every line therefore ends in `exit 0`, and
+ * the one hook that may refuse turns the command's own signal, exit 4 for
+ * a claimed task without a resume point, and nothing else, into the
+ * harness's blocking code. The actor matches the actor pattern, which
+ * admits nothing the shell would read as special.
  */
 function hookCommands(actor: string): Record<HookEvent, string> {
-  const env = `TASKS_ACTOR=${actor}`;
-  const session = String.raw`--session "$(jq -r .session_id)"`;
+  const run = (event: HookEvent): string =>
+    `TASKS_ACTOR=${actor} tasks ${HOOK_RUN} ${event}`;
   return {
-    SessionStart: [
-      "sid=$(jq -r .session_id)",
-      String.raw`[ -n "$CLAUDE_ENV_FILE" ] && printf 'export TASKS_SESSION=%s\nexport ${env}\n' "$sid" >> "$CLAUDE_ENV_FILE"`,
-      // The harness takes one tasks hook per event, so the report of `events check`
-      // follows `mine` in the same command line, and only where `mine`
-      // answered: without a tree, or with a `tasks` older than this line,
-      // the hook prints nothing at all. `events check` runs a project's own check
-      // commands: code of the repository, trusted as these hooks are. Where
-      // it cannot be run the hook says so, since the note promises that
-      // nothing below the document means nothing waits.
-      String.raw`mine=$(${env} tasks mine --json --fields ${SESSION_START_FIELDS} --session "$sid" 2>/dev/null) && { printf '${SESSION_START_NOTE}\n%s\n' "$mine"; checks=$(${env} tasks ${SESSION_START_CHECK} 2>/dev/null) || checks='${SESSION_START_CHECK_FAILED}'; [ -n "$checks" ] && printf '%s\n' "$checks"; }`,
-      "exit 0",
-    ].join("; "),
-    PostToolUse: [
-      `${env} tasks heartbeat ${session} >/dev/null 2>&1`,
-      "exit 0",
-    ].join("; "),
-    Stop: [
-      `out=$(${env} tasks session-check --json ${session} 2>/dev/null)`,
-      "code=$?",
-      String.raw`if [ "$code" -eq 4 ]; then printf '${STOP_NOTE}\n%s\n' "$out" >&2; exit 2; fi`,
-      String.raw`[ "$code" -eq 0 ] && printf '%s' "$out" | jq -c 'select(.warnings | length > 0) | {systemMessage: ([.warnings[].message] | join("\n"))}'`,
-      "exit 0",
-    ].join("; "),
-    SessionEnd: [
-      `${env} tasks session-end ${session} >/dev/null 2>&1`,
-      "exit 0",
-    ].join("; "),
+    SessionStart: `${run("SessionStart")}; exit 0`,
+    PostToolUse: `${run("PostToolUse")}; exit 0`,
+    Stop: `${run("Stop")}; [ $? -eq 4 ] && exit 2; exit 0`,
+    SessionEnd: `${run("SessionEnd")}; exit 0`,
   };
 }
 
@@ -155,18 +104,29 @@ function hooksOf(entry: unknown): unknown[] {
   return isRecord(entry) && Array.isArray(entry.hooks) ? entry.hooks : [];
 }
 
+/** How a tasks hook is written: for this CLI to run, or as an older one wrote it. */
+export type HookForm = "run" | "legacy";
+
 /**
- * A hook of `event` that runs the event's tasks subcommand: `tasks mine`,
- * the program also reached through a path or a package runner
- * (`./node_modules/.bin/tasks mine`, `npx @speekl/tasks mine`), as the
- * guide's adjustments write it.
+ * The form of a hook of `event`, or `null` when it is no tasks hook: one
+ * that runs `tasks hooks run <Event>`, or one of an older install that runs
+ * the event's subcommand inline (`tasks mine`, `tasks heartbeat`). The
+ * program may be reached through a path or a package runner
+ * (`./node_modules/.bin/tasks`, `npx @speekl/tasks`), as the guide's
+ * adjustments write it.
  */
+function hookForm(event: HookEvent, hook: unknown): HookForm | null {
+  if (!isRecord(hook) || typeof hook.command !== "string") return null;
+  const invokes = (what: string): boolean =>
+    new RegExp(String.raw`(?<![\w.-])tasks\s+${what}(?![\w-])`).test(
+      hook.command as string,
+    );
+  if (invokes(String.raw`hooks\s+run\s+${event}`)) return "run";
+  return invokes(LEGACY_SUBCOMMANDS[event]) ? "legacy" : null;
+}
+
 function isTasksHook(event: HookEvent, hook: unknown): boolean {
-  if (!isRecord(hook) || typeof hook.command !== "string") return false;
-  const invocation = new RegExp(
-    String.raw`(?<![\w.-])tasks\s+${SUBCOMMANDS[event]}(?![\w-])`,
-  );
-  return invocation.test(hook.command);
+  return hookForm(event, hook) !== null;
 }
 
 function holdsTasksHook(
@@ -269,6 +229,36 @@ export interface HooksInstallResult {
   /** The events whose tasks hook was already there and was left as it was. */
   kept: HookEvent[];
   skippedReason?: "exists";
+}
+
+/**
+ * The events whose tasks hook is written in each form, in block order: for
+ * a notice that asks to replace the hooks an older install left. A settings
+ * file that is absent or does not read holds none: saying what is wrong
+ * with it is `hooks install`'s to do, not a reading command's.
+ */
+export async function installedHookForms(
+  projectRoot: string,
+): Promise<Record<HookForm, HookEvent[]>> {
+  const forms: Record<HookForm, HookEvent[]> = { run: [], legacy: [] };
+  let hooks: unknown;
+  try {
+    hooks = (await readSettings(path.join(projectRoot, SETTINGS_RELATIVE_PATH)))
+      ?.hooks;
+  } catch {
+    return forms;
+  }
+  if (!isRecord(hooks)) return forms;
+  for (const event of HOOK_EVENTS) {
+    const entries = hooks[event];
+    const found = new Set(
+      (Array.isArray(entries) ? entries : []).flatMap((entry) =>
+        hooksOf(entry).flatMap((hook) => hookForm(event, hook) ?? []),
+      ),
+    );
+    for (const form of found) forms[form].push(event);
+  }
+  return forms;
 }
 
 /** The tasks hooks a settings file already holds, and the actor they name. */

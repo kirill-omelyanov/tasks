@@ -2,6 +2,7 @@ import { Command } from "commander";
 
 import type { DerivedTask } from "../core/derive.js";
 import { readyComparator } from "../core/derive.js";
+import { setupNotices } from "../core/notices.js";
 import { FIELDS_FLAG, FIELDS_HELP } from "./options.js";
 import type { IdsOptions, Span } from "./overview.js";
 import { emitTable, idsOption, openSpan, spanTasks } from "./overview.js";
@@ -57,6 +58,10 @@ export function mineCommand(): Command {
       // The configured scope narrows what to take next, not what is yours.
       const span = await openSpan(command, options, false);
       const rows = mineRows(span);
+      // The entry step is where a project's setup is looked at: hooks or a
+      // skill an older version wrote are named here, since this command is
+      // what such hooks print and what such a skill tells an agent to run.
+      const notices = await setupNotices(span.context.project.root);
       // A plain table for a person, like `list`: the last entry of each
       // task is the JSON's, where an agent's entry step reads it.
       // Where the tree declares events a wait may name the caller too.
@@ -66,6 +71,10 @@ export function mineCommand(): Command {
         span.context.tree.config.events === null
           ? "Nothing claimed by or assigned to you."
           : "Nothing claimed by or assigned to you, and no step expected of you.",
+        notices.length > 0 ? { notices } : {},
       );
+      // For a person the same, after the table; under --json the document
+      // carries them and stderr stays the error envelope's.
+      for (const notice of notices) span.context.diagnose(notice.message);
     });
 }

@@ -4,6 +4,7 @@ import type { Command, Option } from "commander";
 
 import { detectTreeVersion } from "./config.js";
 import { findProject } from "./discovery.js";
+import { HOOK_EVENTS } from "./hooks.js";
 import { ID_FORMS, compareIds } from "./ids.js";
 import type { ProjectLoad } from "./projects.js";
 import { Projects } from "./projects.js";
@@ -59,7 +60,8 @@ type Slot =
   | "alias"
   | "key"
   | "pair"
-  | "event";
+  | "event"
+  | "hook";
 
 /** One task, then the same for every word after it: `dep add <task> <ref…>`. */
 interface Arguments {
@@ -111,6 +113,7 @@ export const COMMAND_ARGUMENTS: Readonly<Record<string, Arguments>> = {
   wait: { slots: ["open", "event"] },
   unwait: ONE_OPEN,
   "events check": { slots: [], rest: "event" },
+  "hooks run": { slots: ["hook"] },
   migrate: { slots: ["alias"] },
 };
 
@@ -430,6 +433,8 @@ async function slotCandidates(
       return PRIORITIES.map((value) => ({ value, description: null }));
     case "event":
       return eventCandidates(reader);
+    case "hook":
+      return HOOK_EVENTS.map((value) => ({ value, description: null }));
     case "key":
       return keyCandidates(reader);
     case "pair":

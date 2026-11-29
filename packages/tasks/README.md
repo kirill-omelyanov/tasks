@@ -68,7 +68,7 @@ path, an unambiguous suffix of one, or `alias:path` in a listed project.
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `tasks init [--force] [--no-skill] [--actors [<names>]]`                                                                                                                                                         | Scaffold `.tasks/`, print the resolved actor, install the agent skill; `--actors` writes the roster.                                                                                                                                                                                 |
 | `tasks skill install [--force]`                                                                                                                                                                                  | Install or refresh the agent skill in `.claude/skills/tasks/`.                                                                                                                                                                                                                       |
-| `tasks hooks install [--actor <name>] [--force]`                                                                                                                                                                 | Write the Claude Code harness hooks into `.claude/settings.json` (`--force` refreshes them for their actor); they need `jq`.                                                                                                                                                         |
+| `tasks hooks install [--actor <name>] [--force]`                                                                                                                                                                 | Write the Claude Code hooks into `.claude/settings.json`: each runs `tasks hooks run <Event>`, so an upgrade never asks to install them again (`--force` replaces ones an older version wrote, for their actor).                                                                     |
 | `tasks completion <zsh\|bash\|fish>`                                                                                                                                                                             | Print a completion script: Tab then completes commands, options, task ids, groups and actors.                                                                                                                                                                                        |
 | `tasks show <task> [--archived]`                                                                                                                                                                                 | The task: fields, derived conditions, references, workspace files, the last entry, body; `--archived` reads one from the archive.                                                                                                                                                    |
 | `tasks resume <task>`                                                                                                                                                                                            | Everything the next session reads: the definition, ancestors, children, `state.md`, last log entry, docs locations.                                                                                                                                                                  |
@@ -235,9 +235,17 @@ session, prints the agent's tasks and the awaited events that have happened
 commands: code of the repository, trusted as the hooks are), keeps claims live
 and refuses to end a turn without a resume point. The
 rest of the file is kept, and so is a tasks hook already there unless `--force`;
-`--actor <name>` sets the actor the hooks act as (default `agent`). The hooks
-need `jq` on `PATH`. Commit the file. See
+`--actor <name>` sets the actor the hooks act as (default `agent`). Each hook is
+one command, `tasks hooks run <Event>`, which reads the harness's JSON itself:
+the hooks need `tasks` on `PATH` and nothing else, and what they do changes with
+the CLI, not with the file. Commit the file. See
 [agenttasks.dev/docs/guides/harness](https://agenttasks.dev/docs/guides/harness).
+
+After an upgrade, `tasks mine` says when something in the repository is behind
+the CLI — hooks an older version wrote, a skill an older version installed — or
+when the CLI is behind the skill, each with the command that settles it (also
+as `notices` in its JSON, which the session-start hook prints). It reads the
+repository alone: nothing asks a network which version is the latest.
 
 ## Upgrading from v1
 

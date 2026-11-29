@@ -258,6 +258,25 @@ set; situation flags combine with OR.
 
 </Accordion>
 
+<Accordion title="tasks mine says the hooks or the skill were written by an older tasks">
+
+After an upgrade of `tasks`, what an older version left in the repository may be behind
+it. `tasks mine` (and `tasks`, `tasks validate`) names each case with its command:
+
+- **Hooks an older version wrote.** Run `tasks hooks install --force` once. The hooks this
+  version writes run `tasks hooks run <Event>` and need no refreshing after later upgrades.
+  Do it once every machine has the new `tasks`: an older one answers the new hooks with a
+  usage error, which they swallow, so on that machine they do nothing until it is upgraded.
+- **A skill an older version installed.** Run `tasks skill install --force`.
+- **A skill a newer version installed.** The CLI on this machine is the one behind:
+  upgrade it (`npm install -g @speekl/tasks@latest`). `tasks skill install --force` refuses
+  to replace a newer skill with an older one.
+
+Commit `.claude/settings.json` and `.claude/skills/tasks/` after the commands, so the
+others get them.
+
+</Accordion>
+
 <Accordion title="tasks events check says a check failed">
 
 The command `config.yml` names as an event's `check` ended with a code other than zero, ran

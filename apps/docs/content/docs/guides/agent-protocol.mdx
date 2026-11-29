@@ -77,10 +77,11 @@ and each task's last entry, headed `Your tasks`. Do not run it again for the tre
 and session that produced it; a tree the person points you at with `-C` gets its own. A
 row without the `last_entry` key (`null` is one) comes from a hook older than this
 protocol: run the `mine` below once in its place (the hooks set your name and token, so
-without the prefix and `--session`), and tell the person that
-`tasks hooks install --force` brings the hook up to date. Without the hooks, set your name
-and token as above, then run it yourself, the prefix only when `TASKS_ACTOR` is not set
-already:
+without the prefix and `--session`). The document may carry `notices`: hooks or a skill an
+older `tasks` wrote, or a `tasks` older than the skill, each with the command that settles
+it. Tell the person what they say; the commands are theirs to run. Without the hooks, set
+your name and token as above, then run it yourself, the prefix only when `TASKS_ACTOR` is
+not set already:
 
 ```sh
 TASKS_ACTOR=agent tasks mine --json --fields id,title,yours,situation,liveness,effective_priority,last_entry,waits --session <token>

@@ -202,7 +202,7 @@ describe("the bin", () => {
 });
 
 /* ------------------------------------------------------------------------ */
-/* The SessionStart hook, as the harness runs it                            */
+/* The installed hooks, as the harness runs them                            */
 /* ------------------------------------------------------------------------ */
 
 /** True when `program` can be run here. */
@@ -210,32 +210,52 @@ function hasProgram(program: string): boolean {
   return spawnSync(program, ["--version"], { stdio: "ignore" }).status === 0;
 }
 
-interface HookRun extends BinResult {
-  /** The note above the output: its first line. */
+/** What a session start prints, taken apart. */
+interface StartOutput {
+  /** The line above the output: its first. */
   note: string;
-  /** The document `mine` printed; `null` when the hook printed none. */
+  /** The document `mine` gives; `null` when the hook printed none. */
   mine: CollectionJson | null;
-  /** Whatever follows the document: the report of `check`. */
+  /** Whatever follows the document: the report of the checks. */
   report: string[];
 }
 
+function startOutput(stdout: string): StartOutput {
+  const lines = stdout.split("\n");
+  // The document is printed indented: its last line is the one bare brace.
+  const end = lines.indexOf("}");
+  return {
+    note: lines[0] ?? "",
+    mine:
+      end === -1
+        ? null
+        : (JSON.parse(lines.slice(1, end + 1).join("\n")) as CollectionJson),
+    report: lines.slice(end + 1).filter((line) => line !== ""),
+  };
+}
+
 /**
- * Lay out `spec` as a tree, install the hooks there with this bin, and run
- * the SessionStart command line the way the harness does: through the
- * shell, from the project root, its input on standard input, with a
- * `tasks` on PATH that is this bin.
+ * Lay out `spec` as a tree and install the hooks there with this bin. What
+ * comes back runs the installed line of an event the way the harness does:
+ * through the shell, from the project root, the hook's input on standard
+ * input, with a `tasks` on PATH that is this bin, or one that answers as
+ * `older` says, the way a binary that does not know a command does.
  */
-async function sessionStart(
+async function installedHooks(
   name: string,
   spec: Parameters<typeof writeTree>[1],
   files: Record<string, string> = {},
-  /** Subcommands the `tasks` on PATH refuses, each with its exit code. */
-  refusing: Record<string, number> = {},
-): Promise<() => Promise<HookRun>> {
+  older: { refuses: string[] } = { refuses: [] },
+): Promise<
+  (event: string, session?: string) => Promise<BinResult & { tree: string }>
+> {
   const binDir = path.join(root, `${name}-path`);
   await fs.mkdir(binDir, { recursive: true });
-  const refusals = Object.entries(refusing)
-    .map(([subcommand, code]) => `[ "$1" = ${subcommand} ] && exit ${code}\n`)
+  const refusals = older.refuses
+    .map(
+      (subcommand) =>
+        `[ "$1" = ${subcommand} ] && { echo "error: unknown command" >&2; exit 2; }\n`,
+    )
     .join("");
   await fs.writeFile(
     path.join(binDir, "tasks"),
@@ -257,21 +277,26 @@ async function sessionStart(
   ) as {
     hooks: Record<string, Array<{ hooks: Array<{ command: string }> }>>;
   };
-  const command = settings.hooks["SessionStart"]![0]!.hooks[0]!.command;
 
-  return async () => {
-    const child = spawn("/bin/sh", ["-c", command], {
-      cwd: tree,
-      env: {
-        ...process.env,
-        PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
-        CLAUDE_ENV_FILE: path.join(tree, "claude-env"),
-        [ACTOR_ENV]: undefined,
-        [SESSION_ENV]: undefined,
+  return async (event, session = "hook-1") => {
+    const child = spawn(
+      "/bin/sh",
+      ["-c", settings.hooks[event]![0]!.hooks[0]!.command],
+      {
+        cwd: tree,
+        env: {
+          ...process.env,
+          PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
+          CLAUDE_ENV_FILE: path.join(tree, "claude-env"),
+          [ACTOR_ENV]: undefined,
+          [SESSION_ENV]: undefined,
+        },
+        stdio: ["pipe", "pipe", "pipe"],
       },
-      stdio: ["pipe", "pipe", "pipe"],
-    });
-    child.stdin.end('{"session_id":"hook-1","hook_event_name":"SessionStart"}');
+    );
+    child.stdin.end(
+      JSON.stringify({ session_id: session, hook_event_name: event }),
+    );
     const [stdout, stderr, code] = await Promise.all([
       collect(child.stdout),
       collect(child.stderr),
@@ -280,30 +305,17 @@ async function sessionStart(
         child.on("close", (exitCode) => resolve(exitCode));
       }),
     ]);
-    const lines = stdout.split("\n");
-    // The document is printed indented: its last line is the one bare brace.
-    const end = lines.indexOf("}");
-    return {
-      code,
-      stdout,
-      stderr,
-      note: lines[0] ?? "",
-      mine:
-        end === -1
-          ? null
-          : (JSON.parse(lines.slice(1, end + 1).join("\n")) as CollectionJson),
-      report: lines.slice(end + 1).filter((line) => line !== ""),
-    };
+    return { code, stdout, stderr, tree };
   };
 }
 
-describe("the SessionStart hook", () => {
-  const runnable = process.platform !== "win32" && hasProgram("jq");
+describe("the installed hooks", () => {
+  const runnable = process.platform !== "win32";
 
   it.skipIf(!runnable)(
-    "prints mine with the wait of an expected row, then the short report of check, which a second start does not run again",
+    "print at a session start what is on the agent, with the wait of an expected row, then the short report of the checks, which a second start does not run again",
     async () => {
-      const start = await sessionStart(
+      const run = await installedHooks(
         "hook-repo",
         {
           actors: { alice: null, agent: null },
@@ -335,18 +347,19 @@ for (const task of tasks) {
         },
       );
 
-      const first = await start();
+      const first = await run("SessionStart");
       expect({ code: first.code, stderr: first.stderr }).toEqual({
         code: 0,
         stderr: "",
       });
-      // The note names both commands, so the agent runs neither again.
-      expect(first.note).toMatch(
-        /^Your tasks in this tree \(tasks mine --json --fields \S+,waits\), the entry step: /,
+      const start = startOutput(first.stdout);
+      // The line names both commands, so the agent runs neither again.
+      expect(start.note).toMatch(
+        /^Your tasks in this tree \(tasks mine --json --fields \S+,waits\): the entry step, already run /,
       );
-      expect(first.note).toContain("tasks events check --every 12h --brief");
+      expect(start.note).toContain("tasks events check --every 12h --brief");
       // A step expected of the agent is on it, and the row names its event.
-      expect(first.mine!.tasks).toEqual([
+      expect(start.mine!.tasks).toEqual([
         expect.objectContaining({
           id: "pending",
           yours: "expected",
@@ -359,21 +372,22 @@ for (const task of tasks) {
         }),
       ]);
       // One line for the wait whose event has happened, a count for the rest.
-      expect(first.report).toEqual([
+      expect(start.report).toEqual([
         "merged: landing happened: merged as abc123 (#12)",
         "2 waits still open",
       ]);
 
       // A resume, a clear or a compaction starts the hook again: the same
       // report, and the project's command is not run a second time.
-      const second = await start();
-      expect(second.report).toEqual(first.report);
-      const tree = path.join(root, "hook-repo");
-      expect(await fs.readFile(path.join(tree, "check-runs.log"), "utf8")).toBe(
-        "ran\n",
-      );
+      const second = await run("SessionStart");
+      expect(startOutput(second.stdout).report).toEqual(start.report);
+      expect(
+        await fs.readFile(path.join(first.tree, "check-runs.log"), "utf8"),
+      ).toBe("ran\n");
       // The session is exported for every later command of the harness.
-      expect(await fs.readFile(path.join(tree, "claude-env"), "utf8")).toBe(
+      expect(
+        await fs.readFile(path.join(first.tree, "claude-env"), "utf8"),
+      ).toBe(
         "export TASKS_SESSION=hook-1\nexport TASKS_ACTOR=agent\n".repeat(2),
       );
     },
@@ -381,7 +395,7 @@ for (const task of tasks) {
   );
 
   it.skipIf(!runnable)(
-    "prints nothing after mine where no task waits, and in a tree that declares no events",
+    "print nothing after the document where no task waits, and in a tree that declares no events",
     async () => {
       for (const [name, spec] of [
         ["hook-quiet", { events: { landing: "merged" }, tasks: { free: {} } }],
@@ -390,62 +404,225 @@ for (const task of tasks) {
           { tasks: { change: { extra: { waits: { for: "landing" } } } } },
         ],
       ] as const) {
-        const run = await (await sessionStart(name, spec))();
+        const run = await (await installedHooks(name, spec))("SessionStart");
         expect({ name, code: run.code, stderr: run.stderr }).toEqual({
           name,
           code: 0,
           stderr: "",
         });
-        expect(run.note).toContain("tasks events check --every 12h --brief");
-        expect(run.mine!.tasks).toEqual([]);
-        expect(run.report).toEqual([]);
+        const start = startOutput(run.stdout);
+        expect(start.note).toContain("tasks events check --every 12h --brief");
+        expect(start.mine!.tasks).toEqual([]);
+        expect(start.report).toEqual([]);
       }
-    },
-    30_000,
-  );
-  it.skipIf(!runnable)(
-    "says so in one line where check itself cannot be run, since nothing below the document means nothing waits",
-    async () => {
-      const run = await (
-        await sessionStart(
-          "hook-broken-check",
-          {
-            events: { landing: "merged" },
-            tasks: { waiting: { waits: { for: "landing" } } },
-          },
-          {},
-          { events: 1 },
-        )
-      )();
-      expect({ code: run.code, stderr: run.stderr }).toEqual({
-        code: 0,
-        stderr: "",
-      });
-      expect(run.mine).not.toBeNull();
-      expect(run.report).toEqual([
-        "tasks events check --every 12h --brief could not be run here: run tasks events check to see why.",
-      ]);
     },
     30_000,
   );
 
   it.skipIf(!runnable)(
-    "prints nothing at all, and still exits 0, with a tasks on PATH that does not know its options",
+    "keep a claim live, refuse the end of a turn that leaves it without a resume point, and end the session",
     async () => {
-      // An older binary answers the hook's `mine` with a usage error.
-      const run = await (
-        await sessionStart(
-          "hook-older-binary",
-          { tasks: { free: {} } },
-          {},
-          { mine: 2, events: 2 },
-        )
-      )();
-      expect({
-        code: run.code,
-        stdout: run.stdout,
-        stderr: run.stderr,
-      }).toEqual({ code: 0, stdout: "", stderr: "" });
+      const run = await installedHooks("hook-turn", {
+        actors: { agent: null },
+        tasks: {
+          worked: {
+            status: "IN_PROGRESS",
+            claimed_by: "agent",
+            claimed_session: "hook-1",
+          },
+        },
+      });
+
+      const tool = await run("PostToolUse");
+      expect(tool).toMatchObject({ code: 0, stdout: "", stderr: "" });
+      const sessionFile = path.join(
+        tool.tree,
+        TASKS_DIRNAME,
+        ".locks",
+        "sessions",
+        "hook-1",
+      );
+      expect(await fs.readFile(sessionFile, "utf8")).toBe("");
+
+      // The command's exit 4 is the one thing the line turns into the
+      // harness's refusal, with the reason where the harness reads it.
+      const refused = await run("Stop");
+      expect(refused.code).toBe(2);
+      expect(refused.stdout).toBe("");
+      expect(refused.stderr).toContain(
+        "A claimed task has no state.md. Write its resume point (tasks state <task>)",
+      );
+      expect(refused.stderr).toContain('"id": "worked"');
+
+      await fs.writeFile(
+        path.join(tool.tree, TASKS_DIRNAME, "worked", "state.md"),
+        "## Done\n\nnothing yet\n",
+      );
+      expect(await run("Stop")).toMatchObject({ code: 0, stdout: "" });
+      // Another session's turn is not this claim's business.
+      expect(await run("Stop", "hook-2")).toMatchObject({ code: 0 });
+
+      const ended = await run("SessionEnd");
+      expect(ended).toMatchObject({ code: 0, stdout: "", stderr: "" });
+      expect(await fs.readFile(sessionFile, "utf8")).toBe("ended\n");
+    },
+    30_000,
+  );
+
+  it.skipIf(!runnable)(
+    "do nothing, and never refuse, with a tasks on PATH that does not know the command",
+    async () => {
+      // An older binary answers `hooks run` with a usage error, exit 2: the
+      // code the harness takes for a refusal at the end of a turn.
+      const run = await installedHooks(
+        "hook-older-binary",
+        {
+          actors: { agent: null },
+          tasks: {
+            worked: {
+              status: "IN_PROGRESS",
+              claimed_by: "agent",
+              claimed_session: "hook-1",
+            },
+          },
+        },
+        {},
+        { refuses: ["hooks"] },
+      );
+      for (const event of [
+        "SessionStart",
+        "PostToolUse",
+        "Stop",
+        "SessionEnd",
+      ]) {
+        const result = await run(event);
+        expect({ event, code: result.code, stdout: result.stdout }).toEqual({
+          event,
+          code: 0,
+          stdout: "",
+        });
+      }
+    },
+    30_000,
+  );
+});
+
+/* ------------------------------------------------------------------------ */
+/* The hooks an older version wrote, with this binary                       */
+/* ------------------------------------------------------------------------ */
+
+/** The hooks of 1.0.0, as it installed them: the logic in the line, and `jq`. */
+const HOOKS_OF_1_0_0 = {
+  SessionStart:
+    'sid=$(jq -r .session_id); [ -n "$CLAUDE_ENV_FILE" ] && printf \'export TASKS_SESSION=%s\\nexport TASKS_ACTOR=agent\\n\' "$sid" >> "$CLAUDE_ENV_FILE"; mine=$(TASKS_ACTOR=agent tasks mine --json --session "$sid" 2>/dev/null) && printf \'Your tasks (tasks mine --json). Resume a claimed task with tasks resume <id> before taking new work; a task only assigned to you is your inbox.\\n%s\\n\' "$mine"; exit 0',
+  PostToolUse:
+    'TASKS_ACTOR=agent tasks heartbeat --session "$(jq -r .session_id)" >/dev/null 2>&1; exit 0',
+  Stop: 'out=$(TASKS_ACTOR=agent tasks session-check --json --session "$(jq -r .session_id)" 2>/dev/null); code=$?; if [ "$code" -eq 4 ]; then printf \'A claimed task has no state.md. Write its resume point (tasks state <task>), or pause, hand off or finish it, before ending the turn:\\n%s\\n\' "$out" >&2; exit 2; fi; [ "$code" -eq 0 ] && printf \'%s\' "$out" | jq -c \'select(.warnings | length > 0) | {systemMessage: ([.warnings[].message] | join("\\n"))}\'; exit 0',
+  SessionEnd:
+    'TASKS_ACTOR=agent tasks session-end --session "$(jq -r .session_id)" >/dev/null 2>&1; exit 0',
+};
+
+describe("the hooks of an older version", () => {
+  const runnable = process.platform !== "win32" && hasProgram("jq");
+
+  it.skipIf(!runnable)(
+    "keep working with this binary, and carry its notice that they can be replaced",
+    async () => {
+      const binDir = path.join(root, "old-hooks-path");
+      await fs.mkdir(binDir, { recursive: true });
+      await fs.writeFile(
+        path.join(binDir, "tasks"),
+        `#!/bin/sh\nexec "${process.execPath}" "${bin}" "$@"\n`,
+        { mode: 0o755 },
+      );
+      const tree = path.join(root, "old-hooks-repo");
+      await writeTree(path.join(tree, TASKS_DIRNAME), {
+        actors: { agent: null },
+        tasks: {
+          worked: {
+            status: "IN_PROGRESS",
+            claimed_by: "agent",
+            claimed_session: "old-1",
+          },
+        },
+      });
+      await fs.mkdir(path.join(tree, ".claude"), { recursive: true });
+      await fs.writeFile(
+        path.join(tree, ".claude", "settings.json"),
+        JSON.stringify({
+          hooks: Object.fromEntries(
+            Object.entries(HOOKS_OF_1_0_0).map(([event, command]) => [
+              event,
+              [{ hooks: [{ type: "command", command }] }],
+            ]),
+          ),
+        }),
+      );
+      const run = async (event: keyof typeof HOOKS_OF_1_0_0) => {
+        const child = spawn("/bin/sh", ["-c", HOOKS_OF_1_0_0[event]], {
+          cwd: tree,
+          env: {
+            ...process.env,
+            PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
+            [ACTOR_ENV]: undefined,
+            [SESSION_ENV]: undefined,
+          },
+          stdio: ["pipe", "pipe", "pipe"],
+        });
+        child.stdin.end(JSON.stringify({ session_id: "old-1" }));
+        const [stdout, stderr, code] = await Promise.all([
+          collect(child.stdout),
+          collect(child.stderr),
+          new Promise<number | null>((resolve, reject) => {
+            child.on("error", reject);
+            child.on("close", (exitCode) => resolve(exitCode));
+          }),
+        ]);
+        return { code, stdout, stderr };
+      };
+
+      // The entry is printed as that hook always printed it, and the
+      // document now says, through it, what the project is to do once.
+      const start = await run("SessionStart");
+      expect(start.code).toBe(0);
+      const output = startOutput(start.stdout);
+      expect(output.note).toMatch(/^Your tasks \(tasks mine --json\)\./);
+      expect(output.mine!.tasks.map((task) => task.id)).toEqual(["worked"]);
+      expect(output.mine!.notices).toEqual([
+        expect.objectContaining({
+          kind: "hooks-outdated",
+          command: "tasks hooks install --force",
+        }),
+      ]);
+      expect(output.mine!.notices![0]!.message).toContain(
+        "(SessionStart, PostToolUse, Stop, SessionEnd)",
+      );
+
+      // The other three do what they did.
+      expect((await run("PostToolUse")).code).toBe(0);
+      const refused = await run("Stop");
+      expect(refused.code).toBe(2);
+      expect(refused.stderr).toContain("A claimed task has no state.md.");
+      expect((await run("SessionEnd")).code).toBe(0);
+
+      // Replaced once, for the actor they had, and nothing is left to say.
+      const replaced = await runBin([
+        "-C",
+        tree,
+        "hooks",
+        "install",
+        "--force",
+        "--json",
+      ]);
+      expect(JSON.parse(replaced.stdout)).toMatchObject({
+        installed: true,
+        actor: "agent",
+        written: ["SessionStart", "PostToolUse", "Stop", "SessionEnd"],
+      });
+      const mine = await runBin(["-C", tree, "mine", "--json"], {
+        env: { [ACTOR_ENV]: "agent" },
+      });
+      expect("notices" in (JSON.parse(mine.stdout) as object)).toBe(false);
     },
     30_000,
   );

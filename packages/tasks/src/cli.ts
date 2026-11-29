@@ -43,12 +43,9 @@ import {
   uiErr,
   writeErr,
 } from "./output.js";
+import { VERSION } from "./version.js";
 
-// Replaced at build time (tsup/vitest `define`) with the package.json version,
-// so `tasks -v` and the published version can never disagree.
-declare const __PKG_VERSION__: string;
-
-export const VERSION = __PKG_VERSION__;
+export { VERSION };
 
 export function buildCli(): Command {
   const program = new Command();

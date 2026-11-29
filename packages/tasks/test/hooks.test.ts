@@ -7,9 +7,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { HooksInstallJson } from "../src/commands/hooks.js";
 import {
-  SESSION_START_CHECK,
+  SESSION_START_CHECK_EVERY,
   SESSION_START_FIELDS,
-} from "../src/core/hooks.js";
+} from "../src/commands/hook-run.js";
 import { TASK_OBJECT_KEYS } from "../src/core/types.js";
 import { ExitCode } from "../src/errors.js";
 import type { CliResult, Sandbox } from "./helpers.js";
@@ -117,12 +117,32 @@ describe("hooks install", () => {
     expect(await sandbox.read(SETTINGS)).toBe(`${text}\n`);
   });
 
-  it("prints on SessionStart keys mine accepts, so the hook never goes silent", async () => {
-    // A name `--fields` refuses makes `mine` exit 2, and the hook prints nothing.
-    const [entry] = await documented("SessionStart");
-    const fields = /--fields (\S+)/.exec(entry!.hooks[0]!.command)?.at(1);
-    expect(fields).toBe(SESSION_START_FIELDS);
-    for (const field of SESSION_START_FIELDS.split(",")) {
+  it("writes one command for each event, the same in every release, and guards its exit code", async () => {
+    for (const event of EVENTS) {
+      const entries = await documented(event);
+      // One entry, one command: what the hook does is the CLI's to say.
+      expect(entries, event).toHaveLength(1);
+      expect(entries[0]!.hooks, event).toHaveLength(1);
+      const line = entries[0]!.hooks[0]!.command;
+      const run = `TASKS_ACTOR=agent tasks hooks run ${event}`;
+      // Every line ends in success: a tasks that does not know the command
+      // answers with a usage error, exit 2, which the harness would take
+      // for a refusal. Only the end of a turn may refuse, and only on the
+      // command's own signal.
+      expect(line, event).toBe(
+        event === "Stop"
+          ? `${run}; [ $? -eq 4 ] && exit 2; exit 0`
+          : `${run}; exit 0`,
+      );
+      expect(line).not.toContain("jq");
+    }
+    expect((await documented("SessionEnd"))[0]!.hooks[0]!.timeout).toBe(10);
+  });
+
+  it("prints at a session start keys that mine accepts in every tree", async () => {
+    expect(SESSION_START_FIELDS).toContain("waits");
+    expect(SESSION_START_CHECK_EVERY).toBe("12h");
+    for (const field of SESSION_START_FIELDS) {
       expect(TASK_OBJECT_KEYS).toContain(field);
     }
     sandbox = await treeSandbox({});
@@ -130,42 +150,9 @@ describe("hooks install", () => {
       "mine",
       "--json",
       "--fields",
-      SESSION_START_FIELDS,
+      SESSION_START_FIELDS.join(","),
     );
     expect(result.code).toBe(ExitCode.Success);
-  });
-
-  it("runs check after mine on SessionStart, in one command line, and names both in its note", async () => {
-    const entries = await documented("SessionStart");
-    // The harness takes one tasks hook for an event: one entry, one command.
-    expect(entries).toHaveLength(1);
-    expect(entries[0]!.hooks).toHaveLength(1);
-    const line = entries[0]!.hooks[0]!.command;
-    expect(SESSION_START_FIELDS.split(",")).toContain("waits");
-    expect(SESSION_START_CHECK).toBe("events check --every 12h --brief");
-
-    // `mine` first, with the note, and only where it answered: then what
-    // `check` printed, nothing when it printed nothing, and a line saying so
-    // when it could not be run. The hook never fails the session start.
-    expect(line).toContain(
-      `; mine=$(TASKS_ACTOR=agent tasks mine --json --fields ${SESSION_START_FIELDS} --session "$sid" 2>/dev/null) && { printf '`,
-    );
-    expect(
-      line.endsWith(
-        String.raw`\n%s\n' "$mine"; checks=$(TASKS_ACTOR=agent tasks ${SESSION_START_CHECK} 2>/dev/null) || checks='tasks ${SESSION_START_CHECK} could not be run here: run tasks events check to see why.'; [ -n "$checks" ] && printf '%s\n' "$checks"; }; exit 0`,
-      ),
-    ).toBe(true);
-
-    // The note is spliced into a single-quoted printf format.
-    const note = /printf '(Your tasks in this tree [^']*)\\n%s\\n' "\$mine"/
-      .exec(line)
-      ?.at(1);
-    expect(note).toBeDefined();
-    expect(note).not.toContain("%");
-    expect(note).toContain(
-      `(tasks mine --json --fields ${SESSION_START_FIELDS})`,
-    );
-    expect(note).toContain(`tasks ${SESSION_START_CHECK}`);
   });
 
   it("creates .claude/settings.json with the four events, and says so", async () => {
@@ -680,7 +667,7 @@ describe("hooks", () => {
       });
       expect(result.stdout).toBe("");
       expect(plain(result.stderr)).toContain(
-        "hooks needs a subcommand: hooks install.",
+        "hooks needs a subcommand: hooks install or hooks run.",
       );
     }
     // A group declares no --json, so the parser refuses it: exit 2 as well.

@@ -186,7 +186,7 @@ Two options change it, written into the line:
 | Option                | Effect                                                                                  |
 | --------------------- | --------------------------------------------------------------------------------------- |
 | `--no-check`          | Leave the report of `tasks events check` out: no command of the project runs at a session start. The line above the output says that the hook's configuration left the checks out, and the agent runs `tasks events check` itself before it acts on a task that waits for an outside event. |
-| `--check-every <age>` | Keep to a check's last run while it is younger than `<age>` instead of twelve hours; the line above the output names it. An age that does not read is a usage error, which the line's `exit 0` keeps from the harness. |
+| `--check-every <age>` | Keep to a check's last run while it is younger than `<age>` instead of twelve hours; the line above the output names it in the largest unit that holds it whole (`60m` as `1h`). An age that does not read is a usage error, which the line's `exit 0` keeps from the harness. |
 
 <Callout type="warn" title="A check is code of the repository">
   An event's `check` is a command `config.yml` names, and this hook runs it at session

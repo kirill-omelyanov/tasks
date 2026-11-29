@@ -627,6 +627,79 @@ describe("what a session start has room for", () => {
       "1 wait still open",
     ]);
   });
+
+  it("names the age it read, not the text typed, and stays inside the budget whatever was typed", async () => {
+    sandbox = await tree({ actors: { agent: null }, tasks: {} });
+    const typed = `${"0".repeat(10_000)}1h`;
+    const result = await hook(
+      sandbox,
+      "SessionStart",
+      { session_id: "s1" },
+      { argv: ["--check-every", typed, "--json"] },
+    );
+    expect(result.code).toBe(0);
+    const context = result.json<{
+      hookSpecificOutput: { additionalContext: string };
+    }>().hookSpecificOutput.additionalContext;
+    expect(context.length).toBeLessThanOrEqual(SESSION_START_BUDGET);
+    expect(context).toContain("tasks events check --every 1h --brief");
+    expect(context).not.toContain("00");
+    // The largest unit that holds the age whole.
+    for (const [given, named] of [
+      ["60m", "1h"],
+      ["90m", "90m"],
+      ["48h", "2d"],
+      ["14d", "2w"],
+    ]) {
+      await sandbox.cleanup();
+      sandbox = await tree({ actors: { agent: null }, tasks: {} });
+      const start = await hook(
+        sandbox,
+        "SessionStart",
+        { session_id: "s1" },
+        { argv: ["--check-every", given!] },
+      );
+      expect(start.stdout, given).toContain(`--every ${named} --brief`);
+    }
+  });
+
+  it("cuts a last entry by characters, never inside one, and keeps the whole output inside the budget", async () => {
+    const tasks: TreeSpec["tasks"] = {};
+    // The 160th character of each entry's text is one of two UTF-16 units.
+    const text = `${"a".repeat(154)}${"\u{1F600}".repeat(200)}`;
+    for (let at = 0; at < 40; at += 1) {
+      tasks[`inbox/item-${String(at).padStart(2, "0")}`] = {
+        assignee: "agent",
+        log: `## ${FIXTURE_TIME} alice\nnote\n${text}\n`,
+      };
+    }
+    sandbox = await tree({ ...TREE, tasks: { ...TREE.tasks, ...tasks } });
+    const result = await hook(
+      sandbox,
+      "SessionStart",
+      { session_id: "s1" },
+      { argv: ["--json"] },
+    );
+    expect(result.code).toBe(0);
+    // No lone half of a pair, escaped or not, in what the harness reads.
+    expect(result.stdout).not.toMatch(/\\ud83d(?!\\ude00)/i);
+    const context = result.json<{
+      hookSpecificOutput: { additionalContext: string };
+    }>().hookSpecificOutput.additionalContext;
+    expect(context.length).toBeLessThanOrEqual(SESSION_START_BUDGET);
+    const lone =
+      /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+    expect(lone.test(context)).toBe(false);
+    const { document } = parts(context);
+    const cut = document.tasks
+      .map((task) => (task.last_entry as { text: string } | null)?.text ?? "")
+      .filter((entry) => entry.endsWith("…"));
+    expect(cut.length).toBeGreaterThan(0);
+    for (const entry of cut) {
+      expect(Array.from(entry)).toHaveLength(161);
+      expect(entry).toContain("\u{1F600}…");
+    }
+  });
 });
 
 describe("hooks run PostToolUse", () => {

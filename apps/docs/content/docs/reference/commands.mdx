@@ -280,7 +280,7 @@ standard input, takes the session from its `session_id`, and does the event's wo
 | Option                | Effect                                                                                  |
 | --------------------- | --------------------------------------------------------------------------------------- |
 | `--no-check`          | `SessionStart`: leave the report of `tasks events check` out, so that no command of the project runs. The line above the output says that the hook's configuration left the checks of events out and that `tasks events check` runs them. |
-| `--check-every <age>` | `SessionStart`: keep to a check's last run while it is younger than this (default `12h`); the line above the output names it. |
+| `--check-every <age>` | `SessionStart`: keep to a check's last run while it is younger than this (default `12h`); the line above the output names it in the largest unit that holds it whole (`60m` as `1h`). |
 | `--json`              | Answer in Claude Code's JSON output form and exit `0`: `hookSpecificOutput.additionalContext` for a session start, `decision: "block"` with its `reason` for a refused turn's end, `systemMessage` for a warning, `{}` when there is nothing to say. |
 
 A hook never fails a session. Where there is no tree, where the tree is one this version

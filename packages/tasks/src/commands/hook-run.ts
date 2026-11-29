@@ -3,14 +3,14 @@ import fs from "node:fs/promises";
 import type { Command } from "commander";
 
 import { globalOptions, openContext } from "../context.js";
-import { checkTree } from "../core/check.js";
+import { checkTree, cutPoints } from "../core/check.js";
 import type { DerivedTask } from "../core/derive.js";
 import { pickFields } from "../core/fields.js";
 import type { HookEvent } from "../core/hooks.js";
 import { compareIds } from "../core/ids.js";
 import { setupNotices } from "../core/notices.js";
 import { sessionCheck, sessionEnd } from "../core/sessions.js";
-import { parseDuration } from "../core/time.js";
+import { durationText, parseDuration } from "../core/time.js";
 import { ACTOR_ENV, ACTOR_PATTERN, SESSION_ENV } from "../core/types.js";
 import { ExitCode } from "../errors.js";
 import { emitJson, renderCheckBrief, writeErr, writeOut } from "../output.js";
@@ -166,11 +166,13 @@ function withShortEntry(
   const entry = task.last_entry;
   if (typeof entry !== "object" || entry === null) return task;
   const text = (entry as Record<string, unknown>).text;
-  if (typeof text !== "string" || text.length <= SHORT_ENTRY) return task;
-  return {
-    ...task,
-    last_entry: { ...entry, text: `${text.slice(0, SHORT_ENTRY)}…` },
-  };
+  if (typeof text !== "string") return task;
+  // Cut by code points: a cut inside a surrogate pair would leave half a
+  // character, which no JSON reader takes back as text.
+  const short = cutPoints(text, SHORT_ENTRY + 1);
+  return short === text
+    ? task
+    : { ...task, last_entry: { ...entry, text: short } };
 }
 
 /**
@@ -400,17 +402,25 @@ async function sessionStart(
     ),
     ...(notices.length > 0 ? { notices } : {}),
   };
-  const fitted = fitDocument(document, room);
-  const out = [
-    note,
-    fitted.text,
-    ...(fitted.left > 0 ? [moreTasks(fitted.left)] : []),
-    ...SIDE_LISTS.flatMap((key) =>
-      fitted.omitted[key] > 0 ? [moreOf(key, fitted.omitted[key])] : [],
-    ),
-    ...report,
-  ];
-  const context = out.join("\n");
+  const render = (room: number): string => {
+    const fitted = fitDocument(document, room);
+    return [
+      note,
+      fitted.text,
+      ...(fitted.left > 0 ? [moreTasks(fitted.left)] : []),
+      ...SIDE_LISTS.flatMap((key) =>
+        fitted.omitted[key] > 0 ? [moreOf(key, fitted.omitted[key])] : [],
+      ),
+      ...report,
+    ].join("\n");
+  };
+  // The budget holds for the text as printed, every line counted: what the
+  // estimate above missed is taken from the document's room until it fits.
+  let context = render(room);
+  for (let left = room; context.length > SESSION_START_BUDGET && left > 0; ) {
+    left = Math.max(0, left - (context.length - SESSION_START_BUDGET));
+    context = render(left);
+  }
   if (json) {
     emitJson({
       hookSpecificOutput: {
@@ -483,8 +493,13 @@ export async function runHook(
   const json = globalOptions(command).json === true;
   // A line that gives a bad age is a usage error before anything is done:
   // the installed line ends in `exit 0`, so no harness is troubled by it.
-  const text = options.checkEvery ?? SESSION_START_CHECK_EVERY;
-  const age: Age = { text, ms: parseDuration(text, "--check-every") };
+  // The age is named as it was read, not as it was typed: canonical, and
+  // as short as the value allows.
+  const ms = parseDuration(
+    options.checkEvery ?? SESSION_START_CHECK_EVERY,
+    "--check-every",
+  );
+  const age: Age = { text: durationText(ms), ms };
   const session = sessionOf(await readInput());
   // A hook whose input names no session acts for no session: it does
   // nothing, so that it neither speaks for nor refuses a session it cannot

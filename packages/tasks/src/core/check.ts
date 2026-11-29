@@ -78,9 +78,19 @@ const QUOTED_KEPT = 80;
  * counted among them.
  */
 function oneLine(raw: string, limit: number): string {
-  const text = stripVTControlCharacters(raw)
-    .replace(/\p{Cc}/gu, " ")
-    .trim();
+  return cutPoints(
+    stripVTControlCharacters(raw)
+      .replace(/\p{Cc}/gu, " ")
+      .trim(),
+    limit,
+  );
+}
+
+/**
+ * `text` in at most `limit` code points, the ellipsis of a cut counted among
+ * them: a cut never splits a character in two halves of a surrogate pair.
+ */
+export function cutPoints(text: string, limit: number): string {
   const points = Array.from(text);
   return points.length <= limit
     ? text

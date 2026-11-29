@@ -101,6 +101,19 @@ export function parseDuration(arg: string, flag: string): number {
   return span;
 }
 
+/**
+ * A duration `parseDuration` read, spelled canonically: in the largest unit
+ * that holds it whole, without leading zeroes (`000…01h` and `60m` are
+ * `1h`). Never longer than a safe integer and its unit.
+ */
+export function durationText(ms: number): string {
+  for (const unit of ["w", "d", "h"] as const) {
+    if (ms > 0 && ms % UNIT_MS[unit]! === 0)
+      return `${ms / UNIT_MS[unit]!}${unit}`;
+  }
+  return `${Math.round(ms / MINUTE_MS)}m`;
+}
+
 /** The canonical timestamp `days` days before `now`. */
 export function daysBefore(days: number, now: Date = new Date()): string {
   return formatIso(new Date(now.getTime() - days * UNIT_MS["d"]!));

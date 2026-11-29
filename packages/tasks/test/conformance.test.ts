@@ -1635,14 +1635,17 @@ describe("Self-checking", () => {
             waits: { for: "landing", by: "alice" },
           },
           "epic/part": {},
+          // A leaf that nothing but its wait keeps from being ready.
+          leaf: { waits: { for: "landing" } },
         },
       });
       const s1 = s.session("s1");
-      // Nothing is ready: not the waiting task, not what lies beneath it.
+      // Nothing is ready: not the waiting tasks, not what lies beneath them.
       expect(ids(success<CollectionJson>(await s1("ready", "--json")))).toEqual(
         [],
       );
       expect((await s1("claim", "--next", "--json")).code).toBe(3);
+      expect((await frontmatterOf(s, "leaf")).status).toBe("TODO");
       expect(refusal(await s1("claim", "epic/part", "--json"))).toMatchObject({
         code: 4,
         kind: "held",

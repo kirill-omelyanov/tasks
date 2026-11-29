@@ -72,13 +72,18 @@ const QUOTED_KEPT = 80;
 /**
  * What a command wrote, as one line of text a report may carry: without
  * colour codes and control characters, so that nothing a check prints can
- * move a cursor or repaint a screen, and no longer than `limit`.
+ * move a cursor or repaint a screen, and no longer than `limit` characters
+ * (code points, so that a cut never splits one), the ellipsis of a cut
+ * counted among them.
  */
 function oneLine(raw: string, limit: number): string {
   const text = stripVTControlCharacters(raw)
     .replace(/\p{Cc}/gu, " ")
     .trim();
-  return text.length <= limit ? text : `${text.slice(0, limit)}…`;
+  const points = Array.from(text);
+  return points.length <= limit
+    ? text
+    : `${points.slice(0, limit - 1).join("")}…`;
 }
 
 /** The signals that end this process, which must then stop the command too. */

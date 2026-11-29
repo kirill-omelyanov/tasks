@@ -735,7 +735,7 @@ describe("what a check may not do to the report", () => {
     );
     const long = await report(agent("events", "check", "--json"));
     expect(long.events[0]!.check!.failure!.message).toBe(
-      `line 1 of its output names "<html>${"x".repeat(74)}…", which is not a task that waits for landing`,
+      `line 1 of its output names "<html>${"x".repeat(73)}…", which is not a task that waits for landing`,
     );
     // The short form, which a session start prints, stays a line.
     const brief = await agent("events", "check", "--every", "12h", "--brief");
@@ -752,7 +752,32 @@ describe("what a check may not do to the report", () => {
     );
     const [merged] = result.events[0]!.waiting;
     expect(merged!.happened).toBe(true);
-    expect(merged!.evidence).toBe(`merged as ${"a".repeat(390)}…`);
+    expect(merged!.evidence).toBe(`merged as ${"a".repeat(389)}…`);
+  });
+
+  it("cuts at a character, never inside one, with the ellipsis inside the limit", async () => {
+    // The emoji is two UTF-16 units: a cut between them would leave half
+    // of it, which no text can show.
+    sandbox = await checked(
+      TREE,
+      check(
+        `console.log("merged\\t" + "a".repeat(398) + "\u{1F600}\u{1F600} more text");
+console.log("pending\\t<" + "\u{1F600}".repeat(398) + "x");`,
+      ),
+    );
+    const agent = as(sandbox, "agent");
+    const result = await report(agent("events", "check", "--json"));
+    const [merged, pending] = result.events[0]!.waiting;
+    expect(merged!.evidence).toBe(`${"a".repeat(398)}\u{1F600}…`);
+    expect([...merged!.evidence!]).toHaveLength(400);
+    // Exactly 400 characters are kept whole, however many units they take.
+    expect(pending!.evidence).toBe(`<${"\u{1F600}".repeat(398)}x`);
+
+    await sandbox.write(SCRIPT, check(`console.log("\u{1F600}".repeat(100));`));
+    const quoted = await report(agent("events", "check", "--json"));
+    expect(quoted.events[0]!.check!.failure!.message).toBe(
+      `line 1 of its output names "${"\u{1F600}".repeat(79)}…", which is not a task that waits for landing`,
+    );
   });
 });
 

@@ -542,7 +542,7 @@ standard input as a JSON array of [task objects](/docs/reference/json-contract#t
 so it reads each task's `waits` and the project's own keys under `custom_fields`. It prints
 one line for each task whose event has happened: the task id, a tab, the evidence in one
 line (colour codes and control characters are left out of it, and what runs past 400
-characters is cut). A task it does not print is still waiting. A project that works through pull requests
+characters is cut to 399 and an ellipsis). A task it does not print is still waiting. A project that works through pull requests
 and records each one with `tasks set <task> pr=12` might check `landing` like this:
 
 ```sh

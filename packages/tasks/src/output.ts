@@ -1666,12 +1666,14 @@ export function renderLogOneline(
         ]),
     entry.text.split("\n")[0] ?? "",
   ]);
+  // The text gives way down to a lone ellipsis; the id is never cut, so a
+  // line runs over only when the columns before the text are wider alone.
   const text = rows[0]!.length - 1;
   return aligned(
     rows,
     options.width === undefined || options.width === null
       ? undefined
-      : { width: options.width, shrink: [{ column: text, floor: 8 }] },
+      : { width: options.width, shrink: [{ column: text, floor: 1 }] },
   );
 }
 

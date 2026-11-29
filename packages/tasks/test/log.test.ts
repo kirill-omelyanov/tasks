@@ -608,6 +608,32 @@ describe("log --oneline", () => {
     }
   });
 
+  it("cuts the text down to a lone ellipsis while the id fits, and only then runs over", async () => {
+    async function line(id: string): Promise<string> {
+      await sandbox?.cleanup();
+      const s = await box({
+        tasks: { [id]: { log: entry(ago(90), "tester", LONG) } },
+      });
+      const listed = await asTerminal({ stdout: 80 }, () =>
+        s.run("log", "--since", "1d", "--oneline"),
+      );
+      return stripVTControlCharacters(listed.stdout).trimEnd();
+    }
+    // 1h, tester and a 61-character id leave five columns to the text.
+    const id = `${"a".repeat(30)}/${"b".repeat(30)}`;
+    const fits = await line(id);
+    expect(fits).toBe(`1h  tester  ${id}  ${LONG.slice(0, 4)}…`);
+    expect(fits.length).toBe(80);
+    // One column: the ellipsis alone, and the line still fits.
+    const tight = `${"a".repeat(30)}/${"b".repeat(34)}`;
+    expect(await line(tight)).toBe(`1h  tester  ${tight}  …`);
+    // The id is never cut: a line whose rest alone is wider runs over.
+    const longer = `${"a".repeat(30)}/${"c".repeat(44)}`;
+    const over = await line(longer);
+    expect(over).toBe(`1h  tester  ${longer}  …`);
+    expect(over.length).toBeGreaterThan(80);
+  });
+
   it("leaves the task out of one task's log, and marks an archived entry in a listing", async () => {
     const s = await day();
     const one = await s.run(

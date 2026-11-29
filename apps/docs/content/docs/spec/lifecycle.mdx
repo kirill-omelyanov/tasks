@@ -172,8 +172,8 @@ authorization and logging rules. No other transitions exist.
 - **`pause` without a `state.md`** MUST be refused with a conflict that names the missing file;
   this is the mechanism that guarantees a resume point.
 - **`claim --next`** takes, under the tree lock, the first task of the caller's ready set — in
-  ready order, within `--scope` when given and otherwise within the configured `scope` — and
-  claims it in the same operation, so that
+  ready order, within `--scope` when given and otherwise within the configured `scope` as the
+  configuration is under that lock — and claims it in the same operation, so that
   several agents reading one list do not race for its head. It fails as *not found* when the set
   is empty.
 

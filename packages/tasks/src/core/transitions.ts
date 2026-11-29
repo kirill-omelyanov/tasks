@@ -271,6 +271,12 @@ const ENDS_WAIT: ReadonlySet<TransitionCommand> = new Set([
 const NEXT_ROUNDS = 3;
 
 /**
+ * What a `claim --next` candidate's lock answers when the configured scope
+ * in force there is not the one the round chose its candidates under.
+ */
+const RESCOPED = Symbol("rescoped");
+
+/**
  * The claim fields of an unclaimed task. Exported for `move`, whose defer
  * under a `BACKLOG` parent clears claims as the cascade does.
  */
@@ -445,22 +451,43 @@ export function priority(
  * lock before it is claimed: a candidate another agent took meanwhile is no
  * longer ready there, and the next one is tried. That is what hands every
  * agent of a crowd a different task. Nothing to take is *not found*.
+ *
+ * A configured scope is the local `config.yml`'s, which may change while a
+ * candidate waits for its lock: inside that lock it is read as it is then
+ * (the local tree re-read there, or the local configuration a write into a
+ * listed project is decided by), and when it is no longer the scope the
+ * candidates were chosen under, the round is abandoned and the next one
+ * chooses under the scope in force. `--scope` and `--all` are not
+ * configuration and stand.
  */
 export async function claimNext(
   context: CommandContext,
   options: ClaimNextOptions = {},
 ): Promise<TransitionResult> {
   const prepared = prepare("claim", options, undefined);
-  const scope = resolveScope(context, {
+  const configured =
+    (options.scope === undefined || options.scope === null) &&
+    options.all !== true;
+  let scope = resolveScope(context, {
     scope: options.scope ?? undefined,
     all: options.all,
   });
   const source = snapshotFromContext(context);
   const { actor, session } = context.identity;
-  const local = options.local === true || scope !== null;
+  let local = options.local === true || scope !== null;
 
   for (let round = 0; round < NEXT_ROUNDS; round += 1) {
-    if (round > 0) await reloadAll(context, local);
+    if (round > 0) {
+      // The local tree first: its config.yml decides the scope, and the
+      // scope whether the listed trees are read at all.
+      await context.projects.reload(context.projects.local);
+      if (configured) {
+        scope = resolveScope(context, {});
+        local = options.local === true || scope !== null;
+      }
+      if (!local) await reloadListed(context);
+      context.gates.invalidate();
+    }
     const owners = new Map<DerivedTask, LoadedTree>();
     const now = new Date();
     for (const view of await snapshotAll(source, actor, {
@@ -481,7 +508,11 @@ export async function claimNext(
     for (const candidate of candidates) {
       const load = owners.get(candidate)!;
       const id = candidate.snapshot.task.id;
+      const chosenUnder = scope;
       const outcome = await withMutation(context, load, async (fresh) => {
+        if (configured && fresh.localConfig.scope !== chosenUnder) {
+          return RESCOPED;
+        }
         const { derived } = await snapshotTree(
           source,
           fresh.load,
@@ -491,6 +522,7 @@ export async function claimNext(
         if (derived.get(id)?.derived.ready !== true) return null;
         return decide(new Run(context, fresh, prepared), id);
       });
+      if (outcome === RESCOPED) break;
       if (outcome !== null) return finish(context, load, outcome);
     }
   }
@@ -663,16 +695,10 @@ async function locate(
   };
 }
 
-/** Re-read every tree a `claim --next` round spans. */
-async function reloadAll(
-  context: CommandContext,
-  local: boolean,
-): Promise<void> {
-  const loads = local
-    ? [context.projects.local]
-    : await context.projects.writableTrees();
-  for (const load of loads) await context.projects.reload(load);
-  context.gates.invalidate();
+/** Re-read the listed trees a `claim --next` round spans. */
+async function reloadListed(context: CommandContext): Promise<void> {
+  const [, ...listed] = await context.projects.writableTrees();
+  for (const load of listed) await context.projects.reload(load);
 }
 
 /* ------------------------------------------------------------------------ */

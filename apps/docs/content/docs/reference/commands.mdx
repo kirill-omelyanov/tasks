@@ -1033,6 +1033,8 @@ refused for a live or unknown claim (`authorization`), and for your own claim in
 session (`already-claimed`).
 
 `--next` decides under the tree lock, so agents running it at once get different tasks.
+The configured scope is read there too: one changed while the command waited for the lock
+decides what it takes, and takes listed projects out when it comes into force.
 It fails with exit `3` when nothing is ready, and, as `ready` does, when `--scope` names no
 task or group of the local tree: a mistyped scope claims nothing, in no tree. When the
 claimed task has open descendants, the result reports how many it now holds (`holds`).

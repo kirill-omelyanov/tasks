@@ -387,47 +387,106 @@ describe("tasks events check --every", () => {
   });
 
   it("runs again for a wait set since the last run, or ended and set again", async () => {
-    sandbox = await checked();
-    const agent = as(sandbox, "agent");
-    await report(agent("events", "check", "--every", "12h", "--json"));
-    expect(await runs(sandbox)).toBe(1);
+    // Each wait is set a second before the run that answers for it.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-28T10:00:00.100Z"));
+    const tick = (seconds: number) =>
+      vi.setSystemTime(
+        new Date(Date.parse("2026-11-28T10:00:00.100Z") + seconds * 1000),
+      );
+    try {
+      sandbox = await checked();
+      const agent = as(sandbox, "agent");
+      await report(agent("events", "check", "--every", "12h", "--json"));
+      expect(await runs(sandbox)).toBe(1);
 
-    // A third task starts to wait: the kept run says nothing of it.
-    expect(
-      (await agent("wait", "free", "landing", "-m", "ready for commit")).code,
-    ).toBe(0);
-    const third = await report(
-      agent("events", "check", "--every", "12h", "--json"),
-    );
-    expect(await runs(sandbox)).toBe(2);
-    expect(third.events[0]!.check!.fresh).toBe(true);
-    expect(verdicts(third).map(([, id]) => id)).toEqual([
-      "merged",
-      "pending",
-      "free",
-      "asked",
-    ]);
-    await report(agent("events", "check", "--every", "12h", "--json"));
-    expect(await runs(sandbox)).toBe(2);
+      // A third task starts to wait: the kept run says nothing of it.
+      expect(
+        (await agent("wait", "free", "landing", "-m", "ready for commit")).code,
+      ).toBe(0);
+      tick(1);
+      const third = await report(
+        agent("events", "check", "--every", "12h", "--json"),
+      );
+      expect(await runs(sandbox)).toBe(2);
+      expect(third.events[0]!.check!.fresh).toBe(true);
+      expect(verdicts(third).map(([, id]) => id)).toEqual([
+        "merged",
+        "pending",
+        "free",
+        "asked",
+      ]);
+      await report(agent("events", "check", "--every", "12h", "--json"));
+      expect(await runs(sandbox)).toBe(2);
 
-    // The same task and the same event, and another wait: its `since` differs.
-    await agent("unwait", "pending", "-m", "alice: needs another round");
-    await agent("wait", "pending", "landing", "--by", "alice", "-m", "again");
-    await report(agent("events", "check", "--every", "12h", "--json"));
-    expect(await runs(sandbox)).toBe(3);
+      // The same task and the same event, and another wait: its `since` differs.
+      await agent("unwait", "pending", "-m", "alice: needs another round");
+      await agent("wait", "pending", "landing", "--by", "alice", "-m", "again");
+      tick(2);
+      await report(agent("events", "check", "--every", "12h", "--json"));
+      expect(await runs(sandbox)).toBe(3);
 
-    // A wait that ended asks for nothing: the kept run still covers the rest.
-    await agent("unwait", "free", "-m", "alice: dropped");
-    const fewer = await report(
-      agent("events", "check", "--every", "12h", "--json"),
-    );
-    expect(await runs(sandbox)).toBe(3);
-    expect(fewer.events[0]!.check!.fresh).toBe(false);
-    expect(verdicts(fewer).map(([, id]) => id)).toEqual([
-      "merged",
-      "pending",
-      "asked",
-    ]);
+      // A wait that ended asks for nothing: the kept run still covers the rest.
+      await agent("unwait", "free", "-m", "alice: dropped");
+      const fewer = await report(
+        agent("events", "check", "--every", "12h", "--json"),
+      );
+      expect(await runs(sandbox)).toBe(3);
+      expect(fewer.events[0]!.check!.fresh).toBe(false);
+      expect(verdicts(fewer).map(([, id]) => id)).toEqual([
+        "merged",
+        "pending",
+        "asked",
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("runs again for a wait set in the second of the last run: it may be another wait", async () => {
+    // Timestamps carry seconds: a wait ended and set again within the
+    // second of a run has the `since` of the wait that run answered for.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-28T10:00:00.100Z"));
+    try {
+      sandbox = await checked(
+        TREE,
+        check(`if (fs.existsSync("round")) console.log("free\\tfirst round");`),
+      );
+      const agent = as(sandbox, "agent");
+      await sandbox.write("round", "");
+      expect((await agent("wait", "free", "landing")).code).toBe(0);
+      const first = await report(agent("events", "check", "--json"));
+      expect(verdicts(first)).toContainEqual([
+        "landing",
+        "free",
+        true,
+        "first round",
+      ]);
+      expect((await agent("unwait", "free", "-m", "round ended")).code).toBe(0);
+      await fs.rm(path.join(sandbox.dir, "round"));
+      expect((await agent("wait", "free", "landing")).code).toBe(0);
+
+      const second = await report(
+        agent("events", "check", "--every", "12h", "--json"),
+      );
+      expect(await runs(sandbox)).toBe(2);
+      expect(second.events[0]!.check!.fresh).toBe(true);
+      expect(verdicts(second)).toContainEqual(["landing", "free", false, null]);
+
+      // A second later the run stands for the waits set before it.
+      vi.setSystemTime(new Date("2026-11-28T10:00:01.100Z"));
+      const kept = await report(
+        agent("events", "check", "--every", "12h", "--json"),
+      );
+      expect(await runs(sandbox)).toBe(3);
+      vi.setSystemTime(new Date("2026-11-28T10:00:02.100Z"));
+      await report(agent("events", "check", "--every", "12h", "--json"));
+      expect(await runs(sandbox)).toBe(3);
+      expect(kept.events[0]!.check!.fresh).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("runs every command when the option is absent, and keeps what each run said", async () => {

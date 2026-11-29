@@ -267,7 +267,8 @@ waits for its event now; the results kept from that run are then reported. An im
 that offers it keeps under `.locks/` ([Directory layout](/docs/spec/layout)) the last run of
 each event's command: when it ran, whether it failed, and its result for each task, by the
 task's id and the `since` of its wait. A wait set after that run, or ended and set again, is
-not covered and forces a run. A failed run is kept too and reported as failed until the
+not covered and forces a run; timestamps carry seconds, so a wait whose `since` is not earlier
+than the run counts as set after it. A failed run is kept too and reported as failed until the
 interval has passed, so that a check that hangs or cannot reach its source costs its time once
 in an interval and not at every session start. Without the option every command runs. What is
 kept spares a run and holds no truth, as nothing outside the committed tree does

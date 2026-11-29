@@ -597,11 +597,17 @@ async function resultsOf(
   ) {
     const results = new Map(kept.results.map((result) => [result.id, result]));
     // A run that concluded stands for the waits it covered and no others:
-    // one set since, or ended and set again, calls for a new run. A failed
-    // run concluded nothing and is not repeated within the interval: a
-    // check that hangs or cannot reach its source costs its time once.
+    // one set since, or ended and set again, calls for a new run. Times
+    // carry seconds, so a wait whose `since` is not earlier than the run's
+    // second counts as set after it: it may be another wait of the same
+    // `since`. A failed run concluded nothing and is not repeated within
+    // the interval: a check that hangs or cannot reach its source costs its
+    // time once.
+    const ranSecond = Math.floor(Date.parse(kept.ran) / 1000);
     const covers = rows.every(
-      (d) => results.get(d.json.id)?.since === sinceOf(d),
+      (d) =>
+        results.get(d.json.id)?.since === sinceOf(d) &&
+        Math.floor(Date.parse(sinceOf(d)) / 1000) < ranSecond,
     );
     if (kept.failure !== null || covers) {
       return {

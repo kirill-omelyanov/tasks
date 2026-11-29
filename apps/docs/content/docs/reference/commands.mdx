@@ -1558,7 +1558,9 @@ or a duration back from now (`30d`, `2w`). Without a value it uses
 resolved parent goes with the parent; one under an open parent is a root of its own. Each
 root is archived as the single form would be, under the lock and with the same refusals: a
 root that open tasks reference is skipped and listed with them, never forced, so `--force`
-is refused here. The result names what was archived and what was skipped; `validate`
+is refused here. Inside the lock a root is judged once more, by its `updated` stamp and by
+`config.yml` as they are then: one resolved anew, or no longer old enough for a threshold
+changed while the command waited, is left where it is. The result names what was archived and what was skipped; `validate`
 reports the roots that are due once the threshold is configured.
 
 ### `tasks restore`

@@ -1,8 +1,8 @@
 import { Command } from "commander";
 
-import type { CommandContext } from "../context.js";
 import { openContext } from "../context.js";
 import type {
+  ArchiveThreshold,
   ResolvedArchiveJson,
   SkippedResolvedJson,
 } from "../core/archive.js";
@@ -16,6 +16,7 @@ import {
   purgeArchive,
   restoreTask,
 } from "../core/archive.js";
+import type { Config } from "../core/config.js";
 import { daysBefore, parseSince } from "../core/time.js";
 import { TaskError } from "../errors.js";
 import {
@@ -136,11 +137,19 @@ async function archiveBatch(
     );
   }
   const context = await openContext(command);
-  const before =
+  const now = new Date();
+  const threshold: ArchiveThreshold = (config) =>
     options.allResolved === true
       ? null
-      : thresholdOf(context, options.resolvedBefore ?? true);
-  const result = await archiveResolved(context, before);
+      : thresholdBy(config, options.resolvedBefore ?? true, now);
+  // Refused here, before any root is chosen, when nothing says a threshold.
+  if (threshold(context.tree.config) === undefined) {
+    throw TaskError.usage(
+      "--resolved-before needs a value (30d, 2w, a date or a timestamp), or archive_resolved_after_days set in config.yml.",
+      { key: "archive_resolved_after_days" },
+    );
+  }
+  const result = await archiveResolved(context, threshold);
   if (context.json) {
     emitJson(result);
     return;
@@ -148,18 +157,20 @@ async function archiveBatch(
   writeOut(renderResolvedArchive(result));
 }
 
-/** `--resolved-before`'s threshold: its value, else the configured days. */
-function thresholdOf(context: CommandContext, when: string | true): string {
-  const now = new Date();
+/**
+ * `--resolved-before`'s threshold by `config`: its value, else the
+ * configured days before `now`; `undefined` when neither says one. The
+ * configuration is the one in force where it is asked: the batch asks again
+ * inside each root's lock.
+ */
+function thresholdBy(
+  config: Config,
+  when: string | true,
+  now: Date,
+): string | undefined {
   if (when !== true) return parseSince(when, now, "--resolved-before");
-  const days = context.tree.config.archiveResolvedAfterDays;
-  if (days === null) {
-    throw TaskError.usage(
-      "--resolved-before needs a value (30d, 2w, a date or a timestamp), or archive_resolved_after_days set in config.yml.",
-      { key: "archive_resolved_after_days" },
-    );
-  }
-  return daysBefore(days, now);
+  const days = config.archiveResolvedAfterDays;
+  return days === null ? undefined : daysBefore(days, now);
 }
 
 function renderResolvedArchive(result: ResolvedArchiveJson): string {

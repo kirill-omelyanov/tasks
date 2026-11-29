@@ -5,6 +5,7 @@ import path from "node:path";
 
 import type { CommandContext } from "../context.js";
 import { TaskError, isTaskError } from "../errors.js";
+import type { Config } from "./config.js";
 import type { SupersededClaim } from "./authorization.js";
 import { judgeAuthorization } from "./authorization.js";
 import {
@@ -23,6 +24,7 @@ import {
   isWithin,
   segmentsOf,
 } from "./ids.js";
+import type { Fresh } from "./mutate.js";
 import { withMutation } from "./mutate.js";
 import type { LoadedTree } from "./projects.js";
 import { claimLiveness } from "./sessions.js";
@@ -674,80 +676,119 @@ export async function archiveTask(
   arg: string,
   options: ArchiveOptions = {},
 ): Promise<ArchiveResult> {
-  const id = acceptedId(context, load, arg);
-  return withMutation(context, load, async (fresh) => {
-    const { tree } = fresh;
-    const qualify = qualifierFor(context, fresh.load);
-    const task = acceptedTask(context, fresh.load, id);
-    const shown = qualify(task.id);
-    const status = task.frontmatter.status;
-
-    if (!isResolvedTask(task)) {
-      throw TaskError.conflict(
-        `${shown} is ${status}; only a resolved task is archived. Close it first with \`tasks done\` or \`tasks cancel\`.`,
-        { id: shown, kind: "not-resolved", status },
-      );
-    }
-
-    const descendants = descendantsOf(tree, task.id);
-    const open = [
-      ...descendants.filter(isOpenTask).map((child) => child.id),
-      // Status unknown: it may be open, so it holds the subtree back.
-      ...malformedDescendantsOf(tree, task.id).map((entry) => entry.id),
-    ]
-      .sort(compareIds)
-      .map(qualify);
-    if (open.length > 0) {
-      throw TaskError.conflict(
-        `${shown} has open descendants: ${open.join(", ")}. Close or move them first.`,
-        { id: shown, kind: "open-descendants", open_descendants: open },
-      );
-    }
-
-    const destination = archivedTaskDir(tree, task.id);
-    // The log entry below creates log.md if the task has none yet.
-    const plan = await planMove(task.dir, destination, shown, [LOG_FILENAME]);
-
-    // Overridable last, so a forced retry cannot run into another refusal.
-    const dependents = await openReferrersOutside(context, fresh.load, task.id);
-    // A manifest that does not parse may hold references nobody can see.
-    if (options.reportUnreadable !== false) {
-      await reportUnreadable(context);
-    }
-    if (dependents.length > 0 && options.force !== true) {
-      const details: DependentsDetails = { id: shown, dependents };
-      throw TaskError.conflict(
-        `${shown} is referenced by ${dependents.join(", ")}; archived, it would leave them blocked for good. Remove those references first, or pass --force to archive it anyway.`,
-        { ...details, kind: "dependents" },
-      );
-    }
-
-    const forced = dependents.length > 0;
-    const logFile = path.join(task.dir, LOG_FILENAME);
-    const logged = await sizeOrNull(logFile);
-    await appendLogEntry(
-      task.dir,
-      logEntryFor(context.identity, fresh.now, [
-        `archive${forcedSuffix(forced)}`,
-        forced ? `left blocked: ${dependents.join(", ")}` : null,
-      ]),
+  const archived = await archiveWhen(context, load, arg, options, null);
+  if (archived === null) {
+    throw TaskError.internal(
+      "An archive without a condition archived nothing.",
     );
-    try {
-      await executeMove(plan);
-    } catch (err) {
-      // The entry must not claim an archive that did not happen.
-      await rollBackLog(logFile, logged);
-      throw err;
-    }
-    await removeEmptyDirs(task.dir, tree.project.tasksDir);
+  }
+  return archived;
+}
 
-    return {
-      id: shown,
-      path: destination,
-      tasks: [task.id, ...descendants.map((child) => child.id)].map(qualify),
-      left_blocked: forced ? dependents : [],
-    };
-  });
+/** Whether a root the batch chose still qualifies, as it is inside the lock. */
+type StillChosen = (task: Task, config: Config) => boolean;
+
+/**
+ * `archiveTask`, for a root the batch chose before it waited for the lock:
+ * `chosen` judges the root again as it is inside the lock, by the
+ * configuration re-read there, and one that no longer qualifies is left as
+ * it is, with nothing written and `null` for an answer.
+ */
+async function archiveWhen(
+  context: CommandContext,
+  load: LoadedTree,
+  arg: string,
+  options: ArchiveOptions,
+  chosen: StillChosen | null,
+): Promise<ArchiveResult | null> {
+  const id = acceptedId(context, load, arg);
+  return withMutation(
+    context,
+    load,
+    async (fresh) => archiveInLock(context, fresh, id, options, chosen),
+    { refreshIndex: (archived) => archived !== null },
+  );
+}
+
+async function archiveInLock(
+  context: CommandContext,
+  fresh: Fresh,
+  id: string,
+  options: ArchiveOptions,
+  chosen: StillChosen | null,
+): Promise<ArchiveResult | null> {
+  const { tree } = fresh;
+  const qualify = qualifierFor(context, fresh.load);
+  const task = acceptedTask(context, fresh.load, id);
+  const shown = qualify(task.id);
+  const status = task.frontmatter.status;
+
+  if (!isResolvedTask(task)) {
+    throw TaskError.conflict(
+      `${shown} is ${status}; only a resolved task is archived. Close it first with \`tasks done\` or \`tasks cancel\`.`,
+      { id: shown, kind: "not-resolved", status },
+    );
+  }
+  if (chosen !== null && !chosen(task, tree.config)) return null;
+
+  const descendants = descendantsOf(tree, task.id);
+  const open = [
+    ...descendants.filter(isOpenTask).map((child) => child.id),
+    // Status unknown: it may be open, so it holds the subtree back.
+    ...malformedDescendantsOf(tree, task.id).map((entry) => entry.id),
+  ]
+    .sort(compareIds)
+    .map(qualify);
+  if (open.length > 0) {
+    throw TaskError.conflict(
+      `${shown} has open descendants: ${open.join(", ")}. Close or move them first.`,
+      { id: shown, kind: "open-descendants", open_descendants: open },
+    );
+  }
+
+  const destination = archivedTaskDir(tree, task.id);
+  // The log entry below creates log.md if the task has none yet.
+  const plan = await planMove(task.dir, destination, shown, [LOG_FILENAME]);
+
+  // Overridable last, so a forced retry cannot run into another refusal.
+  const dependents = await openReferrersOutside(context, fresh.load, task.id);
+  // A manifest that does not parse may hold references nobody can see.
+  if (options.reportUnreadable !== false) {
+    await reportUnreadable(context);
+  }
+  if (dependents.length > 0 && options.force !== true) {
+    const details: DependentsDetails = { id: shown, dependents };
+    throw TaskError.conflict(
+      `${shown} is referenced by ${dependents.join(", ")}; archived, it would leave them blocked for good. Remove those references first, or pass --force to archive it anyway.`,
+      { ...details, kind: "dependents" },
+    );
+  }
+
+  const forced = dependents.length > 0;
+  const logFile = path.join(task.dir, LOG_FILENAME);
+  const logged = await sizeOrNull(logFile);
+  await appendLogEntry(
+    task.dir,
+    logEntryFor(context.identity, fresh.now, [
+      `archive${forcedSuffix(forced)}`,
+      forced ? `left blocked: ${dependents.join(", ")}` : null,
+    ]),
+  );
+  try {
+    await executeMove(plan);
+  } catch (err) {
+    // The entry must not claim an archive that did not happen.
+    await rollBackLog(logFile, logged);
+    throw err;
+  }
+  await removeEmptyDirs(task.dir, tree.project.tasksDir);
+
+  return {
+    id: shown,
+    path: destination,
+    tasks: [task.id, ...descendants.map((child) => child.id)].map(qualify),
+    left_blocked: forced ? dependents : [],
+  };
 }
 
 /* ------------------------------------------------------------------------ */
@@ -788,26 +829,47 @@ export function resolvedRoots(tree: Tree, before: string | null): Task[] {
 }
 
 /**
+ * What a batch takes: the time its roots must be resolved before by
+ * `config`, `null` for every resolved root, `undefined` when the
+ * configuration it is read from says none any more.
+ */
+export type ArchiveThreshold = (config: Config) => string | null | undefined;
+
+/**
  * `archive --resolved-before <when>` and `--all-resolved`: every resolved
- * subtree of the local tree whose root was resolved before `before`, each
- * archived as the single command would, under the lock and with its
+ * subtree of the local tree whose root was resolved before the threshold,
+ * each archived as the single command would, under the lock and with its
  * refusals; a refused root is reported as skipped, never forced. The roots
- * come from the tree as it is now; each archive re-reads it.
+ * come from the tree as it is now; each archive re-reads it, and judges its
+ * root again there: by the threshold the configuration gives inside the
+ * lock, and by when the root is resolved then. One that no longer
+ * qualifies is left alone, as a run started a moment later would leave it.
  */
 export async function archiveResolved(
   context: CommandContext,
-  before: string | null,
+  threshold: ArchiveThreshold,
 ): Promise<ResolvedArchiveJson> {
   await reportUnreadable(context);
   const archived: ArchiveResult[] = [];
   const skipped: SkippedResolvedJson[] = [];
+  const before = threshold(context.projects.local.tree.config);
+  if (before === undefined) return { before: null, archived, skipped };
+  const chosen: StillChosen = (task, config) => {
+    const now = threshold(config);
+    return (
+      now === null || (now !== undefined && task.frontmatter.updated < now)
+    );
+  };
   for (const root of resolvedRoots(context.projects.local.tree, before)) {
     try {
-      archived.push(
-        await archiveTask(context, context.projects.local, root.id, {
-          reportUnreadable: false,
-        }),
+      const done = await archiveWhen(
+        context,
+        context.projects.local,
+        root.id,
+        { reportUnreadable: false },
+        chosen,
       );
+      if (done !== null) archived.push(done);
     } catch (err) {
       const details = isTaskError(err) ? err.details : undefined;
       if (

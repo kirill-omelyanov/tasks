@@ -778,6 +778,54 @@ describe("archive --resolved-before and --all-resolved", () => {
     });
   });
 
+  it("judges each root again inside its lock: by the threshold config.yml gives there, and by when the root is resolved then", async () => {
+    const days = (n: number): string =>
+      formatIso(new Date(Date.now() - n * 24 * 60 * 60 * 1000));
+    const s = await box({
+      tasks: {
+        // Tree order: the batch waits for the lock at `kept`, the first root.
+        kept: { status: "DONE", updated: days(20) },
+        old: { status: "DONE" },
+        reworked: { status: "DONE" },
+      },
+    });
+    await s.write(
+      ".tasks/config.yml",
+      "version: 2\narchive_resolved_after_days: 7\n",
+    );
+    // Queued behind the lock; meanwhile the threshold moves to 100 days and
+    // `reworked` is resolved anew.
+    const lock = ".tasks/.locks/tree.lock";
+    await s.write(
+      lock,
+      JSON.stringify({ pid: 999999, hostname: "elsewhere", timestamp: "t" }),
+    );
+    const running = s.session("s1")("archive", "--resolved-before", "--json");
+    while (!(await s.exists(".tasks/.locks/sessions/s1"))) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await s.write(
+      ".tasks/config.yml",
+      "version: 2\narchive_resolved_after_days: 100\n",
+    );
+    const manifest = await s.read(".tasks/reworked/task.md");
+    const stamped = manifest.replace(/^updated: .*$/m, `updated: ${days(1)}`);
+    expect(stamped).not.toBe(manifest);
+    await s.write(".tasks/reworked/task.md", stamped);
+    await fs.rm(path.resolve(s.dir, lock));
+
+    const result = await running;
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.json<ResolvedArchiveJson>()).toMatchObject({
+      archived: [expect.objectContaining({ id: "old" })],
+      skipped: [],
+    });
+    expect(await s.exists(".tasks/kept/task.md")).toBe(true);
+    expect(await s.read(".tasks/reworked/task.md")).toBe(stamped);
+    expect(await s.exists(".tasks/old")).toBe(false);
+  });
+
   it("refuses a task beside a batch option, no task without one, both options, and --force", async () => {
     const s = await box({ tasks: { a: { status: "DONE" } } });
     for (const argv of [

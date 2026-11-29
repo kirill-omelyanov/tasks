@@ -264,14 +264,20 @@ export async function run(argv: string[]): Promise<number> {
   // does not use. A person is told after the command's own output; a JSON
   // document carries the list itself.
   const unused: Array<{ command: Command; args: string[] }> = [];
+  // The output mode the command parsed. A literal `--json` (after `--`, or
+  // as an option's value) is an argument, and the command answers a person.
+  let parsedJson = false;
   program.hook("preAction", (_program, command) => {
+    parsedJson = command.optsWithGlobals().json === true;
     const args = unusedArguments(command);
     if (args.length === 0) return;
     unused.push({ command, args });
     setIgnoredArguments(args);
   });
-  const warnUnused = (): void => {
-    if (json) return;
+  // After a refusal, stderr holds the error envelope whenever the line
+  // carried `--json`; a line of text beside it would break the document.
+  const warnUnused = (refused = false): void => {
+    if (parsedJson || (refused && json)) return;
     for (const { command, args } of unused) {
       writeErr(uiErr.warn(unusedWarning(command, args)));
     }
@@ -325,7 +331,7 @@ export async function run(argv: string[]): Promise<number> {
       return ExitCode.Usage;
     }
     const code = reportError(error, argv);
-    warnUnused();
+    warnUnused(true);
     return code;
   }
 }

@@ -677,6 +677,23 @@ describe("arguments a command does not take", () => {
     expect(document.ignored).toEqual(["b"]);
   });
 
+  it("warns a person whose line carries --json as an argument, not as the option", async () => {
+    sandbox = await treeSandbox(TWO);
+    const delimited = await sandbox.run("show", "a", "--", "b", "--json");
+    expect(delimited.code).toBe(ExitCode.Success);
+    expect(plain(delimited.stdout)).toContain("a");
+    expect(plain(delimited.stderr)).toBe(
+      "! ignored b: show takes one task; run it once for each task.\n",
+    );
+
+    const message = await sandbox.run("cancel", "a", "-m", "--json", "b");
+    expect(message.code).toBe(ExitCode.Success);
+    expect(plain(message.stderr)).toBe(
+      "! ignored b: cancel takes one task; run it once for each task.\n",
+    );
+    expect(await sandbox.read(".tasks/a/log.md")).toContain("--json");
+  });
+
   it("refuses what it refused before, without a word about arguments", async () => {
     sandbox = await treeSandbox(TWO);
     const next = await sandbox.run("claim", "a", "--next", "--json");

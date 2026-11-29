@@ -382,10 +382,10 @@ What is on you. Open tasks whose claimant or assignee is you: first the claims o
 session, then your other claims (orphaned ones are yours to take over), then the tasks
 merely assigned to you — your inbox. Last, in a tree that declares
 [`events`](/docs/reference/configuration#events), the tasks whose
-[wait](#tasks-wait-and-tasks-unwait) names you: a step awaited from you is on you, whoever
+[wait](#tasks-wait-and-tasks-unwait) names you: a step expected of you is on you, whoever
 may write to the task, while a wait that names nobody is in nobody's `mine`. In the JSON
 each row's `yours` names its group: `this-session`, `orphaned`, `elsewhere` (your claim in
-another live session, or of unknown liveness), `inbox` or `awaited`; every reporting command
+another live session, or of unknown liveness), `inbox` or `expected`; every reporting command
 carries the field, so `ready --json` marks your inbox
 and `list --working --json` your own orphans. For a person it is a plain table like
 `list`, one line per task with its situation and liveness. The task's last log entry — its
@@ -394,7 +394,7 @@ reads it; a person reads it with [`tasks show`](#tasks-show) or
 [`tasks log <task>`](#tasks-log). What was left for you is in the task's files (`## Notes`
 of `task.md`, `design.md`, `state.md`). Not restricted by `scope`. Use `--as <actor>` to see
 someone else's: `tasks mine --as agent` is what is on the agent: its claims, its inbox and
-what awaits a step of its own.
+the tasks where a step is expected of it.
 `--ids short` [names the tasks](#naming-tasks-in-a-listing) as it does for `list`.
 
 ### `tasks actors`

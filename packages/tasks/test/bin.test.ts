@@ -301,7 +301,7 @@ describe("the SessionStart hook", () => {
   const runnable = process.platform !== "win32" && hasProgram("jq");
 
   it.skipIf(!runnable)(
-    "prints mine with the wait of an awaited row, then the short report of check, which a second start does not run again",
+    "prints mine with the wait of an expected row, then the short report of check, which a second start does not run again",
     async () => {
       const start = await sessionStart(
         "hook-repo",
@@ -345,11 +345,11 @@ for (const task of tasks) {
         /^Your tasks in this tree \(tasks mine --json --fields \S+,waits\), the entry step: /,
       );
       expect(first.note).toContain("tasks events check --every 12h --brief");
-      // A step awaited from the agent is on it, and the row names its event.
+      // A step expected of the agent is on it, and the row names its event.
       expect(first.mine!.tasks).toEqual([
         expect.objectContaining({
           id: "pending",
-          yours: "awaited",
+          yours: "expected",
           situation: "pending",
           waits: {
             for: "landing",

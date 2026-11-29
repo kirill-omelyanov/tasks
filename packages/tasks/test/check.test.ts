@@ -1198,7 +1198,7 @@ describe("a project that works through pull requests", () => {
     const next = await agent("claim", "--next", "--json");
     expect(next.json<TaskWithDerivedJson>().id).toBe("other");
     expect(await idsOf(alice("mine", "--json"))).toMatchObject([
-      { id: "change", yours: "awaited" },
+      { id: "change", yours: "expected" },
     ]);
     expect(
       (await idsOf(agent("mine", "--json"))).map((task) => task.id),

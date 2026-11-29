@@ -15,7 +15,7 @@ interface MineOptions extends IdsOptions {
  * The entry protocol's order: claims of this very session first (continue
  * them), then the actor's other claims (orphaned ones are taken over before
  * new work), then the inbox of tasks merely assigned, then the tasks whose
- * wait names the actor: a step awaited from them on a task that is someone
+ * wait names the actor: a step expected of them on a task that is someone
  * else's to write, or nobody's. `yours` already holds the case, computed
  * with the same session rule as `session-check`.
  */
@@ -25,7 +25,7 @@ function claimRank(d: DerivedTask): number {
       return 0;
     case "inbox":
       return 2;
-    case "awaited":
+    case "expected":
       return 3;
     default:
       return 1;
@@ -65,7 +65,7 @@ export function mineCommand(): Command {
         rows,
         span.context.tree.config.events === null
           ? "Nothing claimed by or assigned to you."
-          : "Nothing claimed by or assigned to you, and no step awaited from you.",
+          : "Nothing claimed by or assigned to you, and no step expected of you.",
       );
     });
 }

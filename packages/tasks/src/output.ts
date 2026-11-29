@@ -318,7 +318,7 @@ function toneOf(d: DerivedTask, actor: string | null | undefined): Tone {
   const { derived } = d;
   switch (derived.situation) {
     case "pending":
-      // A step awaited from the caller is on them, whoever may write.
+      // A step expected of the caller is on them, whoever may write.
       return actor != null && d.snapshot.task.frontmatter.waits?.by === actor
         ? "mine"
         : "plain";

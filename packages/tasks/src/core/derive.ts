@@ -370,7 +370,7 @@ function deriveTask(
  * `IN_PROGRESS` is a manifest validation reports; it stays the viewer's, as
  * `elsewhere`, so `mine` keeps showing it and nothing invites resuming it.
  * An open task the viewer neither claims nor is assigned, whose wait names
- * them, is `awaited`.
+ * them, is `expected`.
  */
 function yoursOf(
   fm: Frontmatter,
@@ -386,9 +386,9 @@ function yoursOf(
   }
   if (!isOpen(fm.status)) return null;
   if (fm.assignee === actor) return "inbox";
-  // A step awaited from the viewer is on them, whoever may write to the
+  // A step expected of the viewer is on them, whoever may write to the
   // task; a wait that names nobody is on nobody.
-  return fm.waits?.by === actor ? "awaited" : null;
+  return fm.waits?.by === actor ? "expected" : null;
 }
 
 /**

@@ -128,9 +128,9 @@ list of `{ref, task, reason, status}`: the reference as stored, the target as th
 claim without a session), `yours` (how the task is the calling actor's: `this-session` for a claim of this session, a claim
 without a session counting as this session's when the caller has none; `orphaned` for the actor's
 claim whose session is gone; `elsewhere` for the actor's claim in another live session or of unknown
-liveness; `inbox` for an open task assigned to the actor and not claimed by them; `awaited` for
+liveness; `inbox` for an open task assigned to the actor and not claimed by them; `expected` for
 an open task the actor neither claims nor is assigned, whose [wait](/docs/spec/lifecycle#waits)
-names them: a step awaited from the actor is on them, whoever may write to the task; else `null`), and `last_entry`: the task's most recent log entry
+names them: a step expected of the actor is on them, whoever may write to the task; else `null`), and `last_entry`: the task's most recent log entry
 in the shape of [log entries](/docs/spec/cli#log-entries) without `task`, or `null`: the task's last
 activity, not a message channel (see [`log.md`](/docs/spec/workspace)). The document `mine`
 emits MUST carry `last_entry` on every task: that is where an agent's entry step reads it

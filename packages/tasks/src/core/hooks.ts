@@ -37,7 +37,7 @@ const SUBCOMMANDS: Record<HookEvent, string> = {
  * The keys of each task the SessionStart hook prints: what the entry
  * decision reads; the last entry, where a person's instruction to the agent
  * (an `assign -m`, a `note`) stands until the claim displaces it; and the
- * wait, so that a row whose `yours` is `awaited` names the event it waits
+ * wait, so that a row whose `yours` is `expected` names the event it waits
  * for. The rest of a task comes with `resume`, so the hook, which runs on
  * every start, resume, clear and compaction, stays small. `--fields` takes
  * `waits` in every tree, so one command line serves a tree that declares
@@ -75,7 +75,7 @@ const SESSION_START_CHECK_FAILED = `tasks ${SESSION_START_CHECK} could not be ru
  * for this tree, the latter also when it printed nothing. It is spliced
  * into a single-quoted `printf` format: no apostrophe, no percent sign.
  */
-const SESSION_START_NOTE = `Your tasks in this tree (tasks mine --json --fields ${SESSION_START_FIELDS}), the entry step: do not run mine again for this tree. Resume a claimed task with tasks resume <id> before taking new work; a task only assigned to you is your inbox, and one whose yours is awaited waits for a step of yours. Below the document, the report of tasks ${SESSION_START_CHECK}, empty when nothing waits for an outside event: a wait whose event has happened is ended on that evidence, by the rule of the event.`;
+const SESSION_START_NOTE = `Your tasks in this tree (tasks mine --json --fields ${SESSION_START_FIELDS}), the entry step: do not run mine again for this tree. Resume a claimed task with tasks resume <id> before taking new work; a task only assigned to you is your inbox, and one whose yours is expected waits for a step of yours. Below the document, the report of tasks ${SESSION_START_CHECK}, empty when nothing waits for an outside event: a wait whose event has happened is ended on that evidence, by the rule of the event.`;
 
 const STOP_NOTE =
   "A claimed task has no state.md. Write its resume point (tasks state <task>), or pause, hand off or finish it, before ending the turn:";

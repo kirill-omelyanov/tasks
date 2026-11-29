@@ -634,10 +634,10 @@ describe("what leaves a wait as it is", () => {
 });
 
 /* ------------------------------------------------------------------------ */
-/* A step awaited from an actor                                             */
+/* A step expected of an actor                                              */
 /* ------------------------------------------------------------------------ */
 
-describe("a step awaited from an actor", () => {
+describe("a step expected of an actor", () => {
   const TASKS: Record<string, TaskSpec> = {
     change: LANDING,
     // Assigned to bob; the event is still expected of alice.
@@ -657,15 +657,15 @@ describe("a step awaited from an actor", () => {
       .tasks.map((task) => [task.id, task.yours] as const);
   }
 
-  it("is in their mine as awaited, after their inbox, whoever may write to the task", async () => {
+  it("is in their mine as expected, after their inbox, whoever may write to the task", async () => {
     const target = await box(TASKS);
     expect(await mineOf(target, "alice")).toEqual([
       ["kept", "inbox"],
       ["inbox", "inbox"],
-      ["change", "awaited"],
-      ["owned", "awaited"],
+      ["change", "expected"],
+      ["owned", "expected"],
     ]);
-    // Being awaited gives her no right over the task that is bob's.
+    // Being expected to act gives her no right over the task that is bob's.
     const error = await refused(
       as(target, "alice")("unwait", "owned", "-m", "merged", "--json"),
       4,
@@ -685,7 +685,7 @@ describe("a step awaited from an actor", () => {
       const result = await as(target, actor)("show", "change", "--json");
       return result.json<TaskWithDerivedJson>().yours;
     };
-    expect(await seenBy("alice")).toBe("awaited");
+    expect(await seenBy("alice")).toBe("expected");
     expect(await seenBy("agent")).toBeNull();
   });
 
@@ -709,7 +709,7 @@ describe("a step awaited from an actor", () => {
       "mine",
     );
     expect(none.stdout).toContain(
-      "Nothing claimed by or assigned to you, and no step awaited from you.",
+      "Nothing claimed by or assigned to you, and no step expected of you.",
     );
   });
 });

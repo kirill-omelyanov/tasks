@@ -317,14 +317,14 @@ export type Liveness = "live" | "orphaned" | "unknown";
  * session is gone, the actor's claim held elsewhere (another live session,
  * or unknown liveness), an open task assigned to the actor and not claimed
  * by them, or an open task they neither claim nor are assigned whose wait
- * names them: a step awaited from them, whoever may write to the task.
+ * names them: a step expected of them, whoever may write to the task.
  */
 export type Yours =
   | "this-session"
   | "orphaned"
   | "elsewhere"
   | "inbox"
-  | "awaited";
+  | "expected";
 
 export interface ClaimLiveness {
   liveness: Liveness;

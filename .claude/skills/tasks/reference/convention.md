@@ -86,8 +86,10 @@ updated: "2026-09-21T16:40:12Z"
 - **`waits`**, an eleventh field in a tree whose `config.yml` declares
   `events`: `waits: {for: landing, by: alice, since: "…"}`, on one line after
   `updated`, only on a task that waits for an outside event (`by` is optional).
-  The CLI sets and clears it (`pause --until`, `wait`, `unwait`); in a tree
-  without `events` the name is one of the project's own keys.
+  The CLI sets and clears it (`pause --until`, `wait`, `unwait`). Present, the
+  key holds such a mapping: `waits:` with nothing, a string or a list makes
+  the manifest malformed. In a tree without `events` the name is one of the
+  project's own keys.
 - **Canonical form:** the ten fields in this order, then `waits` where it is
   set, then the project's own
   keys (unknown to the convention; a task object carries them as

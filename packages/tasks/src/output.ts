@@ -32,6 +32,7 @@ import type {
   FindingJson,
   LastEntryJson,
   LogEntryJson,
+  MalformedJson,
   ResolvedRef,
   SessionCheckJson,
   SessionEndJson,
@@ -980,6 +981,19 @@ export function renderActors(result: ActorsJson): string {
 }
 
 /**
+ * The one line a report of the waits adds when task manifests could not be
+ * read: a task among them may wait, so the report is not the whole answer.
+ */
+function unreadWaits(malformed: readonly MalformedJson[]): string[] {
+  if (malformed.length === 0) return [];
+  return [
+    ui.warn(
+      `${plural(malformed.length, "task manifest")} could not be read, so whether ${malformed.length === 1 ? "it waits" : "they wait"} is unknown: tasks validate names ${malformed.length === 1 ? "it" : "them"}`,
+    ),
+  ];
+}
+
+/**
  * The events of a tree with what waits for each: the event and what the
  * tree says of it, its rule in plain words, then the open tasks whose wait
  * names it, oldest first, with the actor the wait names and its age. An
@@ -991,11 +1005,14 @@ export function renderEvents(
   now: Date = new Date(),
 ): string {
   if (result.events.length === 0) {
-    return ui.dim(
-      result.declared
-        ? "config.yml lists no events under events:, and no task waits for one."
-        : "This tree declares no events, so no task of it waits for one. List the outside events under events: in config.yml to let a task wait.",
-    );
+    return [
+      ui.dim(
+        result.declared
+          ? "config.yml lists no events under events:, and no task waits for one."
+          : "This tree declares no events, so no task of it waits for one. List the outside events under events: in config.yml to let a task wait.",
+      ),
+      ...unreadWaits(result.malformed),
+    ].join("\n");
   }
   const lines: Array<string[] | string> = [];
   result.events.forEach((row, index) => {
@@ -1037,6 +1054,7 @@ export function renderEvents(
     out.dim(
       `${plural(result.events.length, "event")} · ${waiting === 0 ? "no task waits" : `${plural(waiting, "task")} waiting`}`,
     ),
+    ...unreadWaits(result.malformed),
   );
   return aligned(lines);
 }
@@ -1111,7 +1129,11 @@ export function renderCheck(
         ? "No task waits for an outside event: nothing to check."
         : "This tree declares no events, so no task of it waits for one: nothing to check.",
     );
-    return elsewhere === null ? nothing : `${nothing}\n${elsewhere}`;
+    return [
+      nothing,
+      ...unreadWaits(result.malformed),
+      ...(elsewhere === null ? [] : [elsewhere]),
+    ].join("\n");
   }
   const lines: Array<string[] | string> = [];
   result.events.forEach((row, index) => {
@@ -1147,7 +1169,7 @@ export function renderCheck(
     result.open === 0 ? "none still waiting" : `${result.open} still waiting`,
     ...(result.failed > 0 ? [plural(result.failed, "check") + " failed"] : []),
   ];
-  lines.push("", out.dim(parts.join(" · ")));
+  lines.push("", out.dim(parts.join(" · ")), ...unreadWaits(result.malformed));
   if (result.happened > 0) {
     lines.push(
       out.dim(
@@ -1163,7 +1185,9 @@ export function renderCheck(
  * The short form of `events check`, which a session start prints: what needs
  * action and nothing else. A line for each wait whose event has happened,
  * with the evidence; one for each check that failed; the number of waits
- * still open; and nothing at all where no task waits.
+ * still open; one line when task manifests could not be read, whose waits
+ * are unknown; and nothing at all where no task waits and every manifest
+ * reads.
  */
 export function renderCheckBrief(result: CheckJson): string {
   const lines: string[] = [];
@@ -1184,6 +1208,7 @@ export function renderCheckBrief(result: CheckJson): string {
     );
   }
   if (result.open > 0) lines.push(`${plural(result.open, "wait")} still open`);
+  lines.push(...unreadWaits(result.malformed));
   return lines.join("\n");
 }
 

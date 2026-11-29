@@ -69,10 +69,10 @@ Constraints:
   together by the transitions that enter and leave `IN_PROGRESS`.
 - `assignee` MAY be set in any status and is not cleared by transitions.
 - Timestamps are ISO 8601 UTC, second precision, `Z`-suffixed, serialized as quoted scalars.
-- `waits` is a field only in a tree whose configuration declares `events`. There its value MUST
-  be a mapping with `for` (a name matching `^[a-z0-9][a-z0-9-]*$`), `since` (a timestamp) and,
-  optionally, `by` (an actor), and no other key; a value that is anything else fails this
-  constraint, and the manifest is malformed. In a tree that does not declare the key the name
+- `waits` is a field only in a tree whose configuration declares `events`. There a `waits` key that is
+  present, whatever it holds, MUST be a mapping with `for` (a name matching `^[a-z0-9][a-z0-9-]*$`), `since` (a timestamp) and,
+  optionally, `by` (an actor), and no other key; a value that is anything else — the key with
+  nothing after it, a string, a list — fails this constraint, and the manifest is malformed. In a tree that does not declare the key the name
   is not a field: a manifest that carries it carries one more key of the project's own.
 - `claimed_by`, `assignee` and `claimed_session` are opaque strings matching the pattern under
   [Actors](/docs/spec/sessions#actors); implementations MUST NOT interpret them.

@@ -5,11 +5,13 @@ import { hasOpenStatus } from "./derive.js";
 import { pathExists } from "./fs-utils.js";
 import { compareIds } from "./ids.js";
 import type { Tree } from "./tree.js";
+import { toMalformedJson } from "./tree.js";
 import type {
   AwaitedEventJson,
   EventJson,
   EventWaitJson,
   EventsJson,
+  MalformedJson,
   Wait,
 } from "./types.js";
 
@@ -128,5 +130,19 @@ export async function eventsOf(
       waiting: waiting.get(event) ?? [],
     });
   }
-  return { declared: declared !== null, events };
+  return {
+    declared: declared !== null,
+    events,
+    malformed: malformedOf(tree),
+  };
+}
+
+/**
+ * The local manifests that could not be read: a task among them may wait,
+ * so a report of the waits names them rather than let "no waits" be read
+ * from a tree it could not read whole. A tree that declares no events has
+ * no waits to miss.
+ */
+export function malformedOf(tree: Tree): MalformedJson[] {
+  return tree.config.events === null ? [] : tree.malformed.map(toMalformedJson);
 }

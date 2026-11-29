@@ -6,6 +6,7 @@ import type { Config } from "../src/core/config.js";
 import { parseConfigText, renderConfig } from "../src/core/config.js";
 import { renderTaskFile, safeParseTaskFile } from "../src/core/frontmatter.js";
 import type {
+  CheckJson,
   CollectionJson,
   EventsJson,
   TaskWithDerivedJson,
@@ -213,7 +214,7 @@ describe("waits in task.md", () => {
     ]);
   });
 
-  it("reads a wait that names nobody, and a task that waits for nothing", () => {
+  it("reads a wait that names nobody, and a task without the key as waiting for nothing", () => {
     const nobody = safeParseTaskFile(
       manifest(`waits: {for: partner-answer, since: "${FIXTURE_TIME}"}\n`),
       { waits: true },
@@ -223,15 +224,17 @@ describe("waits in task.md", () => {
       by: null,
       since: FIXTURE_TIME,
     });
-    for (const line of ["", "waits: null\n"]) {
-      const none = safeParseTaskFile(manifest(line), { waits: true });
-      expect(none.ok && none.frontmatter.waits, line).toBeNull();
-    }
+    const none = safeParseTaskFile(manifest(""), { waits: true });
+    expect(none.ok && none.frontmatter.waits).toBeNull();
   });
 
   it("makes the manifest malformed when the value is not a wait", () => {
     const cases: Array<[string, string]> = [
       ["waits: soon\n", "waits must be a mapping such as"],
+      // Present, the key holds a wait: nothing, or a list, is none.
+      ["waits:\n", "waits must be a mapping such as"],
+      ["waits: null\n", "waits must be a mapping such as"],
+      ["waits: [landing]\n", "waits must be a mapping such as"],
       [
         `waits: {by: alice, since: "${FIXTURE_TIME}"}\n`,
         "waits.for is required",
@@ -727,7 +730,11 @@ describe("tasks events", () => {
     sandbox = await treeSandbox({ tasks: { free: {} } });
     const result = await as(sandbox, "agent")("events", "--json");
     expect(result.code, result.stderr).toBe(0);
-    expect(result.json<EventsJson>()).toEqual({ declared: false, events: [] });
+    expect(result.json<EventsJson>()).toEqual({
+      declared: false,
+      events: [],
+      malformed: [],
+    });
     const printed = await sandbox.runWith(
       { env: { ...PLAIN_TERMINAL_ENV, [ACTOR_ENV]: "agent" } },
       "events",
@@ -1105,5 +1112,58 @@ describe("a wait that does not read", () => {
         .json<{ findings: Array<{ kind: string; task: string }> }>()
         .findings.filter((finding) => finding.kind === "malformed"),
     ).toMatchObject([{ task: "partner" }]);
+  });
+
+  it("is malformed when the key holds nothing, and the reports of the waits say a task could not be read", async () => {
+    sandbox = await treeSandbox(TREE);
+    const file = ".tasks/partner/task.md";
+    const text = await sandbox.read(file);
+    await sandbox.write(file, text.replace(/^waits: .*$/m, "waits:"));
+    const agent = as(sandbox, "agent");
+
+    const ready = await agent("ready", "--json");
+    expect(ready.json<Rows>().tasks.map((task) => task.id)).not.toContain(
+      "partner",
+    );
+    const events = await agent("events", "--json");
+    expect(events.json<EventsJson>().malformed).toEqual([
+      { path: expect.stringContaining("partner"), message: expect.any(String) },
+    ]);
+    const checked = await agent("events", "check", "--json");
+    expect(checked.json<CheckJson>().malformed).toEqual(
+      events.json<EventsJson>().malformed,
+    );
+
+    // Every text form says so in one line, the short one too.
+    const unread =
+      "! 1 task manifest could not be read, so whether it waits is unknown: tasks validate names it";
+    for (const argv of [
+      ["events"],
+      ["events", "check"],
+      ["events", "check", "--brief"],
+    ]) {
+      const printed = await sandbox.runWith(
+        { env: { ...PLAIN_TERMINAL_ENV, [ACTOR_ENV]: "agent" } },
+        ...argv,
+      );
+      expect(printed.code, argv.join(" ")).toBe(0);
+      expect(
+        printed.stdout.split("\n").filter((line) => line === unread),
+        argv.join(" "),
+      ).toHaveLength(1);
+    }
+  });
+
+  it("stays a key of the project's own, whatever it holds, in a tree without events", async () => {
+    sandbox = await treeSandbox({ tasks: { free: {} } });
+    const file = ".tasks/free/task.md";
+    const text = await sandbox.read(file);
+    await sandbox.write(file, text.replace(/^status: .*$/m, "$&\nwaits:"));
+    const agent = as(sandbox, "agent");
+    const ready = await agent("ready", "--json");
+    expect(ready.json<Rows>().tasks.map((task) => task.id)).toEqual(["free"]);
+    expect(
+      (await agent("events", "--json")).json<EventsJson>().malformed,
+    ).toEqual([]);
   });
 });

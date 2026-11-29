@@ -532,7 +532,7 @@ absent, so the rows above are the whole shape there.
 ### `events`
 
 ```json
-{ "declared": true, "events": [ { "event": "landing", "listed": true, "description": "alice commits and opens the pull request; over when it is merged", "rule": { "path": "docs/tasks-rules.md", "present": true }, "checked": true, "waiting": [ { "id": "payments/refund-rounding", "title": "Round refunds to the cent", "situation": "pending", "by": "alice", "since": "2026-11-25T23:48:15Z" } ] } ] }
+{ "declared": true, "events": [ { "event": "landing", "listed": true, "description": "alice commits and opens the pull request; over when it is merged", "rule": { "path": "docs/tasks-rules.md", "present": true }, "checked": true, "waiting": [ { "id": "payments/refund-rounding", "title": "Round refunds to the cent", "situation": "pending", "by": "alice", "since": "2026-11-25T23:48:15Z" } ] } ], "malformed": [] }
 ```
 
 `declared` says whether `config.yml` has the `events` key. `events` lists the declared
@@ -541,13 +541,17 @@ configured with `present`, whether it exists on this machine, or `null`; `checke
 whether the event has a `check`; `waiting` lists the open tasks whose wait names the event,
 oldest wait first, each with `id`, `title`, `situation`, `by` (the actor the wait names, or
 `null`) and `since`. An event a task still waits for although the list no longer has it
-follows, by name, with `listed: false`. The document describes this tree alone; in a tree
-that declares no events it is `{ "declared": false, "events": [] }`.
+follows, by name, with `listed: false`. `malformed` lists `{ "path", "message" }` for each
+manifest of this tree that could not be read, as in the
+[collection object](#collection-object): a task among them may wait, so an empty
+`waiting` is the whole answer only when `malformed` is empty too. The document describes this
+tree alone; in a tree that declares no events it is
+`{ "declared": false, "events": [], "malformed": [] }`.
 
 ### `events check`
 
 ```json
-{ "declared": true, "events": [ { "event": "landing", "listed": true, "description": "alice commits and opens the pull request; over when it is merged", "rule": { "path": "docs/tasks-rules.md", "present": true }, "checked": true, "check": { "ran": "2026-11-28T09:14:00Z", "fresh": true, "failure": null }, "waiting": [ { "id": "payments/refund-rounding", "title": "Round refunds to the cent", "situation": "pending", "by": "alice", "since": "2026-11-25T23:48:15Z", "happened": true, "evidence": "merged as abc123 (#12)" } ] } ], "happened": 1, "open": 0, "failed": 0 }
+{ "declared": true, "events": [ { "event": "landing", "listed": true, "description": "alice commits and opens the pull request; over when it is merged", "rule": { "path": "docs/tasks-rules.md", "present": true }, "checked": true, "check": { "ran": "2026-11-28T09:14:00Z", "fresh": true, "failure": null }, "waiting": [ { "id": "payments/refund-rounding", "title": "Round refunds to the cent", "situation": "pending", "by": "alice", "since": "2026-11-25T23:48:15Z", "happened": true, "evidence": "merged as abc123 (#12)" } ] } ], "happened": 1, "open": 0, "failed": 0, "malformed": [] }
 ```
 
 The rows of [`events`](#events) for the events that open tasks wait for, in the same order
@@ -563,10 +567,11 @@ said:
 | `waiting[].happened`   | `true`: the check printed the task; `false`: the check ran and did not; `null`: nothing was concluded, since the event has no check or its check failed. |
 | `waiting[].evidence`   | The text the check printed for the task, or `null`.                                        |
 | `happened`, `open`, `failed` | Counts: the waits whose event has happened, every other wait, the checks that failed. |
+| `malformed`            | As in [`events`](#events): the manifests of this tree that could not be read, whose waits are unknown. |
 
 A failed check does not change the exit code, which is `0`. `--brief` shapes the text form
 only: the document is the same. In a tree that declares no events it is
-`{ "declared": false, "events": [], "happened": 0, "open": 0, "failed": 0 }`.
+`{ "declared": false, "events": [], "happened": 0, "open": 0, "failed": 0, "malformed": [] }`.
 
 ### `state`
 

@@ -214,7 +214,7 @@ and `unavailable` are as in the [collection object](/docs/spec/cli#collection-ob
 ## Events object
 
 ```json
-{ "declared": true, "events": [ { "event": "landing", "listed": true, "description": "alice commits and opens the pull request; over when it is merged", "rule": { "path": "docs/tasks-rules.md", "present": true }, "checked": true, "waiting": [ { "id": "payments/refund-rounding", "title": "Round refunds to the cent", "situation": "pending", "by": "alice", "since": "2026-11-25T23:48:15Z" } ] } ] }
+{ "declared": true, "events": [ { "event": "landing", "listed": true, "description": "alice commits and opens the pull request; over when it is merged", "rule": { "path": "docs/tasks-rules.md", "present": true }, "checked": true, "waiting": [ { "id": "payments/refund-rounding", "title": "Round refunds to the cent", "situation": "pending", "by": "alice", "since": "2026-11-25T23:48:15Z" } ] } ], "malformed": [] }
 ```
 
 `declared` says whether the tree's configuration has the `events` key. `events` lists the
@@ -223,8 +223,10 @@ path as configured and whether it exists on this machine, or `null` — whether 
 (it has a `check`), and `waiting`: the open tasks whose wait names it, oldest wait first, each
 with its `id`, `title` and `situation`, the actor the wait names (`by`, or `null`) and `since`.
 An event that a task still waits for although the configuration no longer lists it follows the
-listed ones, by name, with `listed: false`. The object describes the local tree: each tree
-declares its events for itself.
+listed ones, by name, with `listed: false`. `malformed` lists, as in the
+[collection object](/docs/spec/cli#collection-object), the manifests of the local tree that could
+not be parsed, since a task among them may wait; it is empty in a tree that does not declare
+`events`. The object describes the local tree: each tree declares its events for itself.
 
 ## Checks
 
@@ -278,7 +280,7 @@ says.
 ## Check report
 
 ```json
-{ "declared": true, "events": [ { "event": "landing", "listed": true, "description": "alice commits and opens the pull request; over when it is merged", "rule": { "path": "docs/tasks-rules.md", "present": true }, "checked": true, "check": { "ran": "2026-11-28T09:14:00Z", "fresh": true, "failure": null }, "waiting": [ { "id": "payments/refund-rounding", "title": "Round refunds to the cent", "situation": "pending", "by": "alice", "since": "2026-11-25T23:48:15Z", "happened": true, "evidence": "merged as abc123 (#12)" } ] } ], "happened": 1, "open": 0, "failed": 0 }
+{ "declared": true, "events": [ { "event": "landing", "listed": true, "description": "alice commits and opens the pull request; over when it is merged", "rule": { "path": "docs/tasks-rules.md", "present": true }, "checked": true, "check": { "ran": "2026-11-28T09:14:00Z", "fresh": true, "failure": null }, "waiting": [ { "id": "payments/refund-rounding", "title": "Round refunds to the cent", "situation": "pending", "by": "alice", "since": "2026-11-25T23:48:15Z", "happened": true, "evidence": "merged as abc123 (#12)" } ] } ], "happened": 1, "open": 0, "failed": 0, "malformed": [] }
 ```
 
 `declared` is as in the [events object](/docs/spec/cli#events-object). `events` lists the events
@@ -294,13 +296,14 @@ event: it has no check, no task waits for it, or the implementation runs none. E
 `waiting` adds `happened` — `true` when the check printed it, `false` when the check ran and
 did not, `null` when nothing was concluded — and `evidence`, the text the check printed for
 it, or `null`. `happened`, `open` and `failed` count the waits whose event has happened, every
-other wait, and the checks that failed. Like the events object, the report describes the local
-tree.
+other wait, and the checks that failed. `malformed` is that of the events object. Like the
+events object, the report describes the local tree.
 
 `--brief` is the short text form a session start prints
 ([Harness integration](/docs/spec/harness)): one line for each wait whose event has happened,
 with the task's id and the evidence; one for each failed check; the number of waits still
-open; and no output at all where no task waits. It shapes the output for a person or an agent,
+open; a line that says how many manifests could not be read, when any could not; and no output
+at all where no task waits and every manifest was read. It shapes the output for a person or an agent,
 which is not contract; `--json` carries the whole report whatever the form.
 
 ## Commands

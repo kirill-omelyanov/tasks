@@ -499,7 +499,10 @@ with that word. An event a task still waits for although the list no longer has 
 after the others, flagged as not listed. The command reads this tree alone, since each tree
 declares its own events, and it runs nothing: whether an event has happened is the question
 of its one subcommand, [`tasks events check`](#tasks-events-check). In a tree that declares
-no events it says so and exits `0`.
+no events it says so and exits `0`. A `task.md` that could not be read may hold a wait, so
+when any could not, this command and `tasks events check`, in every form, end with one line
+that says how many, and `--json` lists them under `malformed`:
+`! 2 task manifests could not be read, so whether they wait is unknown: tasks validate names them`.
 
 ### `tasks events check`
 
@@ -576,7 +579,7 @@ is exit `2`: an event the tree neither lists nor waits for, a malformed option.
 | `<event>…`            | Only these events: their waits, and their checks alone.                                   |
 | `--every <age>`       | Keep to a check's last run in this working copy while it is younger than `<age>` (`12h`, `30m`, `2d`) and covered every task that waits for the event now: report what it said instead of running it again. A wait set since that run, or ended and set again, runs the check; so does a wait set in the same second as the run, since times carry seconds. A failed run is kept too, so a check that hangs or cannot reach its source costs its time once in the interval. Without the option every check runs. |
 | `--timeout <seconds>` | How long each command may run before it is stopped, with whatever it started, and reported as failed: `20` by default, at most `3600`. |
-| `--brief`             | The short text form a session start prints: one line for each wait whose event has happened, one for each failed check, the number of waits still open, and nothing at all where no task waits. `--json` carries the whole report either way. |
+| `--brief`             | The short text form a session start prints: one line for each wait whose event has happened, one for each failed check, the number of waits still open, the line about manifests that could not be read, and nothing at all where no task waits and every manifest reads. `--json` carries the whole report either way. |
 
 ```txt
 payments/refund-rounding: landing happened: merged as abc123 (#12)

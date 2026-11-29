@@ -315,6 +315,7 @@ describe("tasks events check", () => {
       happened: 0,
       open: 0,
       failed: 0,
+      malformed: [],
     });
     const named = await report(agent("events", "check", "landing", "--json"));
     expect(named.events).toMatchObject([
@@ -1184,6 +1185,7 @@ describe("tasks events check in a tree that declares no events", () => {
       happened: 0,
       open: 0,
       failed: 0,
+      malformed: [],
     });
     const brief = await agent("events", "check", "--every", "12h", "--brief");
     expect(brief.code, brief.stderr).toBe(0);

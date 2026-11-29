@@ -621,6 +621,11 @@ export interface EventsJson {
   declared: boolean;
   /** Declared events in configured order, then the unlisted ones by name. */
   events: EventJson[];
+  /**
+   * The local manifests that could not be read, whose waits are unknown;
+   * empty in a tree that declares no events.
+   */
+  malformed: MalformedJson[];
 }
 
 /** Why a check concluded nothing: how the project's command failed. */
@@ -693,6 +698,8 @@ export interface CheckJson {
   open: number;
   /** Checks that failed and concluded nothing. */
   failed: number;
+  /** As in the events object: manifests whose waits are unknown. */
+  malformed: MalformedJson[];
 }
 
 /* ------------------------------------------------------------------------ */

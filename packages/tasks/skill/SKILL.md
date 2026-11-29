@@ -129,7 +129,9 @@ again. Subagents use the same name and token.
    rule say: when that finishes the task, finish it as any task (the
    documentation, then `tasks done <task> -m "<what landed where>"`); when work
    remains, `tasks claim <task> -m "<the reason>"`. A check that failed
-   concludes nothing: tell the person. For an event without a check the
+   concludes nothing: tell the person. A line saying that task manifests could
+   not be read means the report may miss their waits: tell the person
+   (`tasks validate` names them). For an event without a check the
    evidence is a person's word or what you observed yourself. What
    was left for you is in a task's files: `## Notes` of `task.md`, `design.md`,
    `state.md`.

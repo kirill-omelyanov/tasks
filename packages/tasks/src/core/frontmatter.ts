@@ -291,13 +291,14 @@ export function safeParseTaskFile(
 }
 
 /**
- * `waits` as a field: `null` when the key is absent or null, the wait when
- * the value reads as one, and the issues when it does not.
+ * `waits` as a field: `null` when the key is absent, the wait when the value
+ * reads as one, and the issues when it does not. A key that is present holds
+ * a wait: `waits:` with nothing, like a string or a list, is no wait.
  */
 function readWaits(
   value: unknown,
 ): { ok: true; waits: Wait | null } | { ok: false; issues: ManifestIssue[] } {
-  if (value === undefined || value === null) return { ok: true, waits: null };
+  if (value === undefined) return { ok: true, waits: null };
   const checked = waitsSchema.safeParse(value);
   if (!checked.success) {
     return {

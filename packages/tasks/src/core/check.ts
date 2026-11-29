@@ -6,7 +6,7 @@ import { TaskError } from "../errors.js";
 import { configFileOf } from "./actors.js";
 import type { DerivedTask } from "./derive.js";
 import { hasOpenStatus } from "./derive.js";
-import { ruleFile } from "./events.js";
+import { malformedOf, ruleFile } from "./events.js";
 import { pathExists, readFileIfExists, writeFileAtomic } from "./fs-utils.js";
 import { compareIds } from "./ids.js";
 import { formatIso } from "./time.js";
@@ -726,5 +726,6 @@ export async function checkTree(
     happened,
     open: all.length - happened,
     failed: events.filter((event) => event.check?.failure != null).length,
+    malformed: malformedOf(tree),
   };
 }

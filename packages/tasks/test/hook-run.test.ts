@@ -10,6 +10,7 @@ import {
   SESSION_START_FIELDS,
   fitDocument,
 } from "../src/commands/hook-run.js";
+import type * as CheckModule from "../src/core/check.js";
 import { installedHookForms } from "../src/core/hooks.js";
 import type { CollectionJson } from "../src/core/types.js";
 import { ACTOR_ENV } from "../src/core/types.js";
@@ -26,7 +27,25 @@ import { treeSandbox } from "./helpers.js";
 
 let sandbox: Sandbox | undefined;
 
+/**
+ * The checks run as they are, unless a test says the report cannot be made:
+ * nothing in a tree makes `checkTree` throw, so the one test of the line a
+ * session start prints then has to.
+ */
+const checks = vi.hoisted(() => ({ fail: false }));
+vi.mock("../src/core/check.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof CheckModule>();
+  return {
+    ...actual,
+    checkTree: (...args: Parameters<typeof actual.checkTree>) =>
+      checks.fail
+        ? Promise.reject(new Error("the report could not be made"))
+        : actual.checkTree(...args),
+  };
+});
+
 afterEach(async () => {
+  checks.fail = false;
   await sandbox?.cleanup();
   sandbox = undefined;
 });
@@ -290,6 +309,21 @@ describe("hooks run SessionStart", () => {
     // Sixty merged here and the one of the tree, printed or counted.
     expect(happened.length + left).toBe(61);
     expect(report.join("\n").length).toBeLessThanOrEqual(1500);
+  });
+
+  it("says so in one line where the report of the checks could not be made, and still prints the entry step", async () => {
+    sandbox = await tree();
+    checks.fail = true;
+    const result = await hook(sandbox, "SessionStart", { session_id: "s1" });
+    expect({ code: result.code, stderr: result.stderr }).toEqual({
+      code: 0,
+      stderr: "",
+    });
+    const { document, report } = parts(result.stdout);
+    expect(document.tasks.length).toBeGreaterThan(0);
+    expect(report).toEqual([
+      "The report of tasks events check could not be made here: tasks events check shows why.",
+    ]);
   });
 
   it("refuses an age it cannot read as a usage error, before it does anything", async () => {

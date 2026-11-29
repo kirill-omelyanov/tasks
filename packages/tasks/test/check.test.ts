@@ -821,9 +821,27 @@ process.exit(1);`,
       as(sandbox, "agent")("events", "check", "--json"),
     );
     const { stderr } = result.events[0]!.check!.failure!;
-    expect(stderr.length).toBe(2001);
+    expect(stderr.length).toBe(2000);
     expect(stderr.startsWith("…")).toBe(true);
     expect(stderr.endsWith("\nthe last line")).toBe(true);
+  });
+
+  it("cuts a long standard error at a code point, never inside a surrogate pair", async () => {
+    sandbox = await checked(
+      TREE,
+      check(
+        `process.stderr.write("\\u{1F600}".repeat(2500) + "x\\n");
+process.exit(1);`,
+      ),
+    );
+    const result = await report(
+      as(sandbox, "agent")("events", "check", "--json"),
+    );
+    const { stderr } = result.events[0]!.check!.failure!;
+    // No half of a pair is left: each is matched alone only when lone.
+    expect(stderr).not.toMatch(/[\uD800-\uDFFF]/u);
+    expect(Array.from(stderr)).toHaveLength(2000);
+    expect(stderr).toBe(`…${"\u{1F600}".repeat(1998)}x`);
   });
 });
 

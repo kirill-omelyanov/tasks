@@ -256,10 +256,17 @@ interface Ran {
   happened: Map<string, string>;
 }
 
-/** The end of what a failed command wrote to standard error. */
+/**
+ * The end of what a failed command wrote to standard error: at most
+ * `STDERR_KEPT` code points, so that a cut never splits one, the ellipsis of
+ * a cut counted among them.
+ */
 function keptStderr(stderr: string): string {
   const text = stderr.trim();
-  return text.length <= STDERR_KEPT ? text : `…${text.slice(-STDERR_KEPT)}`;
+  const points = Array.from(text);
+  return points.length <= STDERR_KEPT
+    ? text
+    : `…${points.slice(-(STDERR_KEPT - 1)).join("")}`;
 }
 
 function failed(

@@ -1055,15 +1055,18 @@ describe("validate on a tree that declares events", () => {
         closed: { status: "DONE", waits: { for: "landing" } },
         waiting: { waits: { for: "landing" } },
       },
+      archived: { shelved: { status: "DONE", waits: { for: "landing" } } },
     });
     const stray = (await findingsOf(sandbox)).findings.filter(
       (finding) => finding.kind === "stray-wait",
     );
     expect(stray.map((finding) => [finding.severity, finding.task])).toEqual([
       ["warning", "closed"],
+      ["warning", "shelved"],
       ["warning", "worked"],
     ]);
     expect(stray[0]!.message).toContain("a resolved task waits for nothing");
+    expect(stray[1]!.message).toMatch(/^archived at .*shelved.*: is DONE/);
   });
 
   it("says nothing of waits in a tree that declares no events", async () => {

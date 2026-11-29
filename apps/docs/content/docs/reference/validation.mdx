@@ -63,7 +63,7 @@ status survives in a `task.md` is a person's decision.
 | `docs-missing`         | A documentation location under `docs:` in `config.yml` does not exist on this machine: a sibling repository not checked out here, or an entry that went stale when the documentation moved. Check it out, or fix the path. |
 | `rule-missing`         | The `rule` of an event under `events:` in `config.yml` names a file that does not exist on this machine. Write it, or fix the path. |
 | `unknown-event`        | An open task waits for an event `events:` no longer lists. It goes on waiting: end the wait with `tasks unwait`, or list the event again. |
-| `stray-wait`           | A task that is being worked, or is resolved, carries a `waits` line: a hand edit, since no command leaves one there. Remove the line from its `task.md`. |
+| `stray-wait`           | A task that is being worked, or is resolved (an archived one included), carries a `waits` line: a hand edit, since no command leaves one there. Remove the line from its `task.md`. |
 | `hooks-outdated`       | `.claude/settings.json` holds tasks hooks an older version wrote, which carried their logic in the line. `tasks hooks install --force` replaces them once; the hooks this version writes need no refreshing. |
 | `skill-outdated`       | The skill in `.claude/skills/tasks` was installed by an older version and differs from the one this version ships. `tasks skill install --force` refreshes it. |
 | `cli-outdated`         | The skill in `.claude/skills/tasks` was installed by a newer version than this CLI. Upgrade `tasks`. |

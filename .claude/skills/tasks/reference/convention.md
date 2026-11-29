@@ -162,8 +162,9 @@ is effective priority, then `PAUSED` before `TODO`, then `created`.
   beneath it is ready, and `claim` beneath it is refused.
 - **Waits:** in a tree that declares `events`, `pause --until <event>
 [--by <actor>]` pauses into a wait, and `wait` sets one on an open task
-  nobody claims. A waiting task is not ready; who may write to it does not
-  change, and the actor `--by` names gains nothing. `claim` on it requires a
+  nobody claims (no `claimed_by`, whatever its status). A waiting task is not
+  ready; who may write to it does not change, and the actor `--by` names gains
+  nothing. `claim` on it requires a
   message, as `unwait` does; `done` and `cancel` end the wait too. Nothing
   else ends one, and the CLI never does by itself.
 - **Authorization:** a live or unknown claim admits only its claimant (same
@@ -353,7 +354,7 @@ Warnings (exit `0`): `paused-without-state`, `todo-with-state`,
 `project-unavailable`, `duplicate-project`, `docs-missing`, `rule-missing`
 (an event's rule file is absent here), `unknown-event` (a task waits for an
 event the list no longer has), `stray-wait` (a wait on a claimed or resolved
-task), `resolved-unarchived`, `index-stale`.
+task, an archived one included), `resolved-unarchived`, `index-stale`.
 
 `--fix` only regenerates `index.md`; every other finding needs a person's
 intent. Exit `0` with `{"ok": true, "findings": []}` means the tree is clean.

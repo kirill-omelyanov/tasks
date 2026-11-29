@@ -1126,7 +1126,9 @@ edits leave it as it is, and the CLI never ends a wait by itself.
 **Fails** with exit `2`, writing nothing, in a tree that declares no `events`, for an event
 the tree does not list (the error names the ones it lists and the file), and for a `--by`
 the [roster](/docs/reference/configuration#actors) does not list; `--force` lifts none of
-these. `wait` on a task that is being worked is exit `4` (`illegal-transition`), and
+these. `wait` on a task that is being worked is exit `4` (`illegal-transition`), and so is
+`wait` on a task whose `task.md` records a claimant whatever its status, a hand edit's leftover
+(`claimed_by` in the details); and
 `unwait` on a task that waits for nothing is exit `4` (`not-waiting`).
 
 ## Structure

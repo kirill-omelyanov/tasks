@@ -390,6 +390,24 @@ describe("wait", () => {
     expect(error.message).toContain("tasks pause change --until <event>");
   });
 
+  it("refuses a task whose task.md records a claimant, whatever its status", async () => {
+    const target = await box({ stale: { claimed_by: "alice" } });
+    const before = await target.read(".tasks/stale/task.md");
+    for (const force of [[], ["--force"]]) {
+      const error = await refused(
+        agentOf(target)("wait", "stale", "answer", ...force, "--json"),
+        4,
+      );
+      expect(error.details).toMatchObject({
+        kind: "illegal-transition",
+        from: "TODO",
+        claimed_by: "alice",
+      });
+      expect(error.message).toContain("records alice as its claimant");
+    }
+    expect(await target.read(".tasks/stale/task.md")).toBe(before);
+  });
+
   it("is authorized like every other write, and says what it would do", async () => {
     const target = await box({ owned: { assignee: "bob" } });
     const agent = agentOf(target);

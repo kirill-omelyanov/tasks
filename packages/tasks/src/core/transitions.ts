@@ -758,6 +758,11 @@ async function decide(run: Run, id: string): Promise<Outcome> {
   if (takeover && isSameSession(task.frontmatter, run.identity)) {
     throw alreadyClaimed(run, task, claimed);
   }
+  // A wait is for a task nobody claims: a claimant that a hand edit left in
+  // task.md is a claim all the same, and the wait would sit beside it.
+  if (run.command === "wait" && task.frontmatter.claimed_by !== null) {
+    throw claimantRecorded(run, task, to);
+  }
   // A claim ends the wait of the task it takes, and the log keeps why work
   // resumes: a message is required there, and no force stands in for it.
   const waited = task.frontmatter.waits;
@@ -1510,6 +1515,22 @@ function illegalTransition(run: Run, task: Task, to: Status): TaskError {
     ...details,
     kind: "illegal-transition",
   });
+}
+
+function claimantRecorded(run: Run, task: Task, to: Status): TaskError {
+  const shown = run.shown(task.id);
+  const fm = task.frontmatter;
+  return TaskError.conflict(
+    `Cannot wait ${shown}: it is ${fm.status}, but its task.md records ${fm.claimed_by} as its claimant, and a wait is for a task nobody claims. Clear the claim fields of its task.md (tasks validate reports them as claim-fields), then set the wait.`,
+    {
+      id: shown,
+      from: fm.status,
+      to,
+      allowed: [...FROM[run.command]],
+      claimed_by: fm.claimed_by,
+      kind: "illegal-transition",
+    },
+  );
 }
 
 function alreadyClaimed(

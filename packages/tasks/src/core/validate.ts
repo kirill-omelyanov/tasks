@@ -906,7 +906,9 @@ async function waitFindings(tree: Tree): Promise<FindingJson[]> {
   const roster = hasRoster(tree.config)
     ? listedActors(tree.config).join(", ")
     : null;
-  for (const task of tree.tasks) {
+  // An archived task is resolved: a wait on it is stray, and nothing more
+  // of it is judged here.
+  for (const task of [...tree.tasks, ...tree.archived]) {
     const wait = task.frontmatter.waits;
     if (!wait) continue;
     const status = task.frontmatter.status;
@@ -918,11 +920,12 @@ async function waitFindings(tree: Tree): Promise<FindingJson[]> {
         finding(
           "stray-wait",
           task.id,
-          `is ${status} and carries a wait for ${wait.for}: ${why}. Remove the waits line from its task.md`,
+          `${archivedPrefix(tree, task)}is ${status} and carries a wait for ${wait.for}: ${why}. Remove the waits line from its task.md`,
         ),
       );
       continue;
     }
+    if (task.archived) continue;
     if (!Object.hasOwn(events, wait.for)) {
       out.push(
         finding(

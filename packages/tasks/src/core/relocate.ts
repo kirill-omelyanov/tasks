@@ -159,7 +159,7 @@ export async function moveSubtree(
   // the lock looks it up by the path it resolved to, exactly.
   const latest = context.projects.latest(load);
   const source = resolveSource(latest.tree, typed, (id) =>
-    context.projects.qualify(latest, id),
+    context.projects.qualifyArgument(latest, id),
   ).id;
 
   const moved = await withMutation(context, load, (fresh) =>
@@ -273,7 +273,12 @@ async function relocate(
 ): Promise<Relocation> {
   const { tree, load, now } = fresh;
   const qualify: Qualify = (id) => context.projects.qualify(load, id);
-  const source = resolveSource(tree, accepted, qualify, { exact: true });
+  const source = resolveSource(
+    tree,
+    accepted,
+    (id) => context.projects.qualifyArgument(load, id),
+    { exact: true },
+  );
   const subject: Subject = {
     from: qualify(source.id),
     to: qualify(destination),

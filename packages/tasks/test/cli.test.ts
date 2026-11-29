@@ -1512,6 +1512,75 @@ describe("show", () => {
     });
   });
 
+  it("names the argument of a refusal as it was typed, by the alias that was typed, in every command", async () => {
+    sandbox = await treeSandbox({ tasks: { local: {} } });
+    await sandbox.project("first", "../peer", {
+      tasks: { "group/code": {}, apricot: { status: "CANCELLED" } },
+    });
+    expect((await sandbox.run("archive", "first:apricot")).code).toBe(0);
+    // One checkout under two aliases, which `validate` warns of and every
+    // command reads: output names it by the first, a refusal by the one typed.
+    await sandbox.write(
+      ".tasks/config.yml",
+      "version: 2\nprojects:\n  first: ../peer\n  second: ../peer\n",
+    );
+    const near = { argument: "second:cod", candidates: ["second:group/code"] };
+    const runs: Array<[string[], Record<string, unknown>, string]> = [
+      [["show", "second:cod"], near, 'No task matches "second:cod".'],
+      [
+        ["priority", "second:cod", "high"],
+        near,
+        'No task matches "second:cod".',
+      ],
+      [["delete", "second:cod"], near, 'No task matches "second:cod".'],
+      [["edit", "second:cod"], near, 'No task matches "second:cod".'],
+      [
+        ["state", "second:cod", "--edit"],
+        near,
+        'No task matches "second:cod".',
+      ],
+      [
+        ["dep", "add", "second:group/code", "second:cod"],
+        near,
+        'No task matches "second:cod".',
+      ],
+      [
+        ["move", "second:cod", "second:elsewhere"],
+        { argument: "second:cod" },
+        'No task or group matches "second:cod"',
+      ],
+      [
+        ["restore", "second:apri"],
+        { id: "second:apri", archived: true },
+        'No archived task "second:apri".',
+      ],
+      [
+        ["purge", "second:apri"],
+        { id: "second:apri", archived: true },
+        "Nothing is archived at second:apri.",
+      ],
+      [
+        ["show", "second:apri", "--archived"],
+        { id: "second:apri", archived: false },
+        "Nothing is archived at second:apri.",
+      ],
+    ];
+    for (const [args, details, message] of runs) {
+      const result = await sandbox.runWith(
+        { env: { VISUAL: "true" } },
+        ...args,
+        "--json",
+      );
+      const what = args.join(" ");
+      expect(result.code, what).toBe(ExitCode.NotFound);
+      expect(envelope(result).error.details, what).toMatchObject(details);
+      expect(envelope(result).error.message, what).toContain(message);
+    }
+    // What succeeds names the project as it always did.
+    const shown = await sandbox.run("show", "second:code", "--json");
+    expect(shown.json<{ id: string }>().id).toBe("first:group/code");
+  });
+
   it("fails as not found for a missing task and for an archived-only path", async () => {
     sandbox = await treeSandbox({
       tasks: { a: {} },

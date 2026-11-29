@@ -91,6 +91,17 @@ function qualifierFor(context: CommandContext, load: LoadedTree): Qualify {
 }
 
 /**
+ * How a refusal names an id of `load` to whoever typed the argument: by
+ * the alias that was typed (`Projects.qualifyArgument`).
+ */
+function argumentQualifierFor(
+  context: CommandContext,
+  load: LoadedTree,
+): Qualify {
+  return (id) => context.projects.qualifyArgument(load, id);
+}
+
+/**
  * The task a path or suffix names in `load`, by the suffix rule. A refusal
  * names the argument, and offers its candidates, as the command line takes
  * them: with the alias of a listed project (`peer:group/code`), so that
@@ -102,7 +113,7 @@ export function resolveIn(
   path: string,
 ): Task {
   return resolveTaskArg(load.tree, path, {
-    qualify: qualifierFor(context, load),
+    qualify: argumentQualifierFor(context, load),
   });
 }
 
@@ -131,7 +142,7 @@ export function acceptedTask(
   load: LoadedTree,
   id: string,
 ): Task {
-  return findTask(load.tree, id, qualifierFor(context, load));
+  return findTask(load.tree, id, argumentQualifierFor(context, load));
 }
 
 /* ------------------------------------------------------------------------ */
@@ -606,7 +617,7 @@ export function readArchivedTask(
   archivePath: string,
 ): Task {
   const { tree } = load;
-  const shown = qualifierFor(context, load)(archivePath);
+  const shown = argumentQualifierFor(context, load)(archivePath);
   try {
     return findArchivedTask(tree, archivePath);
   } catch (err) {
@@ -1028,7 +1039,11 @@ export async function restoreTask(
   return withMutation(context, load, async (fresh) => {
     const { tree } = fresh;
     const qualify = qualifierFor(context, fresh.load);
-    const archived = findArchivedTask(tree, archivePath);
+    const archived = findArchivedTask(
+      tree,
+      archivePath,
+      argumentQualifierFor(context, fresh.load),
+    );
     const id = archived.id;
     const shown = qualify(id);
 
@@ -1096,8 +1111,9 @@ export async function purgeArchive(
     const shown = qualify(archivePath);
     const dir = archivedTaskDir(tree, archivePath);
     if (!(await isDirectory(dir))) {
-      throw TaskError.notFound(`Nothing is archived at ${shown}.`, {
-        id: shown,
+      const typed = argumentQualifierFor(context, fresh.load)(archivePath);
+      throw TaskError.notFound(`Nothing is archived at ${typed}.`, {
+        id: typed,
         archived: true,
       });
     }

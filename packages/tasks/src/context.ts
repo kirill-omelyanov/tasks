@@ -369,7 +369,7 @@ function resolveIdIn(
 ): string {
   return resolveTaskId(load.tree, rest, {
     argument,
-    qualify: (id) => projects.qualify(load, id),
+    qualify: (id) => projects.qualifyArgument(load, id),
   });
 }
 

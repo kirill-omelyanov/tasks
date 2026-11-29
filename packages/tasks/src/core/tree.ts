@@ -474,14 +474,22 @@ export function findTask(
   throw TaskError.notFound(`No task "${shown}".`, { id: shown });
 }
 
-/** The archived task at exactly `id`. */
-export function findArchivedTask(tree: Tree, id: string): Task {
+/**
+ * The archived task at exactly `id`. `qualify` is how a refusal names the
+ * id: with the alias of a listed project, as the argument was typed.
+ */
+export function findArchivedTask(
+  tree: Tree,
+  id: string,
+  qualify: (id: string) => string = (value) => value,
+): Task {
   const task = tree.archivedById.get(id);
   if (task) return task;
   const broken = tree.archivedMalformedById.get(id);
   if (broken) throw malformedError(broken);
-  throw TaskError.notFound(`No archived task "${id}".`, {
-    id,
+  const shown = qualify(id);
+  throw TaskError.notFound(`No archived task "${shown}".`, {
+    id: shown,
     archived: true,
   });
 }

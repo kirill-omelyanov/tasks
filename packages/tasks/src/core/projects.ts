@@ -284,6 +284,21 @@ export class Projects {
     return qualifyId(this.qualifier(load), id);
   }
 
+  /**
+   * `id` as a refusal names it to whoever typed the argument: by the alias
+   * the command line named the tree by, when its arguments named it by one
+   * alias and no other; as `qualify` names it otherwise. A refusal echoes
+   * what was typed, and what it offers is typed the same way; for a tree
+   * listed under two aliases that is not always the first, by which output
+   * names it.
+   */
+  qualifyArgument(load: LoadedTree, id: string): string {
+    const named = this.addressed.get(load.key);
+    return named !== undefined && named.size === 1
+      ? qualifyId([...named][0]!, id)
+      : this.qualify(load, id);
+  }
+
   /** The most recent snapshot of the same tree. */
   latest(load: LoadedTree): LoadedTree {
     return this.trees.get(load.key) ?? load;

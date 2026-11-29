@@ -690,7 +690,7 @@ async function locate(
   return {
     load,
     id: resolveTaskId(load.tree, path, {
-      qualify: (value) => context.projects.qualify(load, value),
+      qualify: (value) => context.projects.qualifyArgument(load, value),
     }),
   };
 }

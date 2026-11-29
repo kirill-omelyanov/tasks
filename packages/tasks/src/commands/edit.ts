@@ -136,7 +136,7 @@ export async function pinTask(
   try {
     identity = await dirIdentity(task.dir);
   } catch {
-    const shown = context.projects.qualify(load, task.id);
+    const shown = context.projects.qualifyArgument(load, task.id);
     throw TaskError.notFound(`No task "${shown}".`, { id: shown });
   }
   return { load, id: task.id, identity, source };
@@ -156,11 +156,11 @@ export async function editedTask(
   target: EditedTask,
 ): Promise<Task> {
   const task = findTask(load.tree, target.id, (value) =>
-    context.projects.qualify(load, value),
+    context.projects.qualifyArgument(load, value),
   );
   // Skipped where the file system gives no identity to compare.
   if (target.identity === null) return task;
-  const shown = context.projects.qualify(load, task.id);
+  const shown = context.projects.qualifyArgument(load, task.id);
   let now: DirIdentity | null;
   try {
     now = await dirIdentity(task.dir);

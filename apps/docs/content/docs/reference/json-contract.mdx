@@ -115,6 +115,11 @@ be reworded in a patch release; codes may not. `--help` and `--version` exit `0`
 | An actor the roster does not list         | `field`, `value`, `actors`, `file`                                        |
 | An event the tree does not list           | `field`, `value`, `events`, `file`                                        |
 
+`argument` is the argument as it was typed, with the alias of a listed project
+(`peer:cod`), in every command; `candidates`, and the `id` of an archive path that names
+nothing, carry the alias that was typed too, so each can be put on the command line as it
+stands.
+
 Conflicts also carry **`details.kind`**, one word naming the refusal, so a caller can
 branch without reading the message. An option the parser refuses is a usage error with
 `kind: "parser"` and no other detail; an internal error may carry a kind too, such as

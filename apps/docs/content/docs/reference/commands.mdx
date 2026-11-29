@@ -96,7 +96,10 @@ candidates are a usage error naming them; a path that exists only under `.archiv
 not found, and says how to restore it. Addressing is exact — an id in full, or its last
 names whole — so a name typed in part matches nothing: the answer, still exit `3`, names
 the tasks whose id contains what you typed, five at most, each as you would type it, with
-the alias in a listed project (`details.candidates` in the JSON), and [`tasks completion`](#tasks-completion) completes ids as you type them. Arguments that name a **new** path — the path of
+the alias in a listed project (`details.candidates` in the JSON), and [`tasks completion`](#tasks-completion) completes ids as you type them.
+A refusal names the argument as it was typed, in every command: `peer:cod` stays `peer:cod`
+in `details.argument`, an archive path keeps its alias in `details.id`, and a project
+listed under two aliases is named by the one you typed. Arguments that name a **new** path — the path of
 `new`, the destination of `move`, the archive path of `restore` and `purge` — are taken
 literally, never as suffixes. A command that writes resolves its argument once, when it
 starts, and keeps to that task while it waits for the tree's lock: a task that comes to

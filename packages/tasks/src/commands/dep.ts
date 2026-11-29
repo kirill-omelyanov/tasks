@@ -105,7 +105,7 @@ async function acceptRef(
     load.key === holder.key ? holder : load,
   );
   const id = resolveTaskId(target.tree, path, {
-    qualify: (value) => context.projects.qualify(target, value),
+    qualify: (value) => context.projects.qualifyArgument(target, value),
   });
   return { load: target, id };
 }
@@ -128,7 +128,9 @@ function resolvedForm(
       : context.projects.latest(accepted.load);
   const qualify = (value: string) => context.projects.qualify(target, value);
   if (options.live === true && !target.tree.malformedById.has(accepted.id)) {
-    findTask(target.tree, accepted.id, qualify);
+    findTask(target.tree, accepted.id, (value) =>
+      context.projects.qualifyArgument(target, value),
+    );
   }
   return {
     stored: context.projects.storedReference(holder, target, accepted.id),

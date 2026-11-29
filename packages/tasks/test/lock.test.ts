@@ -11,6 +11,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from "vitest";
 
 import { treeLockPath, withTreeLock } from "../src/core/lock.js";
@@ -287,6 +288,123 @@ describe("a dry run's .locks/", () => {
     await first;
     expect(await second).toBe("second");
     expect(await fs.readdir(tasksDir)).toEqual([]);
+  });
+
+  /**
+   * Run a dry run on a tree without `.locks/`, and at the instant between
+   * its release of the lock and its removal of the directory let `behind`
+   * take the lock: staged at that removal, which waits until the other run
+   * holds the lock.
+   */
+  async function withARunBehind(
+    behind: (body: () => Promise<string>) => Promise<string>,
+    then: (runs: {
+      first: Promise<string>;
+      second: () => Promise<string>;
+      leave: () => void;
+    }) => Promise<void>,
+  ): Promise<void> {
+    const entered = deferred();
+    const leave = deferred();
+    let second: Promise<string> | undefined;
+    const rmdir = fs.rmdir.bind(fs);
+    const spy = vi
+      .spyOn(fs, "rmdir")
+      .mockImplementation(async (target: Parameters<typeof fs.rmdir>[0]) => {
+        if (second === undefined) {
+          second = behind(async () => {
+            entered.resolve();
+            await leave.promise;
+            return "second";
+          });
+          await entered.promise;
+        }
+        return rmdir(target);
+      });
+    try {
+      const first = withTreeLock(tasksDir, async () => "first", {
+        leaveNoTrace: true,
+      });
+      await entered.promise;
+      await then({ first, second: () => second!, leave: leave.resolve });
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  it("is removed by the dry run that made it after another dry run that took the lock behind it", async () => {
+    await withARunBehind(
+      (body) => withTreeLock(tasksDir, body, { leaveNoTrace: true }),
+      async ({ first, second, leave }) => {
+        // The second did not make the directory and will not remove it:
+        // the first waits for it.
+        let done = false;
+        void first.then(() => {
+          done = true;
+        });
+        await tick(60);
+        expect(done).toBe(false);
+        expect(await fs.readdir(locks())).toEqual(["tree.lock"]);
+        leave();
+        expect(await second()).toBe("second");
+        expect(await first).toBe("first");
+        expect(await fs.readdir(tasksDir)).toEqual([]);
+      },
+    );
+  });
+
+  it("is left to a real run that took the lock behind the dry run that made it", async () => {
+    await withARunBehind(
+      (body) => withTreeLock(tasksDir, body),
+      async ({ first, second, leave }) => {
+        // A real run's lock: the directory is its own now, and nothing is
+        // waited for.
+        expect(await first).toBe("first");
+        expect(await fs.readdir(locks())).toEqual(["tree.lock"]);
+        leave();
+        expect(await second()).toBe("second");
+        expect(await fs.readdir(locks())).toEqual([]);
+      },
+    );
+  });
+
+  it("is left where a session's file came into it meanwhile", async () => {
+    await withARunBehind(
+      async (body) => {
+        await fs.mkdir(path.join(locks(), "sessions"), { recursive: true });
+        return body();
+      },
+      async ({ first, second, leave }) => {
+        expect(await first).toBe("first");
+        leave();
+        expect(await second()).toBe("second");
+        expect(await fs.readdir(locks())).toEqual(["sessions"]);
+      },
+    );
+  });
+
+  it("names the holder of a dry run's lock as it names any other", async () => {
+    const release = deferred();
+    const holding = deferred();
+    const first = withTreeLock(
+      tasksDir,
+      async () => {
+        holding.resolve();
+        await release.promise;
+      },
+      { leaveNoTrace: true },
+    );
+    await holding.promise;
+    const refused = await withTreeLock(tasksDir, async () => "second", {
+      waitMs: 0,
+    }).catch((err: unknown) => err);
+    release.resolve();
+    await first;
+    expect(isTaskError(refused) && refused.details?.holder).toEqual({
+      pid: process.pid,
+      hostname: os.hostname(),
+      timestamp: expect.any(String),
+    });
   });
 });
 

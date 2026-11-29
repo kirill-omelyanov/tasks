@@ -28,6 +28,15 @@ export interface LockPayload {
   timestamp: string;
 }
 
+/**
+ * What a lock file holds: the payload a refusal names, and for a run that
+ * leaves no trace (a dry run) a mark saying so, which another such run
+ * reads to know whose lock it finds in a `.locks/` it made.
+ */
+interface LockFile extends LockPayload {
+  dry?: true;
+}
+
 export interface TreeLockOptions {
   /** How long to wait for a held lock; `0` refuses at once. */
   waitMs?: number;
@@ -109,7 +118,7 @@ async function reclaimIfStale(file: string, payload: string): Promise<boolean> {
   }
 }
 
-async function readHolder(file: string): Promise<LockPayload | null> {
+async function readLock(file: string): Promise<LockFile | null> {
   try {
     const parsed = JSON.parse(await fs.readFile(file, "utf8")) as unknown;
     if (
@@ -119,12 +128,74 @@ async function readHolder(file: string): Promise<LockPayload | null> {
       "hostname" in parsed &&
       "timestamp" in parsed
     ) {
-      return parsed as LockPayload;
+      return parsed as LockFile;
     }
   } catch {
     // Gone, half-written or not ours: there is no holder to name.
   }
   return null;
+}
+
+/** The holder a refusal names: the payload, without the lock's own marks. */
+async function readHolder(file: string): Promise<LockPayload | null> {
+  const lock = await readLock(file);
+  return lock === null
+    ? null
+    : { pid: lock.pid, hostname: lock.hostname, timestamp: lock.timestamp };
+}
+
+/**
+ * How long a dry run that made `.locks/` waits for another dry run that
+ * took the lock behind it, before it leaves the directory where it is.
+ */
+const LEAVE_WAIT_MS = LOCK_WAIT_MS;
+
+/**
+ * Remove the `.locks/` a dry run made, once its lock is released. Only an
+ * empty directory goes: anything in it is someone else's. One thing in it
+ * is waited for: the lock of another run that leaves no trace, taken in
+ * the instant between this one's release and here. That run did not make
+ * the directory and will not remove it, so this one removes it after it.
+ * A real run's lock, a session's file or a kept check, and the directory
+ * stays: it is theirs now.
+ */
+async function leaveDir(dir: string, file: string): Promise<void> {
+  const deadline = Date.now() + LEAVE_WAIT_MS;
+  for (;;) {
+    try {
+      await fs.rmdir(dir);
+      return;
+    } catch (err) {
+      const code = errnoCode(err);
+      // Gone already, or not to be removed: nothing more to do here.
+      if (code !== "ENOTEMPTY" && code !== "EEXIST") return;
+    }
+    if (Date.now() >= deadline || !(await heldByDryRunAlone(dir, file))) {
+      return;
+    }
+    await sleep(5);
+  }
+}
+
+/**
+ * Whether `.locks/` holds nothing but the lock of a run that leaves no
+ * trace, or nothing any more. A lock that does not read yet is being
+ * written: it is looked at again.
+ */
+async function heldByDryRunAlone(dir: string, file: string): Promise<boolean> {
+  let names: string[];
+  try {
+    names = await fs.readdir(dir);
+  } catch {
+    return false;
+  }
+  const lock = path.basename(file);
+  // The guard of a reclaim stands beside the lock for an instant.
+  if (names.some((name) => name !== lock && name !== `${lock}.reclaim`)) {
+    return false;
+  }
+  const holder = await readLock(file);
+  return holder === null || holder.dry === true;
 }
 
 /** ` by process 123 on host since 2026-…`, or nothing for an unknown holder. */
@@ -240,7 +311,7 @@ export async function withTreeLock<T>(
       }
     });
   } finally {
-    if (mine()) await fs.rmdir(dir).catch(() => undefined);
+    if (mine()) await leaveDir(dir, file);
   }
 }
 
@@ -251,10 +322,11 @@ async function holding<T>(
   makeDir: () => Promise<void>,
   leaveDirSync: () => void,
 ): Promise<T> {
-  const payload: LockPayload = {
+  const payload: LockFile = {
     pid: process.pid,
     hostname: os.hostname(),
     timestamp: new Date().toISOString(),
+    ...(options.leaveNoTrace === true ? { dry: true as const } : {}),
   };
   const text = JSON.stringify(payload);
   const deadline = Date.now() + (options.waitMs ?? LOCK_WAIT_MS);

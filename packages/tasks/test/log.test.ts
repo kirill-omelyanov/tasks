@@ -627,11 +627,55 @@ describe("log --oneline", () => {
     // One column: the ellipsis alone, and the line still fits.
     const tight = `${"a".repeat(30)}/${"b".repeat(34)}`;
     expect(await line(tight)).toBe(`1h  tester  ${tight}  …`);
-    // The id is never cut: a line whose rest alone is wider runs over.
+    // Not even the gap and the ellipsis fit: the text is left out.
     const longer = `${"a".repeat(30)}/${"c".repeat(44)}`;
     const over = await line(longer);
-    expect(over).toBe(`1h  tester  ${longer}  …`);
+    expect(over).toBe(`1h  tester  ${longer}`);
+    // The id is never cut: a line whose rest alone is wider runs over.
     expect(over.length).toBeGreaterThan(80);
+  });
+
+  it("is never wider than an 80-column terminal while the columns before the text fit", async () => {
+    async function line(id: string): Promise<string> {
+      await sandbox?.cleanup();
+      const s = await box({
+        tasks: { [id]: { log: entry(ago(90), "alice", LONG) } },
+      });
+      const listed = await asTerminal({ stdout: 80 }, () =>
+        s.run("log", "--since", "1d", "--oneline"),
+      );
+      return stripVTControlCharacters(listed.stdout).trimEnd();
+    }
+    // 1h, alice and a 66-character id leave one column: the ellipsis.
+    const at66 = "a".repeat(66);
+    expect(await line(at66)).toBe(`1h  alice  ${at66}  …`);
+    expect((await line(at66)).length).toBe(80);
+    // From 67 on the id fits and its gap and the ellipsis do not: no text.
+    for (const length of [67, 68]) {
+      const id = "a".repeat(length);
+      const shown = await line(id);
+      expect(shown).toBe(`1h  alice  ${id}`);
+      expect(shown.length).toBeLessThanOrEqual(80);
+    }
+  });
+
+  it("leaves the text out of every line of a listing when a longer id takes its room", async () => {
+    const ids = [66, 67, 68].map((length) => "a".repeat(length));
+    const s = await box({
+      tasks: Object.fromEntries(
+        ids.map((id) => [id, { log: entry(ago(90), "alice", LONG) }]),
+      ),
+    });
+    const listed = await asTerminal({ stdout: 80 }, () =>
+      s.run("log", "--since", "1d", "--oneline"),
+    );
+    const lines = stripVTControlCharacters(listed.stdout)
+      .trimEnd()
+      .split("\n")
+      .sort((a, b) => a.length - b.length);
+    // The id column is as wide as the longest: the text has no room left.
+    expect(lines).toEqual(ids.map((id) => `1h  alice  ${id}`));
+    expect(lines.map((one) => one.length)).toEqual([77, 78, 79]);
   });
 
   it("leaves the task out of one task's log, and marks an archived entry in a listing", async () => {

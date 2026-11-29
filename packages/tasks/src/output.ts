@@ -213,19 +213,30 @@ interface Fit {
   width: number;
   /** In the order they shrink; a column is never cut below its floor. */
   shrink: ReadonlyArray<{ column: number; floor: number }>;
+  /**
+   * The last column is left out, its cell and the gap before it, when the
+   * rows still do not fit with every column at its floor: a line is then
+   * no wider than the columns before it, which run over only when they
+   * alone are wider.
+   */
+  dropLast?: boolean;
 }
 
-/** Narrow the columns that may give way until the rows fit, or stop at the floors. */
-function fitWidths(widths: number[], fit: Fit): void {
+/**
+ * Narrow the columns that may give way until the rows fit, or stop at the
+ * floors; what the rows are still over the width.
+ */
+function fitWidths(widths: number[], fit: Fit): number {
   const gaps = 2 * Math.max(0, widths.length - 1);
   let excess = widths.reduce((sum, width) => sum + width, 0) + gaps - fit.width;
   for (const { column, floor } of fit.shrink) {
-    if (excess <= 0) return;
+    if (excess <= 0) return excess;
     const current = widths[column] ?? 0;
     const take = Math.min(excess, Math.max(0, current - floor));
     widths[column] = current - take;
     excess -= take;
   }
+  return excess;
 }
 
 /** Splits text into visible runs and the colour codes between them. */
@@ -286,14 +297,18 @@ function aligned(
       widths[index] = Math.max(widths[index] ?? 0, visibleWidth(cell));
     });
   }
-  if (fit !== undefined) fitWidths(widths, fit);
+  const excess = fit === undefined ? 0 : fitWidths(widths, fit);
+  // Not even its floor fits: the last column is left out of every row.
+  const kept =
+    fit?.dropLast === true && excess > 0 ? widths.length - 1 : widths.length;
   return rows
     .map((row) => {
       if (typeof row === "string") return row.trimEnd();
       return row
-        .map((cell, index) => {
+        .slice(0, kept)
+        .map((cell, index, cells) => {
           const shown = cutVisible(cell, widths[index]!);
-          return index === row.length - 1
+          return index === cells.length - 1
             ? shown
             : shown + " ".repeat(widths[index]! - visibleWidth(shown) + 2);
         })
@@ -1686,14 +1701,19 @@ export function renderLogOneline(
         ]),
     entry.text.split("\n")[0] ?? "",
   ]);
-  // The text gives way down to a lone ellipsis; the id is never cut, so a
-  // line runs over only when the columns before the text are wider alone.
+  // The text gives way down to a lone ellipsis, and where not even its gap
+  // and the ellipsis fit it is left out; the id is never cut, so a line
+  // runs over only when the columns before the text are wider alone.
   const text = rows[0]!.length - 1;
   return aligned(
     rows,
     options.width === undefined || options.width === null
       ? undefined
-      : { width: options.width, shrink: [{ column: text, floor: 1 }] },
+      : {
+          width: options.width,
+          shrink: [{ column: text, floor: 1 }],
+          dropLast: true,
+        },
   );
 }
 

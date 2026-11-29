@@ -874,9 +874,10 @@ its text, which names what happened — so a working day reads as a screen:
 40m  alice            docs/onboarding-checklist  Compared the three retry schedule…
 ```
 
-In a terminal the text is cut to the window, down to a lone `…`, and the ids never are: a
-line runs over only when its id and the columns before it are wider than the window alone.
-Piped, nothing is cut.
+In a terminal the text is cut to the window, down to a lone `…`, and the ids never are;
+where not even the gap and the `…` fit after the longest id, the text is left out of the
+lines. A line runs over only when its id and the columns before it are wider than the window
+alone. Piped, nothing is cut.
 `--oneline` shapes the listing for a person only: the JSON is the same with and without it.
 
 ### `tasks dep list` and `tasks after list`

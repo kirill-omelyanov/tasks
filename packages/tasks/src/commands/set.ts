@@ -3,10 +3,11 @@ import { Command } from "commander";
 import { openContext } from "../context.js";
 import type { Authorization } from "../core/archive.js";
 import {
+  acceptedId,
+  acceptedTask,
   addressTree,
   authorize,
   derivedTaskJson,
-  resolveIn,
 } from "../core/archive.js";
 import { configFileOf } from "../core/actors.js";
 import { customFieldText } from "../core/frontmatter.js";
@@ -178,12 +179,13 @@ async function writeKeys(
   const keys = action === "unset" ? parseKeys(args) : [];
   const context = await openContext(command);
   const { load, path } = await addressTree(context, taskArg);
+  const id = acceptedId(context, load, path);
 
   const outcome = await withMutation(
     context,
     load,
     async (fresh): Promise<Outcome> => {
-      const task = resolveIn(context, fresh.load, path);
+      const task = acceptedTask(context, fresh.load, id);
       const shown = context.projects.qualify(fresh.load, task.id);
       const changed: string[] = [];
       const unchanged: string[] = [];

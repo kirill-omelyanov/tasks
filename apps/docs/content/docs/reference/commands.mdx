@@ -98,7 +98,10 @@ names whole — so a name typed in part matches nothing: the answer, still exit 
 the tasks whose id contains what you typed, five at most, each as you would type it, with
 the alias in a listed project (`details.candidates` in the JSON), and [`tasks completion`](#tasks-completion) completes ids as you type them. Arguments that name a **new** path — the path of
 `new`, the destination of `move`, the archive path of `restore` and `purge` — are taken
-literally, never as suffixes.
+literally, never as suffixes. A command that writes resolves its argument once, when it
+starts, and keeps to that task while it waits for the tree's lock: a task that comes to
+match the argument meanwhile is another task, and one no longer at the id the argument
+resolved to is not found (exit `3`).
 
 A command acts on **one task**. An argument beyond what a command takes is not acted on:
 `tasks done a b -m "…"` closes `a` and then says so on stderr —

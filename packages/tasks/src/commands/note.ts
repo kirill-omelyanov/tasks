@@ -1,7 +1,12 @@
 import { Command } from "commander";
 
 import { openContext } from "../context.js";
-import { addressTree, derivedTaskJson, resolveIn } from "../core/archive.js";
+import {
+  acceptedId,
+  acceptedTask,
+  addressTree,
+  derivedTaskJson,
+} from "../core/archive.js";
 import { withMutation } from "../core/mutate.js";
 import { appendNote, assertNoteText, noteItem } from "../core/notes.js";
 import { writeTask } from "../core/tree.js";
@@ -43,9 +48,10 @@ export function noteCommand(): Command {
         const context = await openContext(command);
         const text = noteText(words);
         const { load, path } = await addressTree(context, taskArg);
+        const id = acceptedId(context, load, path);
 
         const outcome = await withMutation(context, load, async (fresh) => {
-          const task = resolveIn(context, fresh.load, path);
+          const task = acceptedTask(context, fresh.load, id);
           const item = noteItem(
             fresh.now.slice(0, 10),
             context.identity.actor,

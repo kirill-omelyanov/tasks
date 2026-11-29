@@ -51,6 +51,11 @@ An implementation that takes a task on the command line SHOULD accept, besides t
 none does, to the single live task whose id ends with `/x`. Several suffix candidates MUST fail
 as a usage error naming them. Without an alias prefix the search covers the local tree only, even
 where `projects:` is set; the same rule applies after an alias prefix (`backend:kernel-tests`).
+A command that writes MUST resolve its argument once, when the command is accepted, against the
+tree as it reads it then; once it holds the tree's lock it looks the task up by the id the
+argument resolved to, exactly, and MUST NOT apply the suffix rule again to a tree that changed
+while it waited: a task that came to match the argument meanwhile is another task, and one no
+longer at that id is not found.
 
 A **reference argument** — the `<ref>` of `dep add|rm` and `after add|rm` — resolves by the same
 rule, with or without an alias prefix, and is stored as a full reference in the form of the

@@ -4,6 +4,8 @@ import type { CommandContext } from "../context.js";
 import { openContext } from "../context.js";
 import type { Authorization } from "../core/archive.js";
 import {
+  acceptedId,
+  acceptedTask,
   addressTree,
   authorize,
   derivedTaskJson,
@@ -13,7 +15,7 @@ import { projectPathOf } from "../core/config.js";
 import { splitTaskArgument } from "../core/ids.js";
 import { withMutation } from "../core/mutate.js";
 import type { LoadedTree } from "../core/projects.js";
-import { resolveTaskId, writeTask } from "../core/tree.js";
+import { findTask, resolveTaskId, writeTask } from "../core/tree.js";
 import type { GateField, ResolvedRef } from "../core/types.js";
 import {
   appendLogEntry,
@@ -78,27 +80,59 @@ interface ListOptions {
 
 type EditAction = "add" | "rm";
 
+/** A reference argument as resolved when the command was accepted. */
+interface AcceptedRef {
+  /** The tree the argument names. */
+  load: LoadedTree;
+  /** The id it resolved to there. */
+  id: string;
+}
+
 /**
  * A reference argument resolved like a task argument — an alias prefix names
  * a listed project, a bare path the local tree, and the path is an exact id
- * or an unambiguous suffix within that tree — as `holder` must store it, and
- * as the command line names it (what `list` prints).
+ * or an unambiguous suffix within that tree — once, when the command is
+ * accepted, before it waits for the lock: the tree that changes meanwhile
+ * never has the suffix rule applied to it again.
  */
-async function resolvedForm(
+async function acceptRef(
   context: CommandContext,
   holder: LoadedTree,
   arg: string,
-): Promise<{ stored: string; name: string }> {
+): Promise<AcceptedRef> {
   const { load, path } = await addressTree(context, arg, "reference");
-  // The holder's own tree is read as of the lock the edit runs under.
-  const target =
-    load.key === holder.key ? holder : context.projects.latest(load);
+  const target = context.projects.latest(
+    load.key === holder.key ? holder : load,
+  );
   const id = resolveTaskId(target.tree, path, {
     qualify: (value) => context.projects.qualify(target, value),
   });
+  return { load: target, id };
+}
+
+/**
+ * An accepted reference as `holder` must store it, and as the command line
+ * names it (what `list` prints). The holder's own tree is read as of the
+ * lock the edit runs under; `live` asks for the task to be there still, at
+ * exactly that id.
+ */
+function resolvedForm(
+  context: CommandContext,
+  holder: LoadedTree,
+  accepted: AcceptedRef,
+  options: { live?: boolean } = {},
+): { stored: string; name: string } {
+  const target =
+    accepted.load.key === holder.key
+      ? holder
+      : context.projects.latest(accepted.load);
+  const qualify = (value: string) => context.projects.qualify(target, value);
+  if (options.live === true && !target.tree.malformedById.has(accepted.id)) {
+    findTask(target.tree, accepted.id, qualify);
+  }
   return {
-    stored: context.projects.storedReference(holder, target, id),
-    name: context.projects.qualify(target, id),
+    stored: context.projects.storedReference(holder, target, accepted.id),
+    name: qualify(accepted.id),
   };
 }
 
@@ -149,10 +183,12 @@ async function storedEntry(
   holder: LoadedTree,
   stored: readonly string[],
   arg: string,
+  accepted: AcceptedRef | Error,
 ): Promise<string | null> {
   let knownId: string | null = null;
   try {
-    const { stored: form, name } = await resolvedForm(context, holder, arg);
+    if (accepted instanceof Error) throw accepted;
+    const { stored: form, name } = resolvedForm(context, holder, accepted);
     if (stored.includes(form)) return form;
     for (const entry of stored) {
       if ((await context.gates.resolveRef(holder, entry)).task === name) {
@@ -219,20 +255,42 @@ async function editGate(
 ): Promise<void> {
   const context = await openContext(command);
   const { load, path } = await addressTree(context, taskArg);
+  // The task and every reference, resolved once, here; the lock looks them
+  // up by the ids they resolved to.
+  const id = acceptedId(context, load, path);
+  const holder = context.projects.latest(load);
+  const accepted: (AcceptedRef | Error)[] = [];
+  for (const arg of refArgs) {
+    if (action === "add") {
+      accepted.push(await acceptRef(context, holder, arg));
+      continue;
+    }
+    // A reference that resolves to nothing may still be stored as typed:
+    // the refusal is weighed against the field under the lock.
+    try {
+      accepted.push(await acceptRef(context, holder, arg));
+    } catch (err) {
+      if (!isTaskError(err)) throw err;
+      accepted.push(err);
+    }
+  }
 
   const outcome = await withMutation(
     context,
     load,
     async (fresh): Promise<EditOutcome> => {
-      const task = resolveIn(context, fresh.load, path);
+      const task = acceptedTask(context, fresh.load, id);
       const shown = context.projects.qualify(fresh.load, task.id);
       const current = task.frontmatter[spec.field];
       const changed: string[] = [];
       const unchanged: string[] = [];
 
       if (action === "add") {
-        for (const arg of refArgs) {
-          const { stored } = await resolvedForm(context, fresh.load, arg);
+        for (const ref of accepted) {
+          if (ref instanceof Error) throw ref;
+          const { stored } = resolvedForm(context, fresh.load, ref, {
+            live: true,
+          });
           // Adding what is there is no change: the edit is idempotent.
           if (current.includes(stored) || changed.includes(stored)) {
             if (!unchanged.includes(stored)) unchanged.push(stored);
@@ -251,8 +309,14 @@ async function editGate(
           );
         }
       } else {
-        for (const arg of refArgs) {
-          const stored = await storedEntry(context, fresh.load, current, arg);
+        for (const [index, arg] of refArgs.entries()) {
+          const stored = await storedEntry(
+            context,
+            fresh.load,
+            current,
+            arg,
+            accepted[index]!,
+          );
           if (stored === null) {
             throw TaskError.notFound(
               `${shown} ${spec.negated} ${arg}; it ${spec.verb} ${current.length === 0 ? "nothing" : current.join(", ")}.`,

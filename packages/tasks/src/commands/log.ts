@@ -2,7 +2,13 @@ import { Command } from "commander";
 
 import type { CommandContext } from "../context.js";
 import { assertLocalScope, openContext } from "../context.js";
-import { addressTree, readArchivedTask, resolveIn } from "../core/archive.js";
+import {
+  acceptedId,
+  acceptedTask,
+  addressTree,
+  readArchivedTask,
+  resolveIn,
+} from "../core/archive.js";
 import { compareIds, isWithin } from "../core/ids.js";
 import { withMutation } from "../core/mutate.js";
 import type { LoadedTree } from "../core/projects.js";
@@ -73,13 +79,14 @@ async function appendNarrative(
   text: string,
 ): Promise<void> {
   const { load, path } = await addressTree(context, taskArg);
+  const id = acceptedId(context, load, path);
   // History, not state: the manifest does not change, so neither does
   // `updated`, and nothing index.md renders depends on the log.
   const entry = await withMutation(
     context,
     load,
     async (fresh): Promise<LogEntryJson> => {
-      const task = resolveIn(context, fresh.load, path);
+      const task = acceptedTask(context, fresh.load, id);
       await appendLogEntry(
         task.dir,
         logEntryFor(context.identity, fresh.now, [text]),

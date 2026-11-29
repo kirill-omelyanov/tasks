@@ -35,6 +35,7 @@ import {
   archivedTaskDir,
   descendantsOf,
   findArchivedTask,
+  findTask,
   hasLiveTask,
   isReservedPath,
   malformedAncestorOf,
@@ -101,6 +102,34 @@ export function resolveIn(
   return resolveTaskArg(load.tree, path, {
     qualify: qualifierFor(context, load),
   });
+}
+
+/**
+ * The id a write's argument names, resolved once, when the command is
+ * accepted: by the suffix rule, against `load` as it was read then, before
+ * the command waits for the tree's lock. Inside the lock the task is looked
+ * up by this id exactly (`acceptedTask`), so a tree that changed while the
+ * command waited never has the suffix rule applied to it a second time: a
+ * task that came to match the argument meanwhile is another task.
+ */
+export function acceptedId(
+  context: CommandContext,
+  load: LoadedTree,
+  path: string,
+): string {
+  return resolveIn(context, context.projects.latest(load), path).id;
+}
+
+/**
+ * The task at exactly `id` in `load`, the tree as re-read inside its lock:
+ * the one `acceptedId` named, or not found when it is no longer there.
+ */
+export function acceptedTask(
+  context: CommandContext,
+  load: LoadedTree,
+  id: string,
+): Task {
+  return findTask(load.tree, id, qualifierFor(context, load));
 }
 
 /* ------------------------------------------------------------------------ */
@@ -645,10 +674,11 @@ export async function archiveTask(
   arg: string,
   options: ArchiveOptions = {},
 ): Promise<ArchiveResult> {
+  const id = acceptedId(context, load, arg);
   return withMutation(context, load, async (fresh) => {
     const { tree } = fresh;
     const qualify = qualifierFor(context, fresh.load);
-    const task = resolveIn(context, fresh.load, arg);
+    const task = acceptedTask(context, fresh.load, id);
     const shown = qualify(task.id);
     const status = task.frontmatter.status;
 
@@ -1088,10 +1118,11 @@ export async function deleteTask(
   arg: string,
   options: DeleteOptions = {},
 ): Promise<DeleteResult> {
+  const id = acceptedId(context, load, arg);
   return withMutation(context, load, async (fresh) => {
     const { tree } = fresh;
     const qualify = qualifierFor(context, fresh.load);
-    const task = resolveIn(context, fresh.load, arg);
+    const task = acceptedTask(context, fresh.load, id);
     const shown = qualify(task.id);
 
     await authorize(tree, task, context.identity, {

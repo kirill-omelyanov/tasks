@@ -234,6 +234,15 @@ async function editNewBody(
     }
   }
   await discardEdit(edit.dir);
+  if (body === basis) {
+    // An unchanged save answers with the task as it is now: another command
+    // may have changed it while the editor was open.
+    editedTask(
+      context,
+      await context.projects.reload(addressed.load),
+      target.id,
+    );
+  }
   return body !== basis;
 }
 

@@ -225,6 +225,15 @@ export function editCommand(): Command {
       }
       await discardEdit(edited.dir);
 
+      // An unchanged save answers with the task as it is now: another
+      // command may have changed it while the editor was open.
+      if (!changed) {
+        editedTask(
+          context,
+          await context.projects.reload(addressed.load),
+          task.id,
+        );
+      }
       const json = await derivedTaskJson(context, addressed.load, task.id);
       if (context.json) {
         emitTaskJson(context, json);

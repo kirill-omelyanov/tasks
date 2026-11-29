@@ -1240,8 +1240,9 @@ body changed meanwhile — a `note`, another edit, a hand edit — so nobody's t
 overwritten; your edit is kept in a file the error names (`details.kept`). The write goes
 to the task the editor was opened for, looked up again by its full id, never by the
 argument: a task deleted, moved or archived meanwhile is not found (exit `3`), nothing is
-written, and your edit is kept the same way. An unchanged
-save writes nothing and says so; an empty one is refused (exit `2`), and so is a missing
+written, and your edit is kept the same way. An unchanged save writes nothing and says so,
+and `--json` answers with the task as it is once the editor has closed, with whatever
+another command changed meanwhile; an empty save is refused (exit `2`), and so is a missing
 editor; an editor that exits non-zero abandons the edit (`editor`, exit `4`).
 
 The editor has the terminal. When stdout is redirected — `tasks edit <task> --json | jq` —

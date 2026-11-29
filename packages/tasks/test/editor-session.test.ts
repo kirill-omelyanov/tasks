@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { normalizeBody, safeParseTaskFile } from "../src/core/frontmatter.js";
 import { taskBodyTemplate } from "../src/core/templates.js";
+import type { TaskWithDerivedJson } from "../src/core/types.js";
 import { TASKS_DIRNAME } from "../src/core/types.js";
 import type { ChildResult } from "./built-bin.js";
 import { buildBin, runDetached } from "./built-bin.js";
@@ -130,5 +131,38 @@ describe("an editor open while other commands run", () => {
     expect(JSON.parse(result.stdout)).toMatchObject({ id: "p/x" });
     expect(await read(dir, "p/x/state.md")).toBe("## Next\n");
     await expect(read(dir, "x/state.md")).rejects.toThrow();
+  });
+
+  it("an unchanged save answers with the task as it is once the editor has closed", async () => {
+    const dir = await project({ tasks: { current: {} } });
+    const before = await read(dir, "current/task.md");
+    const env = await editorRunning(dir, ["priority", "current", "high"]);
+    const edit = await runDetached(
+      bin,
+      dir,
+      ["edit", "current", "--json"],
+      env,
+    );
+    expect(edit.stderr).toBe("");
+    expect(edit.code).toBe(0);
+    expect(JSON.parse(edit.stdout)).toMatchObject({
+      id: "current",
+      priority: "high",
+    });
+    // The edit itself wrote nothing: the body is the one it opened.
+    expect(bodyOf(await read(dir, "current/task.md"))).toBe(bodyOf(before));
+
+    const created = await runDetached(
+      bin,
+      dir,
+      ["new", "made", "Created", "--edit", "--json"],
+      await editorRunning(dir, ["priority", "made", "high"]),
+    );
+    expect(created.stderr).toBe("");
+    expect(created.code).toBe(0);
+    expect(JSON.parse(created.stdout) as TaskWithDerivedJson).toMatchObject({
+      id: "made",
+      priority: "high",
+    });
   });
 });

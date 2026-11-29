@@ -522,6 +522,15 @@ function parseV2(
           "owners",
         );
       }
+      if (owner === AGENT_ACTOR) {
+        // The name is the coding agent's by convention, so it is refused
+        // whatever type the roster declares for it.
+        throw invalid(
+          file,
+          `owner "${owner}" is an agent: the name is the coding agent's by convention, whatever type the roster gives it, and an owner is a person. Name the person who owns the tree instead.`,
+          "owners",
+        );
+      }
       const type = Object.hasOwn(config.actors, owner)
         ? config.actors[owner]!.type
         : defaultActorType(owner);

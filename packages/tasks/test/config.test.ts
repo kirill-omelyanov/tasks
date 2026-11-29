@@ -275,6 +275,11 @@ docs:
       ["version: 2\nowners: [agent]\n", 'owner "agent" is an agent'],
       [`version: 2\n${roster}owners: [agent]\n`, 'owner "agent" is an agent'],
       [`version: 2\n${roster}owners: [codex]\n`, 'owner "codex" is an agent'],
+      // The name is the agent's whatever the roster says of it.
+      [
+        "version: 2\nactors:\n  agent: { type: person }\nowners: [agent]\n",
+        "the name is the coding agent's by convention, whatever type the roster gives it",
+      ],
     ] as const) {
       const err = usage(() => v2(source));
       expect(err.message, source).toContain(message);

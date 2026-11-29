@@ -69,9 +69,11 @@ without the key, and a live or unknown claim is protected from an owner as from 
 
 Each entry matches the actor pattern and MUST be a person. An entry that names an actor of
 type `agent` ([Actors](/docs/spec/sessions#actors)) — the name `agent`, or a roster entry
-carrying that type — MUST be rejected as a usage error, and so MUST an entry the roster does
-not list when the tree has one. The owners of the tree that holds the task apply. Empty or
-absent, the key changes nothing: authorization is the assignee's and the ancestors' alone.
+carrying that type — MUST be rejected as a usage error; the name `agent` is, whatever type
+the roster gives it, since the name is the coding agent's by convention. So MUST an entry
+the roster does not list when the tree has one. The owners of the tree that holds the task
+apply. Empty or absent, the key changes nothing: authorization is the assignee's and the
+ancestors' alone.
 
 <Callout type="info" title="Non-normative">
   Authority flows down from assigned ancestors, and a flat tree has groups, not epics: the

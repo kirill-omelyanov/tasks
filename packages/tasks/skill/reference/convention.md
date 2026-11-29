@@ -304,7 +304,8 @@ every other write to, any task of it that no live or unknown claim protects,
 whoever it is assigned to. Nothing else changes with the key: an owner holds
 nothing, and `ready` and `mine` answer as without it. An owner is a person,
 listed under `actors` when the tree has a roster; an agent among the owners is
-refused (exit `2`), so the key never widens what you, an agent, may write.
+refused (exit `2`), the name `agent` whatever type the roster gives it, so the
+key never widens what you, an agent, may write.
 
 `docs` names where the project's documentation lives: name → path relative to
 the project root, a directory or a file, inside the repository or beside it

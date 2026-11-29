@@ -255,7 +255,9 @@ things stay as they are:
   and for the agent, and a claimed or assigned ancestor still holds its subtree.
 - **An owner is a person.** `owners: [agent]`, or an actor the roster gives `type: agent`,
   is refused with exit `2`: a task handed to a person stays out of an agent's reach, and an
-  agent among the owners would undo that. When the tree has a roster, an owner is one of
+  agent among the owners would undo that. The name `agent` is refused whatever type the
+  roster gives it (`agent: { type: person }` included): it is the coding agent's by
+  convention. When the tree has a roster, an owner is one of
   its actors; a name it lacks is refused the same way.
 
 The owners of the tree that holds the task apply, so a listed project names its own.

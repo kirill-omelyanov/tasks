@@ -574,6 +574,22 @@ describe("owners", () => {
     },
   );
 
+  it("refuses the agent's name as an owner whatever type the roster gives it", async () => {
+    sandbox = await treeSandbox({
+      actors: { ...PEOPLE, agent: { type: "person" } },
+      tasks: { a: {} },
+    });
+    const file = configFile(sandbox);
+    await sandbox.write(file, `${await sandbox.read(file)}owners: [agent]\n`);
+    const result = await sandbox.run("list", "--json");
+    expect(result.code).toBe(ExitCode.Usage);
+    const error = errorOf(result);
+    expect(error.message).toContain(
+      `owner "agent" is an agent: the name is the coding agent's by convention, whatever type the roster gives it, and an owner is a person. Name the person who owns the tree instead.`,
+    );
+    expect(error.details).toMatchObject({ file, key: "owners" });
+  });
+
   it("applies the owners of the tree that holds the task", async () => {
     sandbox = await treeSandbox({ actors: PEOPLE, owners: ["alice"] });
     await sandbox.project("api", "../api", {

@@ -1,5 +1,7 @@
 import type { CommandContext } from "../context.js";
 import { assertActingActorListed } from "./actors.js";
+import type { Config } from "./config.js";
+import { loadConfig } from "./config.js";
 import type { LockPayload } from "./lock.js";
 import { holderText, isLockBusy, withTreeLock } from "./lock.js";
 import type { LoadedTree } from "./projects.js";
@@ -13,6 +15,13 @@ export interface Fresh {
   tree: Tree;
   /** One timestamp for everything the mutation stamps and logs. */
   now: string;
+  /**
+   * The local tree's configuration as it is inside the lock: `tree.config`
+   * for a local write, read again for a write into a listed project, whose
+   * permission it grants. A decision the local configuration makes (the
+   * scope of `claim --next`) is taken from it.
+   */
+  localConfig: Config;
 }
 
 export interface MutationOptions<T = unknown> {
@@ -61,15 +70,18 @@ export async function withMutation<T>(
     // before it waited for the lock may have changed meanwhile.
     const before = await context.projects.reload(load);
     context.gates.invalidate();
-    if (options.checkActor !== false && before.local) {
-      assertActingActorListed(
-        before.tree.config,
-        context.project,
-        context.identity.actor,
-      );
-    }
+    const localConfig = await grantInForce(
+      context,
+      before,
+      options.checkActor !== false,
+    );
 
-    const value = await fn({ load: before, tree: before.tree, now: nowIso() });
+    const value = await fn({
+      load: before,
+      tree: before.tree,
+      now: nowIso(),
+      localConfig,
+    });
 
     const after = await context.projects.reload(before, {
       config: before.tree.config,
@@ -114,17 +126,40 @@ export async function withPreview<T>(
     async () => {
       const before = await context.projects.reload(load);
       context.gates.invalidate();
-      if (before.local) {
-        assertActingActorListed(
-          before.tree.config,
-          context.project,
-          context.identity.actor,
-        );
-      }
-      return fn({ load: before, tree: before.tree, now: nowIso() });
+      const localConfig = await grantInForce(context, before, true);
+      return fn({
+        load: before,
+        tree: before.tree,
+        now: nowIso(),
+        localConfig,
+      });
     },
     { leaveNoTrace: true },
   );
+}
+
+/**
+ * The local configuration as it is inside the lock of the tree `before` was
+ * read from, and what it grants: the acting actor is listed by it (when
+ * `checkActor`), and a listed project is still listed. The local
+ * `config.yml` is what makes another tree writable from here, so a write
+ * into one is decided by it as it is now, not as it was when the command
+ * started waiting: an alias removed, retargeted, or an actor dropped from
+ * the roster meanwhile refuses the write. Reading it needs no local lock.
+ */
+async function grantInForce(
+  context: CommandContext,
+  before: LoadedTree,
+  checkActor: boolean,
+): Promise<Config> {
+  const config = before.local
+    ? before.tree.config
+    : await loadConfig(context.projects.local.project.tasksDir);
+  if (checkActor) {
+    assertActingActorListed(config, context.project, context.identity.actor);
+  }
+  if (!before.local) await context.projects.assertListed(before, config);
+  return config;
 }
 
 /**

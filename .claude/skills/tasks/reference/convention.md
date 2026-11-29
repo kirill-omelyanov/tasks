@@ -388,6 +388,7 @@ Under `--json`, errors go to stderr, and nothing else does:
 `start-gate`, `finish-gate`, `held`, `backlog-ancestor`, `resolved-ancestor`,
 `cascade-claim`, `missing-state`, `present-state`, `not-assigned`, `cycle`,
 `ancestor`, `exists`, `reserved`, `path-blocked`, `dependents`, `locked` (a busy
-tree lock), `editor`, `collection` (`set` over a list or a mapping), and others; an option the parser refuses carries `parser`.
+tree lock), `project-changed` (the local `config.yml` stopped listing a project
+while a write into it waited), `editor`, `collection` (`set` over a list or a mapping), and others; an option the parser refuses carries `parser`.
 Prefer `details` over parsing `message`, which is written for people and may
 change.

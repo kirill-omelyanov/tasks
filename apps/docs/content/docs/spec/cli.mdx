@@ -90,7 +90,7 @@ message. A conflict SHOULD carry one of `illegal-transition`, `authorization`, `
 `missing-state`, `present-state`, `state-changed`, `body-changed`, `not-assigned`, `not-resolved`,
 `open-descendants`, `dependents`, `descendants`, `history`, `cycle`, `ancestor`, `exists`,
 `reserved`, `path-blocked`, `duplicate`, `collision`, `same-path`, `inside-subtree`,
-`interrupted-move`, `locked`, `editor`, `collection`, `not-waiting`; a usage error the option parser raises carries `parser`. A
+`interrupted-move`, `locked`, `editor`, `collection`, `not-waiting`, `project-changed`; a usage error the option parser raises carries `parser`. A
 later revision MAY add kinds; a kind MUST NOT change meaning. A listed project that cannot be
 addressed fails the same way for every command, with `argument`, `project`, `reason`
 (`not-checked-out`, `unresolved-project` or `unsupported-version`) and `dir`, plus `version` and

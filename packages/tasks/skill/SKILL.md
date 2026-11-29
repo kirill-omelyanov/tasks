@@ -424,6 +424,7 @@ someone else was first, or a person decided — re-read with `tasks resume`.
 | `collection`                       | The key holds a list or a mapping: edit it by hand, or `tasks unset` it first.   |
 | `cascade-claim`                    | A live claim beneath that is not yours: wait, or ask the person.                 |
 | `resolved-ancestor`                | The parent is resolved: `tasks reopen <parent> -m` first, or model it elsewhere. |
+| `project-changed`                  | `config.yml` changed its `projects:` while you waited: read it, run again.       |
 
 Never `--force` on your own initiative, never change the convention's
 frontmatter fields except through the CLI (a project's own key through

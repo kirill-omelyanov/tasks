@@ -99,6 +99,8 @@ export class Projects {
   private readonly trees = new Map<string, LoadedTree>();
   private readonly dirs = new Map<string, Promise<DirState>>();
   private readonly roots = new Map<string, Promise<RootState>>();
+  /** The aliases command-line arguments named, by the tree each led to. */
+  private readonly addressed = new Map<string, Set<string>>();
 
   constructor(local: Tree) {
     const key = realpathOrResolved(local.project.root);
@@ -195,7 +197,49 @@ export class Projects {
   ): Promise<{ target: ProjectLoad; path: string }> {
     const { prefix, path: rest } = splitTaskArgument(arg);
     if (prefix === null) return { target: this.current, path: rest };
-    return { target: await this.byAlias(prefix), path: rest };
+    const target = await this.byAlias(prefix);
+    if (target.kind === "ok") {
+      const named = this.addressed.get(target.key) ?? new Set<string>();
+      named.add(prefix);
+      this.addressed.set(target.key, named);
+    }
+    return { target, path: rest };
+  }
+
+  /**
+   * Refuse a write into the listed tree `load` that `config`, the local
+   * configuration as it is now, no longer grants. A tree an argument named
+   * by alias must still be what that alias names; a tree no argument named
+   * (one whose references a `move` rewrites) must still be listed under
+   * some alias. An alias that is gone is the usage error a new run would
+   * get; one that names another checkout now, or a checkout no alias lists
+   * any more, is a conflict. Each directory is discovered afresh, not from
+   * what this command found before it waited.
+   */
+  async assertListed(load: LoadedTree, config: Config): Promise<void> {
+    const named = this.addressed.get(load.key);
+    if (named !== undefined) {
+      for (const alias of named) {
+        const relPath = projectPathOf(config, alias);
+        if (relPath === undefined) throw unknownAlias(alias, config);
+        if ((await this.treeKeyAt(relPath)) !== load.key) {
+          throw this.projectChanged(
+            load,
+            alias,
+            `project ${alias} is ${relPath} now`,
+          );
+        }
+      }
+      return;
+    }
+    for (const relPath of Object.values(config.projects)) {
+      if ((await this.treeKeyAt(relPath)) === load.key) return;
+    }
+    throw this.projectChanged(
+      load,
+      load.alias,
+      `no project under projects: is ${load.project.root} any more`,
+    );
   }
 
   /**
@@ -295,33 +339,37 @@ export class Projects {
   private configuredPath(alias: string): string {
     const relPath = projectPathOf(this.current.tree.config, alias);
     if (relPath === undefined) {
-      const aliases = this.aliases();
-      const known =
-        aliases.length === 0
-          ? "this tree lists no projects"
-          : `the configured aliases are ${aliases.join(", ")}`;
-      throw TaskError.usage(
-        `Unknown project alias "${alias}": ${known}.${this.pathHint(alias, aliases)}`,
-        { alias, aliases },
-      );
+      throw unknownAlias(alias, this.current.tree.config);
     }
     return relPath;
   }
 
   /**
-   * The stored form of a reference (`../backend:x`) is not accepted on the
-   * command line, where a project is named by alias; say so when the
-   * "alias" looks like a path, naming the alias that path has when it has one.
+   * The local configuration stopped granting a write into `load` while the
+   * command waited for that tree's lock.
    */
-  private pathHint(alias: string, aliases: string[]): string {
-    if (!alias.includes("/") && !alias.startsWith(".")) return "";
-    const named = aliases.find(
-      (candidate) =>
-        projectPathOf(this.current.tree.config, candidate) === alias,
+  private projectChanged(
+    load: LoadedTree,
+    alias: string | null,
+    what: string,
+  ): TaskError {
+    const file = path.join(this.current.project.tasksDir, CONFIG_FILENAME);
+    return TaskError.conflict(
+      `The local configuration ${file} changed while the command waited: ${what}. Nothing was written to ${load.project.root}; run the command again.`,
+      { kind: "project-changed", alias, root: load.project.root, file },
     );
-    return named === undefined
-      ? " On the command line a project is named by its alias; the path form is how references are stored in files."
-      : ` On the command line a project is named by its alias: that path is project ${named}, so write ${named}:<path>.`;
+  }
+
+  /**
+   * The key of the tree discovered from a configured path now, or `null`:
+   * read afresh, past what this command memoized before it waited.
+   */
+  private async treeKeyAt(relPath: string): Promise<string | null> {
+    if (relPath.length === 0 || isMachineBoundPath(relPath)) return null;
+    const dir = path.resolve(this.current.key, relPath);
+    if (!(await isDirectory(dir))) return null;
+    const found = await findProject(dir);
+    return found === null ? null : canonical(found.root);
   }
 
   /**
@@ -455,6 +503,33 @@ export class Projects {
 /* ------------------------------------------------------------------------ */
 /* Helpers                                                                  */
 /* ------------------------------------------------------------------------ */
+
+/**
+ * The stored form of a reference (`../backend:x`) is not accepted on the
+ * command line, where a project is named by alias; say so when the "alias"
+ * looks like a path, naming the alias that path has when it has one.
+ */
+function pathHint(config: Config, alias: string, aliases: string[]): string {
+  if (!alias.includes("/") && !alias.startsWith(".")) return "";
+  const named = aliases.find(
+    (candidate) => projectPathOf(config, candidate) === alias,
+  );
+  return named === undefined
+    ? " On the command line a project is named by its alias; the path form is how references are stored in files."
+    : ` On the command line a project is named by its alias: that path is project ${named}, so write ${named}:<path>.`;
+}
+
+function unknownAlias(alias: string, config: Config): TaskError {
+  const aliases = Object.keys(config.projects);
+  const known =
+    aliases.length === 0
+      ? "this tree lists no projects"
+      : `the configured aliases are ${aliases.join(", ")}`;
+  return TaskError.usage(
+    `Unknown project alias "${alias}": ${known}.${pathHint(config, alias, aliases)}`,
+    { alias, aliases },
+  );
+}
 
 /** Concurrent callers share one promise, so a tree is never read twice. */
 function memo<T>(

@@ -111,9 +111,13 @@ refuses such an invocation as a usage error; until then, read the warning.
 
 Every command that changes a tree takes that tree's lock, `.tasks/.locks/tree.lock`,
 re-reads the tree inside it, `config.yml` included, and decides from what it finds there; a
-refused command writes nothing. Manifests are rewritten atomically in canonical form, and every
-transition appends an entry to the task's `log.md`. When `.tasks/index.md` exists, it is
-regenerated after the write.
+refused command writes nothing. A write into a listed project takes that project's lock and is
+decided by this tree's `config.yml` as it is then, since that file is what lists the project: an
+actor the roster dropped while the command waited is refused, an alias removed meanwhile is
+unknown (exit `2`), and one pointed at another checkout, or a checkout no alias lists any more,
+is refused with `project-changed` (exit `4`); nothing is written. Manifests are rewritten
+atomically in canonical form, and every transition appends an entry to the task's `log.md`.
+When `.tasks/index.md` exists, it is regenerated after the write.
 
 ## `tasks` with no command
 

@@ -157,6 +157,7 @@ branch without reading the message. An option the parser refuses is a usage erro
 | `editor`                | `state --edit`, `edit`, `new --edit` when the editor exits non-zero | `editor`, `code`, `signal`; `output`, the end of what the editor printed when it had no terminal to draw on; `created` for `new --edit` |
 | `collection`            | `set` of a key that holds a list or a mapping  | `id`, `key`                             |
 | `locked`                | any write while another command holds the tree lock | `lock`, `holder`                   |
+| `project-changed`       | a write into a listed project when this tree's `config.yml` stopped listing it under the alias the command named, or at all, while the command waited | `alias`, `root`, `file`; `kept` for an edit |
 
 ### The `migrate` refusal
 

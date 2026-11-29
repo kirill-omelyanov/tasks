@@ -126,9 +126,10 @@ paused, because returning half-done work to `TODO` would be a lie.
 
 **Claimed** and **assigned** are different facts. The claimant (`claimed_by`) is working
 on the task right now. The assignee is who must act on it next — a review, an approval, a
-deploy only one person can run — and who alone may transition it while nobody holds a
-claim. Authority flows down the tree: the assignee of an epic may also transition the
-assigned tasks beneath it.
+deploy only one person can run — and who may transition it while nobody holds a claim.
+Authority flows down the tree: the assignee of an epic may also transition the assigned
+tasks beneath it, and the tree's owners, when its configuration names any, may transition
+them all ([Authorization](/docs/spec/lifecycle#authorization)).
 
 ## Situations, not statuses
 

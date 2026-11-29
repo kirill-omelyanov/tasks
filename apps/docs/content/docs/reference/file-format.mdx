@@ -80,7 +80,7 @@ number). The markdown body is **yours** — edit it freely.
 | `priority`        | `urgent`, `high`, `normal`, `low`    | `normal` | How the task ranks in `ready`. Set by `new --priority` and `priority`.                        |
 | `depends_on`      | reference list                       | `[]`     | The start gate. Edited by `dep add` / `dep rm`.                                               |
 | `finishes_after`  | reference list                       | `[]`     | Finish-gate references beyond the task's own children. Edited by `after add` / `after rm`.    |
-| `assignee`        | actor or `null`                      | `null`   | Who must act next, and alone may transition the task while it is unclaimed. `assign`, `unassign`, `handoff`. |
+| `assignee`        | actor or `null`                      | `null`   | Who must act next, and who may transition the task while it is unclaimed — beside the assignees above it and the tree's owners ([Authorization](/docs/spec/lifecycle#authorization)). `assign`, `unassign`, `handoff`. |
 | `claimed_by`      | actor or `null`                      | `null`   | Who is working on it right now. Set by `claim`, cleared when the task leaves `IN_PROGRESS`.   |
 | `claimed_at`      | timestamp or `null`                  | `null`   | When that claim was taken.                                                                    |
 | `claimed_session` | session token or `null`              | `null`   | The claimant's session; `null` for a claim taken without one.                                 |
@@ -137,11 +137,14 @@ follows it:
   the provenance of decisions ("2026-09-21, alice: keep the legacy route"). Progress
   never goes here; it goes into `state.md` and the log.
   [`tasks note`](/docs/reference/commands#tasks-note) appends one, dated and attributed —
-  the one edit of the body the CLI makes.
+  the one text the CLI itself adds to a body.
 
-The CLI never rewrites or reorders the body — `tasks note` appends under `## Notes` and
-nothing else — except to normalize leading and trailing
-whitespace when it writes the file.
+The CLI never rewrites or reorders the body except to normalize leading and trailing
+whitespace when it writes the file, and in the writes you ask for: `tasks note` appends
+under `## Notes`; [`tasks edit`](/docs/reference/commands#tasks-edit) replaces the body
+with what you saved in your editor, refused when it changed meanwhile; and
+[`tasks new`](/docs/reference/commands#tasks-new) writes the body it scaffolds, with
+`--description` under `## Description`, or with `--edit` what you saved.
 
 ## The workspace files
 

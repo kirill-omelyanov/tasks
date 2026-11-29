@@ -228,7 +228,8 @@ wait, or close a waiting task, by itself: whether an awaited event has happened 
 `events check` ([Checks](/docs/spec/cli#checks)), which reports and changes nothing.
 
 <Callout type="info" title="Non-normative">
-  `assignee` says who must act next and, by the same field, who alone may write to the task.
+  `assignee` says who must act next and, by the same field, who may write to the task — beside
+  the assignees above it and the tree's owners ([Authorization](/docs/spec/lifecycle#authorization)).
   That fits a person who works through the tooling. It does not fit a step taken outside it — a
   commit, a merge, a deploy, an answer given in chat, a third party's reply. There the task has
   to leave the ready set and show what it waits for while its writer stays its writer: the

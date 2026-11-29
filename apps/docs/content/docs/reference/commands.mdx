@@ -1490,7 +1490,8 @@ tasks note <task> "<text>" [--json]
 
 Append a note under `## Notes` of the task's `task.md`, dated and attributed —
 `- 2026-11-15, maria: option (b), digest only by default`, `maria via agent` under `--as` —
-and log it as `note` with the text. The one edit of a body the CLI makes: the heading is
+and log it as `note` with the text. The one text the CLI itself adds to a body
+([`tasks edit`](#tasks-edit) writes back the one you edited): the heading is
 created at the end of the body when it is missing, a list under it is continued, prose gets
 a blank line first, and the rest of the body is left as it is; `updated` is stamped. A note
 is an input for whoever works on the task next — a decision taken, a fact learned, a link —

@@ -673,11 +673,12 @@ hand-written `pr: 12` and `pr: "12"` as `tasks set` writes it both match `--wher
 `--where <key>`. The text is that of the value as YAML reads it, not of the characters in the
 file: a number written by hand as `1.50` or `0x1F` matches `1.5` or `31`. What `tasks set`
 writes is a string, and matches as it was typed. The option repeats, and every one must hold; like `--priority` it narrows
-what the situation filters select. `list` keeps the configured `scope`, so a hook that asks
-which task belongs to the branch it is on passes `--all`:
+what the situation filters select. `list` keeps the configured `scope` and spans the
+projects the tree lists, so a hook that asks which task belongs to the branch it is on passes
+`--all` and `--local`, since another repository's branch of the same name is not this one:
 
 ```sh
-tasks list --all --where branch=$(git branch --show-current) --json
+tasks list --all --local --where branch=$(git branch --show-current) --json
 ```
 
 A defined field (`--where status=DONE`) or a name that is not a key exits `2`; the JSON keeps
@@ -690,7 +691,7 @@ other filters select, like `--where`, and the two serve a project's own scripts:
 the current branch that waits for its commit is
 
 ```sh
-tasks list --all --event landing --where branch=$(git branch --show-current) --json
+tasks list --all --local --event landing --where branch=$(git branch --show-current) --json
 ```
 
 With it a project's own hook can let the commit close the task. The CLI knows nothing of
@@ -702,7 +703,7 @@ commits; the script does, and it acts under the committer's name:
 export TASKS_ACTOR=alice
 branch=$(git branch --show-current)
 sha=$(git rev-parse --short HEAD)
-tasks list --all --event landing --where "branch=$branch" --json |
+tasks list --all --local --event landing --where "branch=$branch" --json |
   jq -r '.tasks[].id' |
   while read -r id; do
     tasks done "$id" -m "committed as $sha"

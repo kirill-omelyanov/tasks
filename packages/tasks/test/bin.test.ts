@@ -878,7 +878,7 @@ describe("a project's post-commit script", () => {
     process.platform !== "win32" && hasProgram("jq") && hasProgram("git");
 
   it.skipIf(!runnable)(
-    "finds the task of its branch that waits for the commit, and closes it",
+    "finds the task of its branch that waits for the commit, and closes it, not one of a listed project",
     async () => {
       const binDir = path.join(root, "commit-path");
       await fs.mkdir(binDir, { recursive: true });
@@ -888,11 +888,24 @@ describe("a project's post-commit script", () => {
         { mode: 0o755 },
       );
       const tree = path.join(root, "commit-repo");
+      // A listed project whose task waits for its own commit on a branch of
+      // the same name: this repository's commit is no evidence there.
+      const sibling = path.join(root, "commit-sibling");
+      const siblingTask = {
+        waits: { for: "landing", by: "alice" },
+        extra: { branch: "feature-x" },
+      };
+      await writeTree(path.join(sibling, TASKS_DIRNAME), {
+        actors: { alice: null, agent: null },
+        events: { landing: "alice commits the change; over when it is in" },
+        tasks: { "web/change": siblingTask },
+      });
       await writeTree(path.join(tree, TASKS_DIRNAME), {
         // A configured scope, which the script's --all sets aside.
         scope: "billing",
         actors: { alice: null, agent: null },
         events: { landing: "alice commits the change; over when it is in" },
+        projects: { sibling: "../commit-sibling" },
         tasks: {
           "billing/invoice": {},
           "web/change": {
@@ -939,7 +952,7 @@ describe("a project's post-commit script", () => {
       git("init", "-q", "-b", "feature-x");
       const script = await postCommitScript();
       expect(script).toContain(
-        'tasks list --all --event landing --where "branch=$branch" --json',
+        'tasks list --all --local --event landing --where "branch=$branch" --json',
       );
       await fs.writeFile(
         path.join(tree, ".git", "hooks", "post-commit"),
@@ -972,6 +985,11 @@ describe("a project's post-commit script", () => {
       ]);
       // The task of another branch goes on waiting.
       expect(await shown("web/other")).toMatchObject({
+        status: "TODO",
+        situation: "pending",
+      });
+      // So does the listed project's task of the same branch.
+      expect(await shown("sibling:web/change")).toMatchObject({
         status: "TODO",
         situation: "pending",
       });

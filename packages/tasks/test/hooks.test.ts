@@ -726,6 +726,23 @@ describe("what counts as a tasks hook", () => {
     expect(hooks.Stop).toEqual([tip, ...(await documented("Stop"))]);
   });
 
+  it("is never a hook that holds a here-document: an install adds ours beside it, and --force keeps it", async () => {
+    sandbox = await treeSandbox({ actors: { agent: null } });
+    const help = command(
+      "cat <<'EOF'\nTo check the tasks, run:\ntasks hooks run Stop\nEOF",
+    );
+    const original = JSON.stringify({ hooks: { Stop: [help] } });
+    for (const force of [[], ["--force"]]) {
+      await sandbox.write(SETTINGS, original);
+      const result = await install(sandbox, ...force, "--actor", "agent");
+      expect(result.code, force.join(" ")).toBe(ExitCode.Success);
+      expect((await settings(sandbox)).hooks.Stop, force.join(" ")).toEqual([
+        help,
+        ...(await documented("Stop")),
+      ]);
+    }
+  });
+
   it("is found in command position, after assignments, through a path or a package runner", async () => {
     sandbox = await treeSandbox({});
     const ours = [
@@ -742,6 +759,10 @@ describe("what counts as a tasks hook", () => {
       'out="$(TASKS_ACTOR=agent tasks session-check --json)"; exit 0',
       "out=`tasks session-check --json`",
       "if true; then tasks session-check; fi",
+      // A here-string is one word: the line reads whole.
+      "tasks hooks run Stop <<< '{}'",
+      'cat <<<"x" | tasks hooks run Stop',
+      "echo '<<EOF' \"<<\" x\\<<y; tasks hooks run Stop",
     ];
     const theirs = [
       "printf '%s\\n' 'Tip: tasks hooks run Stop'",
@@ -752,6 +773,13 @@ describe("what counts as a tasks hook", () => {
       "tasks --json hooks run Stop",
       "npx prettier tasks hooks run Stop",
       "# tasks hooks run Stop",
+      // A here-document's body is input, not commands, wherever it stands:
+      // a line that holds one is never taken for ours, whatever else it runs.
+      "cat <<'EOF'\ntasks hooks run Stop\nEOF",
+      "cat <<-EOF\n\ttasks hooks run Stop\n\tEOF",
+      "cat 0<<EOF\ntasks hooks run Stop\nEOF",
+      'out="$(cat <<EOF\ntasks hooks run Stop\nEOF\n)"',
+      "tasks hooks run Stop; cat <<EOF\nhelp\nEOF",
     ];
     for (const text of [...ours, ...theirs]) {
       await sandbox.write(

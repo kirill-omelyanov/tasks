@@ -242,8 +242,9 @@ is. An event that already has a tasks hook — one whose command invokes
 in command position after any `NAME=value` assignments, also through a path such as
 `./node_modules/.bin/tasks` or a package runner (`npx @speekl/tasks`, `pnpm exec tasks`) —
 keeps it as it is unless `--force`, so local edits survive. A hook that only mentions those
-words, such as one that prints them, is another tool's: it is kept, `--force` included, and
-the tasks hook is added beside it; with nothing to add or replace, the file is not touched and the command
+words, such as one that prints them, is another tool's, and so is one whose command holds a
+here-document (`<<`, `<<-`), whose text the CLI cannot tell from commands: it is kept,
+`--force` included, and the tasks hook is added beside it; with nothing to add or replace, the file is not touched and the command
 says so. The hooks need `tasks` on `PATH` and nothing else. Commit `.claude/settings.json`
 so every session in the repository runs them.
 

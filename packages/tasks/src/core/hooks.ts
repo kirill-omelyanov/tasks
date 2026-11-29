@@ -120,10 +120,17 @@ const RESERVED_LEADERS = new Set(["then", "do"]);
  * a word that matches nothing, and text inside quotes is a word, never a
  * command. It reads enough of the shell's grammar to find who a command
  * runs, no more: in doubt a command is somebody else's.
+ *
+ * `null` when the line holds text the shell does not run that this reader
+ * would take for commands: a here-document (`<<`, `<<-`, outside quotes,
+ * anywhere, a substitution included), whose body is the input of a command
+ * and would read here as lines of commands. Such a line is nobody's hook
+ * this reader can vouch for. A here-string (`<<<`) is one word and reads.
  */
-function simpleCommands(line: string): string[][] {
+function simpleCommands(line: string): string[][] | null {
   const commands: string[][] = [];
   let at = 0;
+  let readable = true;
 
   /** Read up to `stop` (or the end), collecting the commands met; returns after it. */
   const sequence = (stop: ")" | "`" | null): void => {
@@ -204,6 +211,7 @@ function simpleCommands(line: string): string[][] {
         endCommand();
         at += 1;
       } else if (char === "<" || char === ">") {
+        if (line.startsWith("<<", at) && line[at + 2] !== "<") readable = false;
         // A redirection: its file descriptor and its target are no words.
         if (word !== null && /^\d+$/.test(word)) word = null;
         endWord();
@@ -221,7 +229,7 @@ function simpleCommands(line: string): string[][] {
   };
 
   sequence(null);
-  return commands;
+  return readable ? commands : null;
 }
 
 /** The words after `tasks` when a simple command runs this CLI, else `null`. */
@@ -267,7 +275,10 @@ function tasksArguments(words: string[]): string[] | null {
 function hookForm(event: HookEvent, hook: unknown): HookForm | null {
   if (!isRecord(hook) || typeof hook.command !== "string") return null;
   let form: HookForm | null = null;
-  for (const words of simpleCommands(hook.command)) {
+  // A line this reader cannot read whole is never taken for a tasks hook:
+  // not as installed, so an install adds its own beside it, and not as
+  // replaceable, so `--force` leaves it.
+  for (const words of simpleCommands(hook.command) ?? []) {
     const args = tasksArguments(words);
     if (args === null) continue;
     if (args[0] === "hooks" && args[1] === "run" && args[2] === event) {

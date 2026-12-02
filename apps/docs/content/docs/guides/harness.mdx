@@ -304,13 +304,20 @@ installed line turns into `2`.
 ## Other agents
 
 The convention, the CLI and the [agent protocol](/docs/guides/agent-protocol) are the same for
-every agent; only the hooks on this page and the skill are Claude Code's. With another agent,
-set up by hand what they do:
+every agent. What `tasks` sets up, it sets up for Claude Code: `tasks hooks install` writes
+Claude Code's settings, and `tasks init` puts the skill where Claude Code looks for skills.
+With another agent, set up by hand what the skill and the hooks do:
 
-- **The protocol.** Only Claude Code loads the skill. Point the agent's own instructions file
-  (`AGENTS.md` for many agents) at the [agent protocol](/docs/guides/agent-protocol), or at
-  `.claude/skills/tasks/SKILL.md`, which says the same apart from what it says of Claude Code.
-  The `.tasks/README.md` that `tasks init` writes points there too.
+- **The protocol.** The skill is in `.claude/skills/tasks/`, and an agent that loads skills
+  from another directory gets it through a link from there. Codex loads a repository's skills
+  from `.agents/skills/`: after
+  `mkdir -p .agents/skills && ln -s ../../.claude/skills/tasks .agents/skills/tasks`, run at the
+  repository's root, the skill is in the list Codex gives its model
+  (`codex debug prompt-input` prints what the model is given). For an agent without skills, or
+  instead of the link, point its own instructions file (`AGENTS.md` for many agents) at the
+  [agent protocol](/docs/guides/agent-protocol), or at `.claude/skills/tasks/SKILL.md`, which
+  says the same apart from what it says of Claude Code. The `.tasks/README.md` that
+  `tasks init` writes points there too.
 - **Its name.** Set `TASKS_ACTOR` in the agent's environment: `agent`, or a name of its own
   such as `codex`, listed as `codex: { type: agent }` where the tree lists
   [actors](/docs/reference/configuration#actors). Without it the agent acts under the person's

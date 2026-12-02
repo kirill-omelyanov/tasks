@@ -30,7 +30,9 @@ tasks skill install [--force]
 Add it to a project that predates it, or refresh it after upgrading the CLI, with the
 command above. An existing install is **left alone** unless `--force`, so local edits
 survive. Commit `.claude/skills/tasks/` so every agent working in the repository gets it;
-`tasks init --no-skill` scaffolds a tree without it.
+`tasks init --no-skill` scaffolds a tree without it. Claude Code loads skills from that
+directory; an agent that looks elsewhere is shown the skill by a link or by its instructions
+file, as [other agents](/docs/guides/harness#other-agents) describes.
 
 ## The session token
 

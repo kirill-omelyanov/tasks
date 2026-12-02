@@ -327,8 +327,9 @@ Global options: `-C <dir>` (the tree of another checkout), `--as <actor>`,
 `--session <token>`. Every command that prints takes `--json`. `<task>` is a
 full path, an unambiguous suffix, or `alias:path` in a listed project. What a
 command does and its main flags: the command table in
-`${CLAUDE_SKILL_DIR}/reference/commands.md`; the complete option list, each
-with its syntax: `tasks <command> --help`.
+`${CLAUDE_SKILL_DIR}/reference/commands.md`, a file in `reference/` beside
+this one; the complete option list, each with its syntax:
+`tasks <command> --help`.
 
 - **Read:** `mine [--local]`;
   `ready [--scope <path>] [--all] [--local] [--priority <level>]`;
@@ -463,6 +464,7 @@ the complete option list of one command, each with its syntax. For the file
 layout, the
 `task.md` fields and their canonical form, the workspace files, `config.yml`,
 the reference grammar, gate reasons, situations, validation kinds and the error
-shape, read `${CLAUDE_SKILL_DIR}/reference/convention.md`. Load either only
-when you need it: a flag you do not know, a file to hand-author, the
-configuration, a finding to interpret.
+shape, read `${CLAUDE_SKILL_DIR}/reference/convention.md`. Both files are in
+the `reference/` directory beside this one. Load either only when you need it:
+a flag you do not know, a file to hand-author, the configuration, a finding to
+interpret.

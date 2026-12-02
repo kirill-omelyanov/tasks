@@ -424,9 +424,9 @@ git config --global tasks.maria.delegate agent
 The agent named by `tasks.maria.delegate` — `agent` by convention; add more with `--add` — may
 then write as maria with `--as maria` in the work maria asked of it: the `state.md` of a task
 assigned to maria, a note, a pause. It lists every such write in its reply, so maria can review
-and undo it, and the log heads each one `maria via agent`: after a `state` write, which the CLI
-does not log, the agent logs what the replaced `state.md` held. The CLI never acts on the key;
-the [agent protocol](/docs/spec/agent-protocol) does.
+and undo it, and the log heads each one `maria via agent`: after a write the CLI does not log — a
+`state` write, an `edit` of a body — the agent logs what it replaced. The CLI never acts on the
+key; the [agent protocol](/docs/spec/agent-protocol) does.
 
 The grant lives in git config, not in `config.yml`: it is one person's, for the agent on their own
 machine, while a tree's configuration is shared, and every teammate's agent is named `agent` too.

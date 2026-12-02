@@ -217,7 +217,7 @@ criteria` in place; an input received after the start goes to `## Notes`; a
 - A task with open children is **never cancelled, deferred or archived on your
   own initiative**: only on a person's instruction, quoted in the message.
 - **`--as <actor>` only on an explicit instruction** from that actor in this
-  session, with the instruction quoted in `-m`, **or under the standing
+  session, quoted in `-m` or in the log entry below, **or under the standing
   delegation of the person you work for**: `git config --get tasks.actor`
   names them, and `git config --get-all tasks.<person>.delegate`, the key
   with that name, lists yours. A delegation covers that one person and the
@@ -235,11 +235,11 @@ criteria` in place; an input received after the start goes to `## Notes`; a
   names them too).
 - **Report every write made with `--as`.** The reply that ends your turn lists
   each one — the task, the command, what changed — so the person sees it and
-  can undo it. The log heads such an entry `<person> via <you>`. A `state`
-  write leaves no entry of its own: after one made with `--as`, log the
-  substance of the change with `tasks --as <person> log <task> "<text>"` —
-  what the replaced `state.md` held, enough to restore it in meaning if not
-  word for word.
+  can undo it. The log heads such an entry `<person> via <you>`. A write that
+  leaves no entry of its own — `state`, an `edit` of a body — you follow with
+  one, `tasks --as <person> log <task> "<text>"`: what it replaced, in
+  substance, enough to restore it in meaning if not word for word, and the
+  instruction you acted on, quoted, where there was one.
 - **Freshness rule:** every turn in which the work progressed ends with
   `state.md` updated — rewritten as the short resume point above, not extended
   by the turn's steps. The status stays `IN_PROGRESS` between turns.

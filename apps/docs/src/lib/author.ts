@@ -20,9 +20,9 @@ export const authorHandle = "@dantechceo";
 
 export const coauthor = {
   name: "Kirill Omelyanov",
-  x: "https://x.com/java_nomad",
+  x: "https://x.com/KirillOmelyanov",
   linkedin: "https://www.linkedin.com/in/kirill-omelyanov/",
   photo: "/kirill.jpg",
 } as const;
 
-export const coauthorHandle = "@java_nomad";
+export const coauthorHandle = "@KirillOmelyanov";

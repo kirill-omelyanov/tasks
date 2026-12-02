@@ -239,8 +239,18 @@ out. Say so once in your report and go on.
   own initiative.** Such a decision comes as a person's instruction, quoted in the
   message.
 - **`--as` only on an explicit instruction** from that actor, given in the current
-  session, and the message quotes it. Never use `--as` to satisfy an assignee rule on
+  session, and the message quotes it, **or under the standing delegation** of the
+  person you work for: their `git config tasks.actor` names them, and their
+  `git config tasks.delegate` lists your name. A delegation covers that person and
+  the work they asked of you; it never makes their tasks yours to take and never
+  replaces `--force`. Beyond these, never use `--as` to satisfy an assignee rule on
   your own initiative.
+- **Report every write made with `--as`.** The reply that ends the turn lists each
+  one — the task, the command, what changed — so the person can review and undo it.
+  The log heads such an entry `<person> via <you>`. A `state` write leaves no entry of
+  its own, so after one made with `--as`, log the substance of the change with
+  `tasks --as <person> log <task> "<text>"`: what the replaced `state.md` held, enough
+  to restore it in meaning if not word for word.
 - **The freshness rule:** every turn in which the work progressed ends with `state.md`
   updated — rewritten as the short resume point above, not extended by the turn's steps.
   The status stays `IN_PROGRESS` between turns.

@@ -10,7 +10,7 @@ when_to_use: >-
   Use whenever the repo has a .tasks/ directory, or the user asks what to work
   on next, to claim, pause, hand off or finish a task, what is blocked, to add
   or re-scope a task, or to plan work that must outlive this session.
-allowed-tools: Bash(tasks:*) Bash(TASKS_ACTOR=agent tasks:*) Bash(npx @speekl/tasks:*) Bash(TASKS_ACTOR=agent npx @speekl/tasks:*) Bash(uuidgen) Bash(echo $TASKS_SESSION) Bash(echo $TASKS_ACTOR)
+allowed-tools: Bash(tasks:*) Bash(TASKS_ACTOR=agent tasks:*) Bash(npx @speekl/tasks:*) Bash(TASKS_ACTOR=agent npx @speekl/tasks:*) Bash(uuidgen) Bash(echo $TASKS_SESSION) Bash(echo $TASKS_ACTOR) Bash(git config --get tasks.actor) Bash(git config --get-all tasks.delegate)
 ---
 
 Tasks live in `.tasks/` (convention v2): every task is a directory whose
@@ -217,8 +217,28 @@ criteria` in place; an input received after the start goes to `## Notes`; a
 - A task with open children is **never cancelled, deferred or archived on your
   own initiative**: only on a person's instruction, quoted in the message.
 - **`--as <actor>` only on an explicit instruction** from that actor in this
-  session, with the instruction quoted in `-m`. Never to satisfy an assignee
-  rule on your own.
+  session, with the instruction quoted in `-m`, **or under the standing
+  delegation of the person you work for**: `git config --get tasks.actor`
+  names them, and `git config --get-all tasks.delegate` lists your name. A
+  delegation covers that one person and the work they asked of you; it never
+  makes their tasks yours to take, and never stands in for `--force`. Beyond
+  these, never use `--as` to satisfy an assignee rule on your own. Put `--as`
+  right after `tasks` (`tasks --as <person> state …`) and run each such
+  command alone in its tool call — nothing joined with `;`, `&&` or `|`, not
+  even an `echo`; a `state` body in a heredoc; the check in a separate call —
+  so that the person's permission rule admits it before any judgment call.
+- **A delegated write the harness blocks is not yours to get through**: never
+  try another way. Tell the person, with the two allow rules only they may add
+  to their `~/.claude/settings.json`, `Bash(tasks --as <person> *)` and
+  `Bash(TASKS_ACTOR=agent tasks --as <person> *)` (`tasks hooks install`
+  names them too).
+- **Report every write made with `--as`.** The reply that ends your turn lists
+  each one — the task, the command, what changed — so the person sees it and
+  can undo it. The log heads such an entry `<person> via <you>`. A `state`
+  write leaves no entry of its own: after one made with `--as`, log the
+  substance of the change with `tasks --as <person> log <task> "<text>"` —
+  what the replaced `state.md` held, enough to restore it in meaning if not
+  word for word.
 - **Freshness rule:** every turn in which the work progressed ends with
   `state.md` updated — rewritten as the short resume point above, not extended
   by the turn's steps. The status stays `IN_PROGRESS` between turns.

@@ -697,7 +697,11 @@ In order: `init` (`actors` lists the roster `--actors` wrote, else `null`; `skil
 `completion candidates` (`description` is `null` when there is nothing to say). `hooks install` names in `written` the events
 whose tasks hook it added or replaced and in `kept` those whose tasks hook it left as it
 was; when it wrote nothing, `installed` is `false` and `skipped` is `"exists"`, as for
-`skill install`.
+`skill install`. Under a standing delegation to the hooks' actor it adds `delegation`:
+`person` (`git config tasks.actor`), `settings` (the person's own Claude Code settings file),
+`allow` (the two rules that let the actor's commands as the person through) and `missing`
+(those the person's settings and `.claude/settings.local.json` lack); without one the key is
+absent.
 
 ## Validation, session-check and session-end
 

@@ -71,11 +71,16 @@ export interface Sandbox {
 /**
  * What every call sees unless the test overrides it: a fixed actor, so no
  * test depends on the machine's git identity, and no session leaking in
- * from the environment the suite runs in.
+ * from the environment the suite runs in. Nor the machine's git
+ * configuration or Claude Code settings: `hooks install` reads a person's
+ * standing delegation from the one and their allow rules from the other.
  */
 const DEFAULT_ENV: Record<string, string | undefined> = {
   [ACTOR_ENV]: FIXTURE_ACTOR,
   [SESSION_ENV]: undefined,
+  GIT_CONFIG_GLOBAL: os.devNull,
+  GIT_CONFIG_NOSYSTEM: "1",
+  CLAUDE_CONFIG_DIR: path.join(os.tmpdir(), "tasks-tests-no-claude-config"),
 };
 
 function applyEnv(

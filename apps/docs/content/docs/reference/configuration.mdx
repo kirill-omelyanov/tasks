@@ -412,6 +412,50 @@ not among them is reported on stderr by every command that opens the tree (not u
   `tasks assign <task> agent` reaches the agent either way.
 </Callout>
 
+### Delegating to your agent
+
+A person can let the agent on their machine act as them without saying so each time:
+
+```sh
+git config --global tasks.actor maria
+git config --global tasks.delegate agent
+```
+
+The agent named by `tasks.delegate` — `agent` by convention; add more with `--add` — may then
+write as maria with `--as maria` in the work maria asked of it: the `state.md` of a task assigned
+to maria, a note, a pause. It lists every such write in its reply, so maria can review and undo
+it, and the log heads each one `maria via agent`: after a `state` write, which the CLI does not
+log, the agent logs what the replaced `state.md` held. The CLI does not read the key; the
+[agent protocol](/docs/spec/agent-protocol) does.
+
+The grant lives in git config, not in `config.yml`: it is one person's, for the agent on their own
+machine, while a tree's configuration is shared, and every teammate's agent is named `agent` too.
+
+In Claude Code, also allow these commands in your own settings, `~/.claude/settings.json`.
+Without the rules, auto mode's classifier judges each such write on its own and blocks some of
+them, since the agent writes under your name; a matching allow rule decides a command before the
+classifier sees it:
+
+```json
+{
+  "permissions": {
+    "allow": [
+      "Bash(tasks --as maria *)",
+      "Bash(TASKS_ACTOR=agent tasks --as maria *)"
+    ]
+  }
+}
+```
+
+The second rule is for sessions without the [harness hooks](/docs/guides/harness), where the
+agent puts its name before the command: an allow rule does not match past that assignment.
+Anything joined to such a command, even an `echo`, sends it back to the classifier, so the agent
+writes `--as` right after `tasks` and runs each such command in a tool call of its own: nothing
+joined with `;`, `&&` or `|`, a `state` body in a heredoc, the check in a separate call. Add the
+rules yourself: Claude Code does not let an agent widen its own permissions, and no `tasks`
+command writes them. [`tasks hooks install`](/docs/reference/commands#tasks-hooks-install) names
+those your settings lack, with your name in them, and an agent that meets a block names them too.
+
 ## The session
 
 A **session** is one run of an agent. Its token comes from `--session <token>`, else

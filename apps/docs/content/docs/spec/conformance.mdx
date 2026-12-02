@@ -56,7 +56,8 @@ migrate v1 trees. A Manager that exposes a command line MUST satisfy the
 
 An Agent MUST follow the [agent protocol](/docs/spec/agent-protocol): a session token on every command;
 entry through `mine` and `resume` with the reading order; claim before work; the freshness rule,
-with `state.md` written through `state` where offered; `--as` only on instruction; a wait rather
+with `state.md` written through `state` where offered; `--as` only on instruction or under a
+person's standing delegation, every such write reported and logged; a wait rather
 than a hand-off for a step taken outside the tree, where the tree declares an event that fits,
 and a wait ended only on evidence; exit through
 `pause`, `handoff` or `done` with a message, the commits made named in the log and the listed

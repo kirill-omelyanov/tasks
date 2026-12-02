@@ -1,3 +1,4 @@
+import os from "node:os";
 import path from "node:path";
 
 import { Command } from "commander";
@@ -11,6 +12,8 @@ import {
 } from "../context.js";
 import { assertListedActor } from "../core/actors.js";
 import { detectTreeVersion } from "../core/config.js";
+import type { DelegationAdvice } from "../core/delegation.js";
+import { DELEGATE_GIT_KEY, delegationAdvice } from "../core/delegation.js";
 import { requireProject } from "../core/discovery.js";
 import type { HookEvent } from "../core/hooks.js";
 import {
@@ -39,6 +42,12 @@ export interface HooksInstallJson {
   kept: HookEvent[];
   /** Present only when nothing was written. */
   skipped?: "exists";
+  /**
+   * Present when git config delegates the person's writes to the hooks'
+   * actor (`tasks.actor`, `tasks.delegate`): the Claude Code allow rules that
+   * let them through, and those the person's settings lack. Never written.
+   */
+  delegation?: DelegationAdvice;
 }
 
 interface InstallOptions {
@@ -51,6 +60,30 @@ interface InstallOptions {
 function hooksText(events: readonly string[]): string {
   if (events.length === 1) return `${events[0]} hook`;
   return `${events.slice(0, -1).join(", ")} and ${events.at(-1)} hooks`;
+}
+
+/** `~/…` for a file under the home directory, else the file as given. */
+function homeRelative(file: string): string {
+  const relative = path.relative(os.homedir(), file);
+  return relative !== "" &&
+    !relative.startsWith("..") &&
+    !path.isAbsolute(relative)
+    ? path.join("~", relative)
+    : file;
+}
+
+/**
+ * The lines that ask the person to add the allow rules a delegation to the
+ * hooks' actor lacks, ready to paste into the array. The person adds them:
+ * the agent runs this command too, and must not widen its own permissions.
+ */
+function delegationText(advice: DelegationAdvice, actor: string): string {
+  const rules = advice.missing
+    .map((rule) => `    ${JSON.stringify(rule)}`)
+    .join(",\n");
+  return ui.info(
+    `${ui.bold(advice.person)} delegates to ${ui.bold(actor)} (git config ${DELEGATE_GIT_KEY}). For Claude Code to run ${actor}'s commands as ${advice.person} without a prompt or auto mode's judgment, add to permissions.allow in ${ui.bold(homeRelative(advice.settings))} yourself:\n${rules}`,
+  );
 }
 
 export function hooksCommand(): Command {
@@ -137,6 +170,9 @@ export function hooksCommand(): Command {
         actor,
         force: options.force,
       });
+      // The setup of Claude Code is where a person learns what a standing
+      // delegation to these hooks' actor needs from Claude Code itself.
+      const advice = await delegationAdvice(project.root, actor);
 
       if (options.json) {
         const json: HooksInstallJson = {
@@ -146,6 +182,7 @@ export function hooksCommand(): Command {
           written: result.written,
           kept: result.kept,
           ...(result.skippedReason ? { skipped: result.skippedReason } : {}),
+          ...(advice === null ? {} : { delegation: advice }),
         };
         emitJson(json);
         return;
@@ -160,22 +197,24 @@ export function hooksCommand(): Command {
               : `Hooks already installed in ${shown}. Use --force to refresh them.`,
           ),
         );
-        return;
+      } else {
+        const { kept } = result;
+        const one = kept.length === 1;
+        const keptNote =
+          kept.length === 0
+            ? ""
+            : options.force
+              ? `; the ${hooksText(kept)} ${one ? "was" : "were"} up to date`
+              : `; kept the existing ${hooksText(kept)} (--force replaces ${one ? "it" : "them"})`;
+        writeOut(
+          ui.success(
+            `Installed the ${hooksText(result.written)} in ${shown} for actor ${ui.bold(actor)}${keptNote}`,
+          ),
+        );
       }
-
-      const { kept } = result;
-      const one = kept.length === 1;
-      const keptNote =
-        kept.length === 0
-          ? ""
-          : options.force
-            ? `; the ${hooksText(kept)} ${one ? "was" : "were"} up to date`
-            : `; kept the existing ${hooksText(kept)} (--force replaces ${one ? "it" : "them"})`;
-      writeOut(
-        ui.success(
-          `Installed the ${hooksText(result.written)} in ${shown} for actor ${ui.bold(actor)}${keptNote}`,
-        ),
-      );
+      if (advice !== null && advice.missing.length > 0) {
+        writeOut(delegationText(advice, actor));
+      }
     });
 
   hooks

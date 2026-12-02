@@ -240,11 +240,11 @@ out. Say so once in your report and go on.
   message.
 - **`--as` only on an explicit instruction** from that actor, given in the current
   session, and the message quotes it, **or under the standing delegation** of the
-  person you work for: their `git config tasks.actor` names them, and their
-  `git config tasks.delegate` lists your name. A delegation covers that person and
-  the work they asked of you; it never makes their tasks yours to take and never
-  replaces `--force`. Beyond these, never use `--as` to satisfy an assignee rule on
-  your own initiative.
+  person you work for: their `git config tasks.actor` names them, and the key that
+  carries their name, `git config tasks.<person>.delegate`, lists yours. A delegation
+  covers that person and the work they asked of you; it never makes their tasks yours
+  to take and never replaces `--force`. Beyond these, never use `--as` to satisfy an
+  assignee rule on your own initiative.
 - **Report every write made with `--as`.** The reply that ends the turn lists each
   one — the task, the command, what changed — so the person can review and undo it.
   The log heads such an entry `<person> via <you>`. A `state` write leaves no entry of

@@ -105,10 +105,11 @@ everyone else and may be taken over.
   initiative; such a decision comes as a person's instruction, quoted in the message.
 - `--as` is used only on an explicit instruction from that actor given in the current session,
   and the message quotes it, or under the standing delegation of the person the agent works for:
-  that person's `git config tasks.actor` names them, and their `git config tasks.delegate`
-  lists the agent's actor. A delegation covers that person alone and the work they asked of the
-  agent; it never makes their tasks the agent's to take and never replaces a force. Beyond
-  these, an agent MUST NOT use `--as` to satisfy an assignee rule on its own initiative.
+  that person's `git config tasks.actor` names them, and the key that carries their name,
+  `git config tasks.<person>.delegate`, lists the agent's actor. A delegation covers that person
+  alone and the work they asked of the agent; it never makes their tasks the agent's to take and
+  never replaces a force. Beyond these, an agent MUST NOT use `--as` to satisfy an assignee rule
+  on its own initiative.
 - Every write an agent makes with `--as` MUST be reported to the person in the reply that ends
   the turn — the task, the command and what changed — so the person can review and undo it. The
   log heads such an entry `<person> via <agent>`. A `state` write leaves no entry of its own, so

@@ -10,7 +10,7 @@ when_to_use: >-
   Use whenever the repo has a .tasks/ directory, or the user asks what to work
   on next, to claim, pause, hand off or finish a task, what is blocked, to add
   or re-scope a task, or to plan work that must outlive this session.
-allowed-tools: Bash(tasks:*) Bash(TASKS_ACTOR=agent tasks:*) Bash(npx @speekl/tasks:*) Bash(TASKS_ACTOR=agent npx @speekl/tasks:*) Bash(uuidgen) Bash(echo $TASKS_SESSION) Bash(echo $TASKS_ACTOR) Bash(git config --get tasks.actor) Bash(git config --get-all tasks.delegate)
+allowed-tools: Bash(tasks:*) Bash(TASKS_ACTOR=agent tasks:*) Bash(npx @speekl/tasks:*) Bash(TASKS_ACTOR=agent npx @speekl/tasks:*) Bash(uuidgen) Bash(echo $TASKS_SESSION) Bash(echo $TASKS_ACTOR) Bash(git config --get tasks.actor) Bash(git config --get-all tasks.*.delegate)
 ---
 
 Tasks live in `.tasks/` (convention v2): every task is a directory whose
@@ -219,14 +219,15 @@ criteria` in place; an input received after the start goes to `## Notes`; a
 - **`--as <actor>` only on an explicit instruction** from that actor in this
   session, with the instruction quoted in `-m`, **or under the standing
   delegation of the person you work for**: `git config --get tasks.actor`
-  names them, and `git config --get-all tasks.delegate` lists your name. A
-  delegation covers that one person and the work they asked of you; it never
-  makes their tasks yours to take, and never stands in for `--force`. Beyond
-  these, never use `--as` to satisfy an assignee rule on your own. Put `--as`
-  right after `tasks` (`tasks --as <person> state …`) and run each such
-  command alone in its tool call — nothing joined with `;`, `&&` or `|`, not
-  even an `echo`; a `state` body in a heredoc; the check in a separate call —
-  so that the person's permission rule admits it before any judgment call.
+  names them, and `git config --get-all tasks.<person>.delegate`, the key
+  with that name, lists yours. A delegation covers that one person and the
+  work they asked of you; it never makes their tasks yours to take, and never
+  stands in for `--force`. Beyond these, never use `--as` to satisfy an
+  assignee rule on your own. Put `--as` right after `tasks`
+  (`tasks --as <person> state …`) and run each such command alone in its tool
+  call — nothing joined with `;`, `&&` or `|`, not even an `echo`; a `state`
+  body in a heredoc; the check in a separate call — so that the person's
+  permission rule admits it before any judgment call.
 - **A delegated write the harness blocks is not yours to get through**: never
   try another way. Tell the person, with the two allow rules only they may add
   to their `~/.claude/settings.json`, `Bash(tasks --as <person> *)` and

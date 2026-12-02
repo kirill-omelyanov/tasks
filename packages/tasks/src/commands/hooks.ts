@@ -13,7 +13,7 @@ import {
 import { assertListedActor } from "../core/actors.js";
 import { detectTreeVersion } from "../core/config.js";
 import type { DelegationAdvice } from "../core/delegation.js";
-import { DELEGATE_GIT_KEY, delegationAdvice } from "../core/delegation.js";
+import { delegateKey, delegationAdvice } from "../core/delegation.js";
 import { requireProject } from "../core/discovery.js";
 import type { HookEvent } from "../core/hooks.js";
 import {
@@ -44,7 +44,7 @@ export interface HooksInstallJson {
   skipped?: "exists";
   /**
    * Present when git config delegates the person's writes to the hooks'
-   * actor (`tasks.actor`, `tasks.delegate`): the Claude Code allow rules that
+   * actor (`tasks.actor`, `tasks.<person>.delegate`): the Claude Code allow rules that
    * let them through, and those the person's settings lack. Never written.
    */
   delegation?: DelegationAdvice;
@@ -82,7 +82,7 @@ function delegationText(advice: DelegationAdvice, actor: string): string {
     .map((rule) => `    ${JSON.stringify(rule)}`)
     .join(",\n");
   return ui.info(
-    `${ui.bold(advice.person)} delegates to ${ui.bold(actor)} (git config ${DELEGATE_GIT_KEY}). For Claude Code to run ${actor}'s commands as ${advice.person} without a prompt or auto mode's judgment, add to permissions.allow in ${ui.bold(homeRelative(advice.settings))} yourself:\n${rules}`,
+    `${ui.bold(advice.person)} delegates to ${ui.bold(actor)} (git config ${delegateKey(advice.person)}). For Claude Code to run ${actor}'s commands as ${advice.person} without a prompt or auto mode's judgment, add to permissions.allow in ${ui.bold(homeRelative(advice.settings))} yourself:\n${rules}`,
   );
 }
 

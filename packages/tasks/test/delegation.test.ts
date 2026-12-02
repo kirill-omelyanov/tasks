@@ -1,11 +1,12 @@
+import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { stripVTControlCharacters } from "node:util";
+import { promisify, stripVTControlCharacters } from "node:util";
 
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { HooksInstallJson } from "../src/commands/hooks.js";
-import { ruleCovers } from "../src/core/delegation.js";
+import { readDelegation, ruleCovers } from "../src/core/delegation.js";
 import { ExitCode } from "../src/errors.js";
 import type { CliResult, Sandbox } from "./helpers.js";
 import { treeSandbox } from "./helpers.js";
@@ -43,6 +44,9 @@ async function delegating(
 ): Promise<Record<string, string>> {
   const lines = ["[tasks]"];
   if (actor !== null) lines.push(`\tactor = ${actor}`);
+  // The grant is the key that carries the person's name; without a person
+  // it is maria's key, and names nobody's delegates.
+  lines.push(`[tasks "${actor ?? "maria"}"]`);
   for (const name of delegates) lines.push(`\tdelegate = ${name}`);
   const gitconfig = path.join(s.root, "gitconfig");
   await fs.writeFile(gitconfig, `${lines.join("\n")}\n`);
@@ -72,6 +76,18 @@ function install(
   return s.runWith({ env }, "hooks", "install", ...args);
 }
 
+/** Run git in the sandbox's project, with the sandbox's configuration. */
+async function git(
+  s: Sandbox,
+  env: Record<string, string>,
+  ...args: string[]
+): Promise<void> {
+  await promisify(execFile)("git", args, {
+    cwd: s.dir,
+    env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", ...env },
+  });
+}
+
 function delegationOf(result: CliResult): HooksInstallJson["delegation"] {
   expect(result.code, result.stderr).toBe(ExitCode.Success);
   return result.json<HooksInstallJson>().delegation;
@@ -80,7 +96,7 @@ function delegationOf(result: CliResult): HooksInstallJson["delegation"] {
 /** What `hooks install` adds for the rules `missing`. */
 function advice(s: Sandbox, missing: string[]): string {
   return [
-    `• maria delegates to agent (git config tasks.delegate). For Claude Code to run agent's commands as maria without a prompt or auto mode's judgment, add to permissions.allow in ${userSettingsPath(s)} yourself:`,
+    `• maria delegates to agent (git config tasks.maria.delegate). For Claude Code to run agent's commands as maria without a prompt or auto mode's judgment, add to permissions.allow in ${userSettingsPath(s)} yourself:`,
     missing.map((rule) => `    ${JSON.stringify(rule)}`).join(",\n"),
   ].join("\n");
 }
@@ -268,5 +284,40 @@ describe("hooks install and a standing delegation", () => {
     const result = await install(sandbox, env, "--json");
     expect(result.code).toBe(ExitCode.Success);
     expect(result.json<HooksInstallJson>()).not.toHaveProperty("delegation");
+  });
+
+  it("binds a grant to the person whose name its key carries", async () => {
+    sandbox = await treeSandbox({});
+    const env = await delegating(sandbox); // global: maria, and maria's key lists agent
+    await git(sandbox, env, "init", "-q");
+
+    // The repository names another person, who granted nothing: maria's
+    // grant does not pass to them.
+    await git(sandbox, env, "config", "tasks.actor", "reviewer");
+    const other = await install(sandbox, env, "--json");
+    expect(other.code).toBe(ExitCode.Success);
+    expect(other.json<HooksInstallJson>()).not.toHaveProperty("delegation");
+
+    // Their own key makes the grant theirs.
+    await git(sandbox, env, "config", "tasks.reviewer.delegate", "agent");
+    expect(delegationOf(await install(sandbox, env, "--json"))).toMatchObject({
+      person: "reviewer",
+      allow: [
+        "Bash(tasks --as reviewer *)",
+        "Bash(TASKS_ACTOR=agent tasks --as reviewer *)",
+      ],
+    });
+
+    // A repository may add a delegate for the same person, beside the
+    // global ones, in the order git reads them.
+    await git(sandbox, env, "config", "--unset", "tasks.actor");
+    await git(sandbox, env, "config", "tasks.maria.delegate", "codex");
+    expect(
+      await readDelegation(sandbox.dir, {
+        ...process.env,
+        GIT_CONFIG_NOSYSTEM: "1",
+        ...env,
+      }),
+    ).toEqual({ person: "maria", delegates: ["agent", "codex"] });
   });
 });

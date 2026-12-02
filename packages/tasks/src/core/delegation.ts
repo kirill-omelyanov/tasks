@@ -8,16 +8,21 @@ import { ACTOR_ENV, ACTOR_PATTERN } from "./types.js";
 /**
  * A standing delegation, and what Claude Code needs to honour it. A person
  * grants it in their own git config: `tasks.actor` names them, and
- * `tasks.delegate` lists the agents that may act as them with `--as` in the
- * work they ask for. The CLI does not act on the grant — the agent protocol
- * does — and never writes a permission: a command the agent itself may run
- * must not be a way for the agent to widen its own rights. It reads the
- * grant only to tell the person which Claude Code allow rules let those
+ * `tasks.<person>.delegate`, the key that carries that name, lists the agents
+ * that may act as them with `--as` in the work they ask for. The name in the
+ * key binds the grant to its person: where another scope's `tasks.actor`
+ * names someone else, their own key decides, and the first person's grant
+ * never passes to them. The CLI does not act on the grant — the agent
+ * protocol does — and never writes a permission: a command the agent itself
+ * may run must not be a way for the agent to widen its own rights. It reads
+ * the grant only to tell the person which Claude Code allow rules let those
  * writes through without a prompt or auto mode's judgment.
  */
 
-/** The git config key that lists who may act as the person `tasks.actor` names. */
-export const DELEGATE_GIT_KEY = "tasks.delegate";
+/** The git config key that lists who may act as `person`. */
+export function delegateKey(person: string): string {
+  return `tasks.${person}.delegate`;
+}
 
 /** A person's own settings for one repository, beside the shared file. */
 export const LOCAL_SETTINGS_RELATIVE_PATH = path.join(
@@ -31,7 +36,7 @@ const COMMAND_WORD = "tasks";
 export interface Delegation {
   /** `git config tasks.actor`. */
   person: string;
-  /** `git config --get-all tasks.delegate`: the names that are actors, the person aside. */
+  /** `git config --get-all tasks.<person>.delegate`: the names that are actors, the person aside. */
   delegates: string[];
 }
 
@@ -48,9 +53,10 @@ export interface DelegationAdvice {
 }
 
 /**
- * The standing delegation git config records where `cwd` is, global and
- * repository configuration alike; `null` when `tasks.actor` names no valid
- * actor or `tasks.delegate` lists nobody else.
+ * The standing delegation git config records where `cwd` is: the person
+ * `tasks.actor` names there, and the delegates their own key lists, from
+ * every scope and include git reads; `null` when `tasks.actor` names no
+ * valid actor or their key lists nobody else.
  */
 export async function readDelegation(
   cwd: string,
@@ -58,9 +64,9 @@ export async function readDelegation(
 ): Promise<Delegation | null> {
   const person = await gitConfig(ACTOR_GIT_KEY, cwd, env);
   if (person === null || !ACTOR_PATTERN.test(person)) return null;
-  const delegates = (await gitConfigValues(DELEGATE_GIT_KEY, cwd, env)).filter(
-    (name) => ACTOR_PATTERN.test(name) && name !== person,
-  );
+  const delegates = (
+    await gitConfigValues(delegateKey(person), cwd, env)
+  ).filter((name) => ACTOR_PATTERN.test(name) && name !== person);
   return delegates.length === 0 ? null : { person, delegates };
 }
 

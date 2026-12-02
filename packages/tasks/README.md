@@ -200,11 +200,11 @@ must match `^[A-Za-z0-9][A-Za-z0-9._@+-]*$`, and a git name with spaces is skipp
 a diagnostic that names the setting. `tasks init` prints the actor it
 resolved. Give agents their own name with `TASKS_ACTOR`: `agent` by convention,
 which the hooks export and the skill sets without them. A person lets that agent
-act as them with `git config --global tasks.delegate agent` beside `tasks.actor`:
-the skill then writes as them with `--as` where their tasks need it, and lists every
-such write in its reply; in Claude Code, two allow rules in the person's own settings
-keep auto mode from blocking those writes, and `tasks hooks install` names any that
-are missing ([delegating to your agent](https://agenttasks.dev/docs/reference/configuration#delegating-to-your-agent)).
+act as them with `git config --global tasks.<name>.delegate agent`, `<name>` being
+their `tasks.actor`: the skill then writes as them with `--as` where their tasks
+need it, and lists every such write in its reply; in Claude Code, two allow rules in
+the person's own settings keep auto mode from blocking those writes, and
+`tasks hooks install` names any that are missing ([delegating to your agent](https://agenttasks.dev/docs/reference/configuration#delegating-to-your-agent)).
 List who tasks may be
 assigned to under `actors:` — `assign`, `handoff`, `new --assign` and `--as` then
 refuse other names, a write under your own unlisted name is refused too (reads only

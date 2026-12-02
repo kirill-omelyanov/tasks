@@ -110,8 +110,10 @@ function allowRuleFor(prefix: string): string {
 export function ruleCovers(rule: string, prefix: string): boolean {
   const pattern = /^Bash\((.*)\)$/s.exec(rule.trim())?.at(1);
   if (pattern === undefined) return false;
+  // `:*` is Claude Code's other spelling of ` *`: the blank is part of the
+  // rule, so `tasks --as ali:*` reaches `tasks --as ali …`, never `alice`.
   const head = pattern.endsWith(":*")
-    ? pattern.slice(0, -2)
+    ? `${pattern.slice(0, -2)} `
     : pattern.endsWith("*")
       ? pattern.slice(0, -1)
       : null;

@@ -143,6 +143,14 @@ describe("which allow rule lets the delegated commands through", () => {
     expect(ruleCovers("Bash(TASKS_ACTOR=tasks*)", named)).toBe(false);
     expect(ruleCovers("Bash(TASKS_ACTOR=tasks-bot *)", named)).toBe(false);
     expect(ruleCovers("Bash(TASKS_ACTOR=tasks-bot tasks:*)", named)).toBe(true);
+    // `:*` is ` *`, a word boundary: a part of the name reaches no further.
+    expect(ruleCovers("Bash(tasks --as mari:*)", BARE)).toBe(false);
+    expect(ruleCovers("Bash(tasks --a:*)", BARE)).toBe(false);
+    expect(
+      ruleCovers("Bash(TASKS_ACTOR=agent tasks --as mari:*)", PREFIXED),
+    ).toBe(false);
+    // Without the colon and the blank, `*` is a plain prefix, as in Claude Code.
+    expect(ruleCovers("Bash(tasks --as mari*)", BARE)).toBe(true);
   });
 });
 

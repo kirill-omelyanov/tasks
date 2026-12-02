@@ -228,14 +228,16 @@ criteria` in place; an input received after the start goes to `## Notes`; a
   (`tasks --as <person> state …`) and run each such command alone in its tool
   call — nothing joined with `;`, `&&` or `|`, not even an `echo`; a `state`
   body in a heredoc; the check in a separate call — so that the person's
-  permission rule admits it before any judgment call.
+  permission rule, where one is in effect, admits it before any judgment
+  call.
 - **A delegated write the harness blocks is not yours to get through**: never
-  try another way. Tell the person the two allow rules only they may add to
-  their Claude Code settings (`~/.claude/settings.json`, or `settings.json`
-  under `CLAUDE_CONFIG_DIR`): `Bash(tasks --as <person> *)` and
+  try another way. Tell the person. In Claude Code, what admits such a write
+  is two allow rules only they may add to their settings
+  (`~/.claude/settings.json`, or `settings.json` under `CLAUDE_CONFIG_DIR`):
+  `Bash(tasks --as <person> *)` and
   `Bash(TASKS_ACTOR=<you> tasks --as <person> *)`, with your name. They match
   `tasks` on `PATH`, not `npx @speekl/tasks`; `tasks hooks install` names
-  them too.
+  those the file lacks, and `/permissions` there lists the rules in effect.
 - **Report every write made with `--as`.** The reply that ends your turn lists
   each one — the task, the command, what changed — so the person sees it and
   can undo it. The log heads such an entry `<person> via <you>`. A write that

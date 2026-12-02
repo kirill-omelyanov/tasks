@@ -43,9 +43,12 @@ When `config.yml` lists [actors](/docs/reference/configuration#actors), the hook
 must be among them: pass `--actor` with a listed one, or add `agent` to the roster.
 
 Under a [standing delegation](/docs/reference/configuration#delegating-to-your-agent) to the
-actor the hooks give a session, the command also names the allow rules your own settings lack, so
-that Claude Code runs the agent's writes as you without a prompt or auto mode's judgment. It never
-writes them.
+actor the hooks give a session, the command also names the allow rules your own settings file
+lacks. It reads that file and never writes it; whether a rule is in effect is Claude Code's to
+say, and `/permissions` there lists those that are. With both in effect, Claude Code runs the
+agent's writes as you without a prompt or auto mode's judgment, on the conditions the reference
+gives: each such command alone in its call, and apart from the exceptions Claude Code's
+documentation lists.
 
 Or paste it yourself, merged the same way. Either way, commit the file. It needs `tasks`
 on `PATH`, and nothing else.

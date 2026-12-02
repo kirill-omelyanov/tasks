@@ -319,11 +319,14 @@ set up by hand what they do:
   exported as `TASKS_SESSION` for that session alone: a token fixed in a configuration file
   would make every session one.
 - **What the hooks did.** Run `tasks mine` at the start; a `tasks` command at least every
-  `session_timeout_minutes` while a claim is held (`tasks heartbeat` does nothing else); a
-  `state.md` before every turn ends (`tasks session-check` says whether one is missing); and
-  `pause`, `handoff` or `done` before the session ends, or `tasks session-end`. A harness with
-  events of its own can run these commands from them; `tasks hooks run` reads Claude Code's
-  hook input only.
+  `session_timeout_minutes` while a claim is held (`tasks heartbeat` does nothing else); and a
+  `state.md` before every turn ends (`tasks session-check` says whether one is missing). The
+  way out is the protocol's own, with hooks or without: `pause`, `handoff` or `done` before the
+  session ends. `tasks session-end` is not a fourth: it leaves the task `IN_PROGRESS` and its
+  claim orphaned at once. It is what a harness runs when a session closes with a claim still
+  held, so that the actor's next session takes the task over without waiting for the timeout.
+  A harness with events of its own can run these commands from them; `tasks hooks run` reads
+  Claude Code's hook input only.
 - **A standing delegation.** The grant and the protocol's rules are the same. The
   [allow rules](/docs/reference/configuration#delegating-to-your-agent), and what
   `tasks hooks install` says of them, are Claude Code's: whether another agent asks before it

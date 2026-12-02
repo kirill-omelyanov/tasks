@@ -149,20 +149,29 @@ Follow the agent protocol, https://agenttasks.dev/docs/guides/agent-protocol.
 Claude Code gets it from the \`tasks\` skill in \`.claude/skills/tasks/\`, which
 any agent may read too.
 
+Every command runs under your name and one session token. See what your
+environment carries: \`echo "$TASKS_ACTOR $TASKS_SESSION"\`. What it prints, a
+command need not repeat. What it lacks, every command carries as below, since
+a shell variable may not outlive one call:
+
 \`\`\`sh
-tasks mine                                # your claims and your inbox
-tasks resume <task>                       # everything needed to continue one
-tasks ready --json                        # what is free to take, best first
-tasks claim --next --session <token>      # take the first ready task
-tasks state <task> < state.md             # save the resume point
-tasks pause <task> -m "where it stands"   # stop; the resume point stays
-tasks done <task> -m "what was delivered" # finish
+# Your claims and your inbox; then everything needed to continue one.
+TASKS_ACTOR=<name> tasks mine --session <token>
+TASKS_ACTOR=<name> tasks resume <task> --session <token>
+# What is free to take, best first; then take the first ready task.
+TASKS_ACTOR=<name> tasks ready --json --session <token>
+TASKS_ACTOR=<name> tasks claim --next --session <token>
+# Save the resume point. Then stop, and it stays; or finish.
+TASKS_ACTOR=<name> tasks state <task> --session <token> < state.md
+TASKS_ACTOR=<name> tasks pause <task> --session <token> -m "where it stands"
+TASKS_ACTOR=<name> tasks done <task> --session <token> -m "what was delivered"
 \`\`\`
 
-Name yourself with \`TASKS_ACTOR\` (\`agent\` by convention): without it you act
-under the person's name, and nothing tells your work from theirs. Use one
-session token for every command of a session (\`--session\`, or
-\`TASKS_SESSION\`). Without harness hooks that do it for you, run \`tasks mine\`
+\`<name>\` is \`agent\` by convention, or the name the project gives its agent:
+without one you act under the person's name, and nothing tells your work from
+theirs. \`<token>\` is one token for the whole session, made once (\`uuidgen\`):
+a claim belongs to it, and a write to the task with another token, or with
+none, is refused. Without harness hooks that do it for you, run \`tasks mine\`
 when you start, run a \`tasks\` command at least every
 \`session_timeout_minutes\` while you hold a claim, write \`state.md\` before
 each turn ends, and leave through \`pause\`, \`handoff\` or \`done\`.

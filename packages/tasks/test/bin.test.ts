@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { CollectionJson } from "../src/core/types.js";
 import { ACTOR_ENV, SESSION_ENV, TASKS_DIRNAME } from "../src/core/types.js";
+import { readmeTemplate } from "../src/core/templates.js";
 import { ExitCode } from "../src/errors.js";
 import { buildBin } from "./built-bin.js";
 import type { TaskSpec } from "./fixtures.js";
@@ -734,6 +735,88 @@ for (const task of JSON.parse(fs.readFileSync(0, "utf8"))) {
       await writeTree(path.join(backend, TASKS_DIRNAME), backendTree(false));
       const quiet = await start();
       expect(quiet).toEqual({ code: 0, stdout: "", stderr: "" });
+    },
+    30_000,
+  );
+});
+
+/* ------------------------------------------------------------------------ */
+/* The loop of the tree's README, as an agent without hooks runs it         */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * The commands of the README that `init` writes for an agent starting work:
+ * the lines of that section's block, without its comments.
+ */
+function readmeLoop(): string[] {
+  const section = readmeTemplate()
+    .split("## For an agent starting work")[1]
+    ?.split("\n## ")[0];
+  const block = /^```sh\n([\s\S]*?)^```$/m.exec(section ?? "")?.at(1);
+  if (block === undefined) {
+    throw new Error("the README has no loop for an agent starting work");
+  }
+  return block
+    .split("\n")
+    .filter((line) => line !== "" && !line.startsWith("#"));
+}
+
+describe("the loop of the tree's README", () => {
+  it.skipIf(process.platform === "win32")(
+    "runs as printed, each command in a shell of its own that has no name and no token",
+    async () => {
+      const binDir = path.join(root, "readme-path");
+      await fs.mkdir(binDir, { recursive: true });
+      await fs.writeFile(
+        path.join(binDir, "tasks"),
+        `#!/bin/sh\nexec "${process.execPath}" "${bin}" "$@"\n`,
+        { mode: 0o755 },
+      );
+      const tree = path.join(root, "readme-repo");
+      await writeTree(path.join(tree, TASKS_DIRNAME), {
+        actors: { agent: null },
+        tasks: { first: {} },
+      });
+      await fs.writeFile(path.join(tree, "state.md"), "## Done\n\nNothing.\n");
+
+      const loop = readmeLoop();
+      expect(loop).toHaveLength(7);
+      for (const line of loop) {
+        // What an agent puts in place of the three names, and nothing else.
+        const command = line
+          .replaceAll("<name>", "agent")
+          .replaceAll("<token>", "readme-1")
+          .replaceAll("<task>", "first");
+        // A shell for each command: a variable set in one would not reach
+        // the next, which is why the name and the token ride on every line.
+        const child = spawnSync("/bin/sh", ["-c", command], {
+          cwd: tree,
+          env: {
+            ...process.env,
+            ...ISOLATED_CONFIG_ENV,
+            PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
+            [ACTOR_ENV]: undefined,
+            [SESSION_ENV]: undefined,
+          },
+          encoding: "utf8",
+        });
+        expect({ command, code: child.status, stderr: child.stderr }).toEqual({
+          command,
+          code: ExitCode.Success,
+          stderr: "",
+        });
+      }
+
+      // The claim, the pause and the finish are the agent's, in one session.
+      const log = await fs.readFile(
+        path.join(tree, TASKS_DIRNAME, "first", "log.md"),
+        "utf8",
+      );
+      const headings = log.split("\n").filter((line) => line.startsWith("## "));
+      expect(headings).toHaveLength(3);
+      for (const heading of headings) {
+        expect(heading).toMatch(/ agent s:readme-1$/);
+      }
     },
     30_000,
   );

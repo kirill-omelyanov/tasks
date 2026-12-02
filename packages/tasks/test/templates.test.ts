@@ -130,12 +130,29 @@ describe("readmeTemplate", () => {
       "tasks mine",
       "tasks resume <task>",
       "tasks ready --json",
-      "tasks claim --next --session <token>",
-      "tasks state <task> < state.md",
-      'tasks pause <task> -m "',
-      'tasks done <task> -m "',
+      "tasks claim --next",
+      "tasks state <task> --session <token> < state.md",
+      'tasks pause <task> --session <token> -m "',
+      'tasks done <task> --session <token> -m "',
     ]) {
       expect(readme).toContain(command);
+    }
+  });
+
+  it("puts the name and the session token on every command of the loop", () => {
+    const block = readme
+      .split("## For an agent starting work")[1]!
+      .split("```sh\n")[1]!
+      .split("```")[0]!;
+    const commands = block
+      .split("\n")
+      .filter((line) => line !== "" && !line.startsWith("#"));
+    expect(commands).toHaveLength(7);
+    // One with a token and the next without would be refused the task the
+    // first claimed: the block has to hold line by line.
+    for (const command of commands) {
+      expect(command).toMatch(/^TASKS_ACTOR=<name> tasks /);
+      expect(command).toContain(" --session <token>");
     }
   });
 

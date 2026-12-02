@@ -434,10 +434,11 @@ The key carries maria's name, so the grant is hers alone: where a repository's o
 names someone else, only that person's `tasks.<name>.delegate` counts there. A repository can add
 a delegate for maria alone, with the same key and no `--global`.
 
-In Claude Code, also allow these commands in your own settings, `~/.claude/settings.json`.
-Without the rules, auto mode's classifier judges each such write on its own and blocks some of
-them, since the agent writes under your name; a matching allow rule decides a command before the
-classifier sees it:
+In Claude Code, also allow these commands in your own settings: `~/.claude/settings.json`, or
+`settings.json` under `CLAUDE_CONFIG_DIR`. Without the rules, auto mode's classifier judges each
+such write on its own and may block it, since the agent writes under your name. A narrow allow
+rule that matches decides a command before the classifier does, apart from the exceptions the
+Claude Code documentation lists:
 
 ```json
 {
@@ -450,15 +451,18 @@ classifier sees it:
 }
 ```
 
-The second rule is for sessions without the [harness hooks](/docs/guides/harness), where the
-agent puts its name before the command: an allow rule does not match past that assignment.
-Anything joined to such a command, even an `echo`, sends it back to the classifier, so the agent
-writes `--as` right after `tasks` and runs each such command in a tool call of its own: nothing
-joined with `;`, `&&` or `|`, a `state` body in a heredoc, the check in a separate call. Add the
-rules yourself: Claude Code does not let an agent widen its own permissions, and no `tasks`
-command writes them. [`tasks hooks install`](/docs/reference/commands#tasks-hooks-install) names
-those your settings lack, with your name in them, and an agent that meets a block names them too.
-`/permissions` in Claude Code lists the rules in effect and the file each comes from.
+The rules name `tasks` on `PATH`; a command run through `npx @speekl/tasks` is not one they
+match. The second is for sessions without the [harness hooks](/docs/guides/harness), where the
+agent puts its name before the command: an allow rule does not match past that assignment. It
+names `agent`, the name the skill takes without the hooks; an agent that runs under another name
+needs that name in `tasks.maria.delegate` and in its own rule. Claude Code judges a command
+joined to others by each of its parts, so the agent writes `--as` right after `tasks` and runs
+each such command in a tool call of its own: nothing joined with `;`, `&&` or `|`, a `state` body
+in a heredoc, the check in a separate call. Add the rules yourself: the protocol leaves the
+agent's permissions to you, and no `tasks` command writes them.
+[`tasks hooks install`](/docs/reference/commands#tasks-hooks-install) names those your settings
+lack, with your name in them, and an agent that meets a block names them too. `/permissions` in
+Claude Code lists the rules in effect and the file each comes from.
 
 ## The session
 

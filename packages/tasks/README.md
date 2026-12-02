@@ -204,7 +204,7 @@ act as them with `git config --global tasks.<name>.delegate agent`, `<name>` bei
 their `tasks.actor`: the skill then writes as them with `--as` where their tasks
 need it, lists every such write in its reply, and logs what a `state` write or an
 `edit` replaced, since the CLI logs neither; in Claude Code, two allow rules in
-the person's own settings keep auto mode from blocking those writes, and
+the person's own settings let those writes run without auto mode's judgment, and
 `tasks hooks install` names any that are missing ([delegating to your agent](https://agenttasks.dev/docs/reference/configuration#delegating-to-your-agent)).
 List who tasks may be
 assigned to under `actors:` — `assign`, `handoff`, `new --assign` and `--as` then

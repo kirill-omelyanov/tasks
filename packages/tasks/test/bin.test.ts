@@ -12,6 +12,7 @@ import { ExitCode } from "../src/errors.js";
 import { buildBin } from "./built-bin.js";
 import type { TaskSpec } from "./fixtures.js";
 import { writeTree } from "./fixtures.js";
+import { ISOLATED_CONFIG_ENV } from "./helpers.js";
 
 /**
  * The entry point as a child process. The in-process runner of the other
@@ -52,9 +53,9 @@ function collect(stream: NodeJS.ReadableStream): Promise<string> {
 }
 
 /**
- * Run the bin with stdout and stderr piped, as a harness captures them. With
- * `descriptors`, the process runs under that hard limit of open files, set
- * by the shell before it starts.
+ * Run the bin with stdout and stderr piped, as a harness captures them, and
+ * none of the machine's configuration. With `descriptors`, the process runs
+ * under that hard limit of open files, set by the shell before it starts.
  */
 async function runBin(
   args: string[],
@@ -65,6 +66,7 @@ async function runBin(
 ): Promise<BinResult> {
   const env = {
     ...process.env,
+    ...ISOLATED_CONFIG_ENV,
     [ACTOR_ENV]: "tester",
     [SESSION_ENV]: undefined,
     ...options.env,
@@ -271,6 +273,7 @@ async function installedHooks(
         cwd: tree,
         env: {
           ...process.env,
+          ...ISOLATED_CONFIG_ENV,
           PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
           CLAUDE_ENV_FILE: path.join(tree, "claude-env"),
           [ACTOR_ENV]: undefined,
@@ -548,6 +551,7 @@ describe("the hooks of an older version", () => {
           cwd: tree,
           env: {
             ...process.env,
+            ...ISOLATED_CONFIG_ENV,
             PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
             [ACTOR_ENV]: undefined,
             [SESSION_ENV]: undefined,
@@ -691,6 +695,7 @@ for (const task of JSON.parse(fs.readFileSync(0, "utf8"))) {
           cwd: tracker,
           env: {
             ...process.env,
+            ...ISOLATED_CONFIG_ENV,
             PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
             [ACTOR_ENV]: undefined,
             [SESSION_ENV]: undefined,
@@ -964,6 +969,7 @@ describe("a project's post-commit script", () => {
       await fs.writeFile(empty, "");
       const env = {
         ...process.env,
+        ...ISOLATED_CONFIG_ENV,
         PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
         GIT_CONFIG_GLOBAL: empty,
         GIT_CONFIG_NOSYSTEM: "1",
@@ -1064,6 +1070,7 @@ describe("a project's post-commit script", () => {
       await fs.writeFile(empty, "");
       const env = {
         ...process.env,
+        ...ISOLATED_CONFIG_ENV,
         PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
         GIT_CONFIG_GLOBAL: empty,
         GIT_CONFIG_NOSYSTEM: "1",
@@ -1126,6 +1133,7 @@ describe("a project's post-commit script", () => {
       await fs.writeFile(empty, "");
       const baseEnv = {
         ...process.env,
+        ...ISOLATED_CONFIG_ENV,
         GIT_CONFIG_GLOBAL: empty,
         GIT_CONFIG_NOSYSTEM: "1",
         GIT_AUTHOR_NAME: "A Committer",
@@ -1259,6 +1267,7 @@ async function inShell(
     cwd: tree,
     env: {
       ...process.env,
+      ...ISOLATED_CONFIG_ENV,
       PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
       [ACTOR_ENV]: "alice",
       [SESSION_ENV]: undefined,

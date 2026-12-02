@@ -7,6 +7,7 @@ import { build } from "tsup";
 
 import { VERSION } from "../src/cli.js";
 import { ACTOR_ENV, SESSION_ENV } from "../src/core/types.js";
+import { ISOLATED_CONFIG_ENV } from "./helpers.js";
 
 /**
  * The entry point built as `tsup.config.ts` ships it, dependencies external,
@@ -58,9 +59,10 @@ function collect(stream: NodeJS.ReadableStream): Promise<string> {
 }
 
 /**
- * Run the bin in `cwd` as `tester`, with no session, stdin closed and both
- * output streams captured, in a session of its own (`detached`): it has no
- * controlling terminal, on a developer's machine as in CI.
+ * Run the bin in `cwd` as `tester`, with no session, none of the machine's
+ * configuration, stdin closed and both output streams captured, in a session
+ * of its own (`detached`): it has no controlling terminal, on a developer's
+ * machine as in CI.
  */
 export async function runDetached(
   bin: string,
@@ -72,6 +74,7 @@ export async function runDetached(
     cwd,
     env: {
       ...process.env,
+      ...ISOLATED_CONFIG_ENV,
       [ACTOR_ENV]: "tester",
       [SESSION_ENV]: undefined,
       ...env,

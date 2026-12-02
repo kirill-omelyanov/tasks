@@ -13,6 +13,7 @@ import type { ChildResult } from "./built-bin.js";
 import { buildBin, runDetached } from "./built-bin.js";
 import type { TreeSpec } from "./fixtures.js";
 import { writeTree } from "./fixtures.js";
+import { ISOLATED_CONFIG_ENV } from "./helpers.js";
 
 /**
  * An editor that is open while other commands run: `tasks edit`, `new
@@ -320,6 +321,7 @@ describe("an editor whose task is replaced at its id while it is open", () => {
       cwd: dir,
       env: {
         ...process.env,
+        ...ISOLATED_CONFIG_ENV,
         [ACTOR_ENV]: "tester",
         [SESSION_ENV]: "s1",
         VISUAL: undefined,

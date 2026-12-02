@@ -19,7 +19,7 @@ import { LOCK_STALE_MS } from "../src/core/types.js";
 import { isTaskError } from "../src/errors.js";
 import { buildBin } from "./built-bin.js";
 import type { Sandbox } from "./helpers.js";
-import { treeSandbox } from "./helpers.js";
+import { ISOLATED_CONFIG_ENV, treeSandbox } from "./helpers.js";
 
 let tasksDir: string;
 
@@ -442,6 +442,7 @@ describe.skipIf(process.platform === "win32")(
         cwd: sandbox.dir,
         env: {
           ...process.env,
+          ...ISOLATED_CONFIG_ENV,
           TASKS_ACTOR: "tester",
           TASKS_SESSION: undefined,
         },

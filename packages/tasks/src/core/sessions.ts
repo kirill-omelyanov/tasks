@@ -138,7 +138,9 @@ export async function gitConfig(
 
 /**
  * Every value of a git config key that may hold several (`git config --add`),
- * in git's order; none when git is absent, fails, or has none.
+ * in git's order, each whole: read NUL-delimited, so a value that holds a
+ * line break stays one value (and fails any pattern a caller applies) rather
+ * than becoming two. None when git is absent, fails, or has none.
  */
 export async function gitConfigValues(
   key: string,
@@ -148,7 +150,7 @@ export async function gitConfigValues(
   try {
     const { stdout } = await execFileAsync(
       "git",
-      ["config", "--get-all", key],
+      ["config", "--null", "--get-all", key],
       {
         cwd,
         env,
@@ -157,7 +159,7 @@ export async function gitConfigValues(
         windowsHide: true,
       },
     );
-    return stdout.split(/\r?\n/).filter((value) => value !== "");
+    return stdout.split("\0").filter((value) => value !== "");
   } catch {
     // No git, no repository, or the key is unset.
     return [];

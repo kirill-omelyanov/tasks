@@ -260,4 +260,13 @@ describe("hooks install and a standing delegation", () => {
       delegationOf(await install(sandbox, env, "--json"))?.missing,
     ).toEqual(RULES);
   });
+
+  it("reads a value that holds a line break as one name, which is no actor, never as two delegates", async () => {
+    sandbox = await treeSandbox({});
+    // Git reads the quoted escape as one value: "agent", a line break, "codex".
+    const env = await delegating(sandbox, ['"agent\\ncodex"']);
+    const result = await install(sandbox, env, "--json");
+    expect(result.code).toBe(ExitCode.Success);
+    expect(result.json<HooksInstallJson>()).not.toHaveProperty("delegation");
+  });
 });

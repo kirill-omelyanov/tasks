@@ -18,11 +18,11 @@ import type { Config } from "../src/core/config.js";
 import { parseConfigText, renderConfig } from "../src/core/config.js";
 import { withMutation, withPreview } from "../src/core/mutate.js";
 import { writeTask } from "../src/core/tree.js";
-import { ACTOR_ENV, CONFIG_FILENAME } from "../src/core/types.js";
+import { CONFIG_FILENAME } from "../src/core/types.js";
 import { isTaskError } from "../src/errors.js";
 import { buildBin, runDetached } from "./built-bin.js";
 import type { CliResult, Sandbox } from "./helpers.js";
-import { PLAIN_TERMINAL_ENV, treeSandbox } from "./helpers.js";
+import { PLAIN_TERMINAL_ENV, pinProcessEnv, treeSandbox } from "./helpers.js";
 
 /**
  * A write into a listed project is granted by the local `config.yml`: the
@@ -184,7 +184,7 @@ describe("a write into a listed project decided by the local configuration in fo
 
   it("refuses a write no argument addressed once no alias lists the tree, and makes it under any alias that does", async () => {
     const s = await twoCheckouts();
-    vi.stubEnv(ACTOR_ENV, "tester");
+    pinProcessEnv();
     const context = await openContext(command({ dir: s.dir }));
     const peer = (await context.trees()).find((load) => load.alias === "peer")!;
     const raise = (

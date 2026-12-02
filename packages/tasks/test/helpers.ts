@@ -93,6 +93,22 @@ const DEFAULT_ENV: Record<string, string | undefined> = {
   ...ISOLATED_CONFIG_ENV,
 };
 
+/**
+ * For a test that calls the CLI's internals itself (`openContext`,
+ * `withMutation`) instead of going through a sandbox's runner: the same
+ * environment the runner gives, stubbed on the process, so that the actor,
+ * a session the harness exported and the machine's configuration never
+ * reach the test. Pair it with `vi.unstubAllEnvs()` after each test.
+ */
+export function pinProcessEnv(): void {
+  vi.stubEnv(ACTOR_ENV, FIXTURE_ACTOR);
+  // An empty variable reads as unset, as a shell's `VAR=` does.
+  vi.stubEnv(SESSION_ENV, "");
+  for (const [key, value] of Object.entries(ISOLATED_CONFIG_ENV)) {
+    vi.stubEnv(key, value);
+  }
+}
+
 function applyEnv(
   env: Record<string, string | undefined>,
 ): Map<string, string | undefined> {

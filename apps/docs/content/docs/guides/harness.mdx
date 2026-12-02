@@ -325,8 +325,17 @@ set up by hand what they do:
   session ends. `tasks session-end` is not a fourth: it leaves the task `IN_PROGRESS` and its
   claim orphaned at once. It is what a harness runs when a session closes with a claim still
   held, so that the actor's next session takes the task over without waiting for the timeout.
-  A harness with events of its own can run these commands from them; `tasks hooks run` reads
-  Claude Code's hook input only.
+  A harness with events of its own can run these commands from them.
+- **Hooks of another harness.** `tasks hooks run <Event>` takes one thing from a hook's input:
+  the session, as the `session_id` field of a JSON object on standard input. A harness that
+  hands its hooks that field can run the command from them. Two things about it stay Claude
+  Code's. Its answers have Claude Code's form: an exit code, which the installed line turns
+  into `2` to keep a turn from ending, or with `--json` a `decision: "block"` for that turn and
+  `hookSpecificOutput.additionalContext` for a session start. And a session start hands later
+  commands the name and the token through `CLAUDE_ENV_FILE`: under another harness the agent's
+  commands get both as above, and the token has to be the one the hooks are handed, since each
+  hook acts on the session its input names. `tasks hooks install` writes Claude Code's
+  settings and no other harness's.
 - **A standing delegation.** The grant and the protocol's rules are the same. The
   [allow rules](/docs/reference/configuration#delegating-to-your-agent), and what
   `tasks hooks install` says of them, are Claude Code's: whether another agent asks before it

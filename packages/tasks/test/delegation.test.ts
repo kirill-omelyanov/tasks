@@ -209,7 +209,7 @@ describe("hooks install and a standing delegation", () => {
     expect(await fs.readFile(userSettingsPath(sandbox), "utf8")).toBe(text);
   });
 
-  it("names only what is missing, reading the repository's local settings too", async () => {
+  it("names only what the person's own settings lack, and reads no other file", async () => {
     sandbox = await treeSandbox({});
     const env = await delegating(sandbox);
     // Bash(*) does not count: auto mode sets it aside.
@@ -221,10 +221,16 @@ describe("hooks install and a standing delegation", () => {
       delegationOf(await install(sandbox, env, "--json"))?.missing,
     ).toEqual([RULES[1]]);
 
+    // A repository's local settings are not counted: whether Claude Code
+    // loads them depends on where it starts.
     await sandbox.write(
       ".claude/settings.local.json",
       JSON.stringify({ permissions: { allow: [RULES[1]] } }),
     );
+    expect(
+      delegationOf(await install(sandbox, env, "--json"))?.missing,
+    ).toEqual([RULES[1]]);
+    await userSettings(sandbox, ["Bash(tasks --as maria *)", RULES[1]!]);
     expect(
       delegationOf(await install(sandbox, env, "--json"))?.missing,
     ).toEqual([]);

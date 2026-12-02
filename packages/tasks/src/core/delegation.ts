@@ -24,12 +24,6 @@ export function delegateKey(person: string): string {
   return `tasks.${person}.delegate`;
 }
 
-/** A person's own settings for one repository, beside the shared file. */
-export const LOCAL_SETTINGS_RELATIVE_PATH = path.join(
-  ".claude",
-  "settings.local.json",
-);
-
 /** The command word every delegated command starts with, after any assignment. */
 const COMMAND_WORD = "tasks";
 
@@ -50,7 +44,7 @@ export interface DelegationAdvice {
   settings: string;
   /** The allow rules that let the delegate's commands as the person through. */
   allow: string[];
-  /** Those of them that neither that file nor the repository's local settings hold. */
+  /** Those of them that file lacks: no other file is read. */
   missing: string[];
 }
 
@@ -146,9 +140,12 @@ async function allowRulesIn(file: string): Promise<string[]> {
 
 /**
  * The advice for a delegation to `delegate` where the project at
- * `projectRoot` is: the two allow rules, and those that neither the person's
- * own settings nor the repository's local settings hold. `null` when git
- * config records no delegation to `delegate`. Reads, never writes.
+ * `projectRoot` is: the two allow rules, and those that the person's own
+ * settings file lacks. That file alone, as written: whether Claude Code
+ * loads a repository's local settings depends on where it starts, and
+ * whether it accepts a file is its own to say, so neither is assumed.
+ * `null` when git config records no delegation to `delegate`. Reads, never
+ * writes.
  */
 export async function delegationAdvice(
   projectRoot: string,
@@ -160,12 +157,7 @@ export async function delegationAdvice(
     return null;
   }
   const settings = userSettingsFile(env);
-  const held = [
-    ...(await allowRulesIn(settings)),
-    ...(await allowRulesIn(
-      path.join(projectRoot, LOCAL_SETTINGS_RELATIVE_PATH),
-    )),
-  ];
+  const held = await allowRulesIn(settings);
   const prefixes = delegatedPrefixes(delegation.person, delegate);
   return {
     person: delegation.person,

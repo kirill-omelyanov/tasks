@@ -700,9 +700,8 @@ was; when it wrote nothing, `installed` is `false` and `skipped` is `"exists"`, 
 `skill install`. Under a standing delegation to the actor that the installed `SessionStart` hook
 gives a session, it adds `delegation`: `person` (`git config tasks.actor`), `delegate` (that
 actor), `settings` (the person's own Claude Code settings file), `allow` (the two rules that let
-the actor's commands as the person through) and `missing`
-(those that neither that file nor the repository's `.claude/settings.local.json` holds);
-without one the key is absent.
+the actor's commands as the person through) and `missing` (those that file lacks; no other file
+is read); without one the key is absent.
 
 ## Validation, session-check and session-end
 

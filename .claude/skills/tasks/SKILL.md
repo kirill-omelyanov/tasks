@@ -87,8 +87,9 @@ again. Subagents use the same name and token.
 
 - **With the harness hooks**, `TASKS_SESSION` and `TASKS_ACTOR` are already set
   (`echo $TASKS_SESSION`), you pass nothing, and every tool call heartbeats.
-- **Without them**, generate a token once (`uuidgen`, or `date +%s`; it must
-  match `^[A-Za-z0-9][A-Za-z0-9._@+-]*$`, which an ISO timestamp's colons fail),
+- **Without them**, generate a token once (`uuidgen`; it must match
+  `^[A-Za-z0-9][A-Za-z0-9._@+-]*$`, and is never a clock reading such as
+  `date +%s`, which two sessions started in the same second would share),
   then prefix every command with
   `TASKS_ACTOR=agent` (unless it is already set: `echo $TASKS_ACTOR`) and
   pass `--session <token>` to it:

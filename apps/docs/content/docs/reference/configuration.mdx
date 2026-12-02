@@ -480,9 +480,10 @@ it, so nobody else can take it over without `--force`.
 
 An agent uses one token for the whole session, on every command. With the harness
 hooks, `TASKS_SESSION` is exported for it; without them, generate a token once at the
-start (`uuidgen`, `date +%s`, anything matching the pattern; an ISO timestamp's colons do
-not) and pass `--session` to
-every command. See the [agent protocol](/docs/guides/agent-protocol#the-session-token).
+start (`uuidgen`, or anything matching the pattern that no other session can have, which a
+clock reading such as `date +%s` is not: two sessions started in the same second would share
+it) and pass `--session` to every command. See the
+[agent protocol](/docs/guides/agent-protocol#the-session-token).
 
 ## `-C <dir>`
 

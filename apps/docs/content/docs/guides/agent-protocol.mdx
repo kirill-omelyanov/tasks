@@ -46,8 +46,8 @@ Subagents act under the same name and token as the agent that spawned them.
 - **With the harness hooks**, `TASKS_SESSION` and `TASKS_ACTOR` are exported for every
   shell command of the session, and the agent passes nothing.
 - **Without them**, the agent generates one token at the start of the session — a UUID
-  or `date +%s`, matching `^[A-Za-z0-9][A-Za-z0-9._@+-]*$` (an ISO timestamp's colons
-  fail it) — and runs every command as
+  (`uuidgen`), matching `^[A-Za-z0-9][A-Za-z0-9._@+-]*$`, and never a clock reading: two
+  sessions started in the same second would share `date +%s` — and runs every command as
   `TASKS_ACTOR=agent tasks … --session <token>`. Shell state often does not survive
   between an agent's tool calls, so the prefix and the flag are safer than an `export`.
   Without `TASKS_ACTOR` the agent acts under the repository's git identity, which is the

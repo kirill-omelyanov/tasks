@@ -221,8 +221,8 @@ describe("hooks install and a standing delegation", () => {
       delegationOf(await install(sandbox, env, "--json"))?.missing,
     ).toEqual([RULES[1]]);
 
-    // A repository's local settings are not counted: whether Claude Code
-    // loads them depends on where it starts.
+    // A repository's local settings are not counted: which of them Claude
+    // Code reads is its own to say.
     await sandbox.write(
       ".claude/settings.local.json",
       JSON.stringify({ permissions: { allow: [RULES[1]] } }),

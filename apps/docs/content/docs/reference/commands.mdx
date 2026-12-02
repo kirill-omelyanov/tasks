@@ -265,11 +265,11 @@ hooks that name no literal actor get no advice. Of `Bash(tasks --as <person> *)`
 `Bash(TASKS_ACTOR=<actor> tasks --as <person> *)`, which let the agent's commands as that person
 through, it names those that the person's own settings (`~/.claude/settings.json`, or
 `settings.json` under `CLAUDE_CONFIG_DIR`) lack. It reads that file alone, as written: a rule
-kept elsewhere, such as a repository's `.claude/settings.local.json`, which Claude Code loads
-only from where it starts, is not counted, and whether Claude Code accepts the file is its own to
-say (`/permissions` there lists the rules in effect and the file each comes from). A wider rule
-for `tasks` counts; `Bash(*)` does not, since auto mode sets it aside. It never writes them: the
-agent runs this command too, and must not widen its own permissions.
+kept elsewhere, such as a repository's `.claude/settings.local.json`, is not counted, and
+whether Claude Code accepts the file is its own to say (`/permissions` there lists the rules in
+effect and the file each comes from). A wider rule for `tasks` counts; `Bash(*)` does not, since
+auto mode sets it aside. It never writes them: the agent runs this command too, and must not
+widen its own permissions.
 
 **Fails** with exit `2`, changing nothing, when the file is not a JSON object or its
 `hooks` is not an object of event lists, when the tree's `config.yml` cannot be read, or

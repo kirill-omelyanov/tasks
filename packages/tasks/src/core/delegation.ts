@@ -141,9 +141,11 @@ async function allowRulesIn(file: string): Promise<string[]> {
 /**
  * The advice for a delegation to `delegate` where the project at
  * `projectRoot` is: the two allow rules, and those that the person's own
- * settings file lacks. That file alone, as written: whether Claude Code
- * loads a repository's local settings depends on where it starts, and
- * whether it accepts a file is its own to say, so neither is assumed.
+ * settings file lacks. That file alone, as written: which of a repository's
+ * local settings files Claude Code reads is its own to say (the root of the
+ * repository, of the main checkout of a worktree, or the directory it
+ * started in, by platform and version), and so is whether it accepts a
+ * file, so neither is assumed.
  * `null` when git config records no delegation to `delegate`. Reads, never
  * writes.
  */

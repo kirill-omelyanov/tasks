@@ -300,3 +300,31 @@ echo "exit $?"
 Exit `0` means no task claimed by session `test-1` lacks a resume point; claim one with
 `--session test-1` and the same command exits `4` with the violation on stderr, which the
 installed line turns into `2`.
+
+## Other agents
+
+The convention, the CLI and the [agent protocol](/docs/guides/agent-protocol) are the same for
+every agent; only the hooks on this page and the skill are Claude Code's. With another agent,
+set up by hand what they do:
+
+- **The protocol.** Only Claude Code loads the skill. Point the agent's own instructions file
+  (`AGENTS.md` for many agents) at the [agent protocol](/docs/guides/agent-protocol), or at
+  `.claude/skills/tasks/SKILL.md`, which says the same apart from what it says of Claude Code.
+  The `.tasks/README.md` that `tasks init` writes points there too.
+- **Its name.** Set `TASKS_ACTOR` in the agent's environment: `agent`, or a name of its own
+  such as `codex`, listed as `codex: { type: agent }` where the tree lists
+  [actors](/docs/reference/configuration#actors). Without it the agent acts under the person's
+  name, and the log cannot tell the two apart.
+- **A session.** One token for each session, passed with `--session` on every command or
+  exported as `TASKS_SESSION` for that session alone: a token fixed in a configuration file
+  would make every session one.
+- **What the hooks did.** Run `tasks mine` at the start; a `tasks` command at least every
+  `session_timeout_minutes` while a claim is held (`tasks heartbeat` does nothing else); a
+  `state.md` before every turn ends (`tasks session-check` says whether one is missing); and
+  `pause`, `handoff` or `done` before the session ends, or `tasks session-end`. A harness with
+  events of its own can run these commands from them; `tasks hooks run` reads Claude Code's
+  hook input only.
+- **A standing delegation.** The grant and the protocol's rules are the same. The
+  [allow rules](/docs/reference/configuration#delegating-to-your-agent), and what
+  `tasks hooks install` says of them, are Claude Code's: whether another agent asks before it
+  runs `tasks --as <person> …` depends on its own approval settings.

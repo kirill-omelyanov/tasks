@@ -236,7 +236,11 @@ read on demand.
 
 Skip it with `tasks init --no-skill`. Add it to a project that predates it, or
 refresh it after upgrading the CLI, with `tasks skill install --force`. Commit
-`.claude/skills/tasks/` so every agent working in the repository gets it.
+`.claude/skills/tasks/` so every agent working in the repository gets it. Claude
+Code loads it on its own; another agent does not: point its instructions file
+(`AGENTS.md` for many agents) at the skill or at the agent protocol, and set up
+by hand what the hooks below do — see
+[other agents](https://agenttasks.dev/docs/guides/harness#other-agents).
 
 For Claude Code, `tasks hooks install` writes a hooks block into
 `.claude/settings.json` that makes the protocol automatic — it exports the

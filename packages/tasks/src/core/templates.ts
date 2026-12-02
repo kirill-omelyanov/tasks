@@ -145,6 +145,10 @@ make changes through the CLI, which enforces the rules below.
 
 ## For an agent starting work
 
+Follow the agent protocol, https://agenttasks.dev/docs/guides/agent-protocol.
+Claude Code gets it from the \`tasks\` skill in \`.claude/skills/tasks/\`, which
+any agent may read too.
+
 \`\`\`sh
 tasks mine                                # your claims and your inbox
 tasks resume <task>                       # everything needed to continue one
@@ -155,8 +159,17 @@ tasks pause <task> -m "where it stands"   # stop; the resume point stays
 tasks done <task> -m "what was delivered" # finish
 \`\`\`
 
-Use one session token for every command of a session (\`--session\`, or
-\`TASKS_SESSION\`), and name yourself with \`TASKS_ACTOR\`.
+Name yourself with \`TASKS_ACTOR\` (\`agent\` by convention): without it you act
+under the person's name, and nothing tells your work from theirs. Use one
+session token for every command of a session (\`--session\`, or
+\`TASKS_SESSION\`). Without harness hooks that do it for you, run \`tasks mine\`
+when you start, run a \`tasks\` command at least every
+\`session_timeout_minutes\` while you hold a claim, write \`state.md\` before
+each turn ends, and leave through \`pause\`, \`handoff\` or \`done\`.
+
+Use \`--force\` only on a person's explicit instruction, and \`--as\` only on
+that actor's instruction or under their standing delegation; report every
+write made with \`--as\`. Never use either to get past a refusal on your own.
 
 ## Rules the CLI enforces
 

@@ -22,6 +22,7 @@ import {
   SETTINGS_RELATIVE_PATH,
   installHooks,
   installedHooksActor,
+  sessionStartActor,
 } from "../core/hooks.js";
 import { assertActor } from "../core/sessions.js";
 import { TaskError } from "../errors.js";
@@ -43,9 +44,10 @@ export interface HooksInstallJson {
   /** Present only when nothing was written. */
   skipped?: "exists";
   /**
-   * Present when git config delegates the person's writes to the hooks'
-   * actor (`tasks.actor`, `tasks.<person>.delegate`): the Claude Code allow rules that
-   * let them through, and those the person's settings lack. Never written.
+   * Present when git config delegates the person's writes to the actor the
+   * installed SessionStart hook gives a session (`tasks.actor`,
+   * `tasks.<person>.delegate`): the Claude Code allow rules that let them
+   * through, and those the person's settings lack. Never written.
    */
   delegation?: DelegationAdvice;
 }
@@ -77,12 +79,12 @@ function homeRelative(file: string): string {
  * hooks' actor lacks, ready to paste into the array. The person adds them:
  * the agent runs this command too, and must not widen its own permissions.
  */
-function delegationText(advice: DelegationAdvice, actor: string): string {
+function delegationText(advice: DelegationAdvice): string {
   const rules = advice.missing
     .map((rule) => `    ${JSON.stringify(rule)}`)
     .join(",\n");
   return ui.info(
-    `${ui.bold(advice.person)} delegates to ${ui.bold(actor)} (git config ${delegateKey(advice.person)}). For Claude Code to run ${actor}'s commands as ${advice.person} without a prompt or auto mode's judgment, add to permissions.allow in ${ui.bold(homeRelative(advice.settings))} yourself:\n${rules}`,
+    `${ui.bold(advice.person)} delegates to ${ui.bold(advice.delegate)} (git config ${delegateKey(advice.person)}). For Claude Code to run ${advice.delegate}'s commands as ${advice.person} without a prompt or auto mode's judgment, add to permissions.allow in ${ui.bold(homeRelative(advice.settings))} yourself:\n${rules}`,
   );
 }
 
@@ -171,8 +173,13 @@ export function hooksCommand(): Command {
         force: options.force,
       });
       // The setup of Claude Code is where a person learns what a standing
-      // delegation to these hooks' actor needs from Claude Code itself.
-      const advice = await delegationAdvice(project.root, actor);
+      // delegation needs from Claude Code itself. It is advice for the actor
+      // the installed SessionStart hook gives a session, whatever this run
+      // asked for: a run that kept another actor's hooks keeps that actor,
+      // and hooks that name none get no advice.
+      const running = await sessionStartActor(project.root);
+      const advice =
+        running === null ? null : await delegationAdvice(project.root, running);
 
       if (options.json) {
         const json: HooksInstallJson = {
@@ -213,7 +220,7 @@ export function hooksCommand(): Command {
         );
       }
       if (advice !== null && advice.missing.length > 0) {
-        writeOut(delegationText(advice, actor));
+        writeOut(delegationText(advice));
       }
     });
 

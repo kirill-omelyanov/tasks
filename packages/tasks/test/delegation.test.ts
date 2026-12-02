@@ -175,6 +175,7 @@ describe("hooks install and a standing delegation", () => {
     );
     expect(delegationOf(await install(sandbox, env, "--json"))).toEqual({
       person: "maria",
+      delegate: "agent",
       settings: userSettingsPath(sandbox),
       allow: RULES,
       missing: RULES,
@@ -200,6 +201,7 @@ describe("hooks install and a standing delegation", () => {
     );
     expect(delegationOf(await install(sandbox, env, "--json"))).toEqual({
       person: "maria",
+      delegate: "agent",
       settings: userSettingsPath(sandbox),
       allow: RULES,
       missing: [],
@@ -327,5 +329,77 @@ describe("hooks install and a standing delegation", () => {
         ...env,
       }),
     ).toEqual({ person: "maria", delegates: ["agent", "codex"] });
+  });
+  it("advises for the actor the installed SessionStart hook gives a session, whatever the run asked for", async () => {
+    sandbox = await treeSandbox({});
+    const env = await delegating(sandbox); // maria's key lists agent
+    await install(sandbox, env);
+    // A run for codex that keeps agent's hooks advises for agent, who runs.
+    expect(
+      delegationOf(await install(sandbox, env, "--actor", "codex", "--json")),
+    ).toMatchObject({ delegate: "agent", allow: RULES, missing: RULES });
+
+    // Hooks for codex, to whom maria granted nothing: no advice, whatever
+    // the run asks for.
+    const forCodex = await treeSandbox({});
+    try {
+      const codexEnv = await delegating(forCodex);
+      await forCodex.runWith(
+        { env: codexEnv },
+        "hooks",
+        "install",
+        "--actor",
+        "codex",
+      );
+      const asked = await forCodex.runWith(
+        { env: codexEnv },
+        "hooks",
+        "install",
+        "--actor",
+        "agent",
+        "--json",
+      );
+      expect(asked.code).toBe(ExitCode.Success);
+      expect(asked.json<HooksInstallJson>()).not.toHaveProperty("delegation");
+    } finally {
+      await forCodex.cleanup();
+    }
+
+    // A SessionStart hook that names no literal actor: whom a session acts
+    // as cannot be said, so no advice.
+    const unnamed = await treeSandbox({});
+    try {
+      const unnamedEnv = await delegating(unnamed);
+      await unnamed.write(
+        ".claude/settings.json",
+        JSON.stringify({
+          hooks: {
+            SessionStart: [
+              {
+                hooks: [
+                  {
+                    type: "command",
+                    command:
+                      'TASKS_ACTOR="$WHO" tasks hooks run SessionStart; exit 0',
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      );
+      const result = await unnamed.runWith(
+        { env: unnamedEnv },
+        "hooks",
+        "install",
+        "--actor",
+        "agent",
+        "--json",
+      );
+      expect(result.code, result.stderr).toBe(ExitCode.Success);
+      expect(result.json<HooksInstallJson>()).not.toHaveProperty("delegation");
+    } finally {
+      await unnamed.cleanup();
+    }
   });
 });

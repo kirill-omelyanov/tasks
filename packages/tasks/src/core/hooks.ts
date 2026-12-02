@@ -488,6 +488,34 @@ export async function installedHooksActor(
 }
 
 /**
+ * The actor the installed SessionStart hook gives a session: the one
+ * complete literal that every tasks hook of that event names. `null` where
+ * the event has no tasks hook, where one names no literal actor, or where
+ * two name different ones: whom the session acts as cannot then be said.
+ */
+export async function sessionStartActor(
+  projectRoot: string,
+): Promise<string | null> {
+  const settings = await readSettings(
+    path.join(projectRoot, SETTINGS_RELATIVE_PATH),
+  );
+  const hooks = settings?.hooks;
+  if (!isRecord(hooks)) return null;
+  const entries = hooks.SessionStart;
+  if (!Array.isArray(entries)) return null;
+  const actors = new Set(
+    entries
+      .flatMap((entry) => hooksOf(entry))
+      .filter((hook) => isTasksHook("SessionStart", hook))
+      .map((hook) =>
+        isRecord(hook) ? literalActor(String(hook.command)) : null,
+      ),
+  );
+  if (actors.size !== 1) return null;
+  return [...actors][0] ?? null;
+}
+
+/**
  * Install the harness hooks into `<projectRoot>/.claude/settings.json`, the
  * file and its directory created when absent. Everything else the file
  * holds — other settings, other events, other entries of the same events —

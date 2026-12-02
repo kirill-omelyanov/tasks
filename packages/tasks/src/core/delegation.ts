@@ -44,6 +44,8 @@ export interface Delegation {
 export interface DelegationAdvice {
   /** The person who delegates: `git config tasks.actor`. */
   person: string;
+  /** The agent the advice is for: the actor the installed SessionStart hook gives a session. */
+  delegate: string;
   /** The person's own Claude Code settings file, where the rules belong. */
   settings: string;
   /** The allow rules that let the delegate's commands as the person through. */
@@ -167,6 +169,7 @@ export async function delegationAdvice(
   const prefixes = delegatedPrefixes(delegation.person, delegate);
   return {
     person: delegation.person,
+    delegate,
     settings,
     allow: prefixes.map(allowRuleFor),
     missing: prefixes

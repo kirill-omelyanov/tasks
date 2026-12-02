@@ -258,12 +258,13 @@ replacement keeps their actor.
 
 Under a [standing delegation](/docs/reference/configuration#delegating-to-your-agent) to the
 hooks' actor — `git config tasks.actor` names a person and `git config tasks.delegate` lists the
-actor — the command ends by naming the Claude Code allow rules that let the agent's commands as
-that person through, `Bash(tasks --as <person> *)` and `Bash(TASKS_ACTOR=<actor> tasks --as
-<person> *)`, those of them that neither the person's own settings (`~/.claude/settings.json`, or
-`settings.json` under `CLAUDE_CONFIG_DIR`) nor the repository's `.claude/settings.local.json`
-holds; a wider rule for `tasks` counts, `Bash(*)` does not, since auto mode sets it aside. It
-never writes them: the agent runs this command too, and must not widen its own permissions.
+actor — the command ends by naming the Claude Code allow rules the person still has to add. Of
+`Bash(tasks --as <person> *)` and `Bash(TASKS_ACTOR=<actor> tasks --as <person> *)`, which let
+the agent's commands as that person through, it names those that neither the person's own
+settings (`~/.claude/settings.json`, or `settings.json` under `CLAUDE_CONFIG_DIR`) nor the
+repository's `.claude/settings.local.json` holds. A wider rule for `tasks` counts; `Bash(*)` does
+not, since auto mode sets it aside. It never writes them: the agent runs this command too, and
+must not widen its own permissions.
 
 **Fails** with exit `2`, changing nothing, when the file is not a JSON object or its
 `hooks` is not an object of event lists, when the tree's `config.yml` cannot be read, or

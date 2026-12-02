@@ -110,7 +110,10 @@ export function ruleCovers(rule: string, prefix: string): boolean {
       ? pattern.slice(0, -1)
       : null;
   if (head === null || head.includes("*")) return false;
-  const command = prefix.indexOf(COMMAND_WORD) + COMMAND_WORD.length;
+  // The command word follows a leading `NAME=value ` assignment, which ends
+  // at its first blank (an actor has none), whatever the value spells.
+  const assignment = /^[A-Za-z_][A-Za-z0-9_]*=\S*\s/.exec(prefix)?.[0] ?? "";
+  const command = assignment.length + COMMAND_WORD.length;
   return head.length >= command && prefix.startsWith(head);
 }
 

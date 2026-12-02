@@ -122,6 +122,11 @@ describe("which allow rule lets the delegated commands through", () => {
     expect(ruleCovers("Bash(tasks --as maria *)", PREFIXED)).toBe(false);
     expect(ruleCovers("Bash(TASKS_ACTOR=agent *)", PREFIXED)).toBe(false);
     expect(ruleCovers("Bash(TASKS_ACTOR=agent tasks *)", BARE)).toBe(false);
+    // The command word is found after the assignment, never inside its value.
+    const named = "TASKS_ACTOR=tasks-bot tasks --as maria ";
+    expect(ruleCovers("Bash(TASKS_ACTOR=tasks*)", named)).toBe(false);
+    expect(ruleCovers("Bash(TASKS_ACTOR=tasks-bot *)", named)).toBe(false);
+    expect(ruleCovers("Bash(TASKS_ACTOR=tasks-bot tasks:*)", named)).toBe(true);
   });
 });
 

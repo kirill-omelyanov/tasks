@@ -7,13 +7,15 @@ icon: Plug
 The protocol above becomes automatic when the agent's harness enforces it. With Claude Code hooks
 as the example:
 
-- **Environment.** Export `TASKS_ACTOR` for the agent (`agent`, the conventional name). Claude Code puts no
-  session id in the environment by itself; every hook receives it as the `session_id` field of its
-  JSON input, and the `SessionStart` hook writes `export TASKS_SESSION=<id>` (and `TASKS_ACTOR`) to
-  the file named by `CLAUDE_ENV_FILE`, which Claude Code sources for every later shell command of
-  the session. The agent therefore passes no `--session`; each hook's command reads the session
-  from its own input, and does nothing where the input names none. Whether a resumed session keeps
-  its id does not matter: `SessionStart` runs on resume too and exports what it is given.
+- **Environment.** Export `TASKS_ACTOR` for the agent (`agent`, the conventional name). Claude Code
+  names a session to its hooks and shell commands in a variable of its own,
+  `CLAUDE_CODE_SESSION_ID`, never as `TASKS_SESSION`; every hook receives the same id as the
+  `session_id` field of its JSON input, and the `SessionStart` hook writes
+  `export TASKS_SESSION=<id>` (and `TASKS_ACTOR`) to the file named by `CLAUDE_ENV_FILE`, which
+  Claude Code sources for every later shell command of the session. The agent therefore passes no
+  `--session`; each hook's command reads the session from its own input, and does nothing where
+  the input names none. Whether a resumed session keeps its id does not matter: `SessionStart`
+  runs on resume too and exports what it is given.
 - **SessionStart** runs `tasks hooks run SessionStart`, which prints the document of
   `tasks mine --json`, trimmed to the keys the entry decision reads (`id`, `title`, `yours`,
   `situation`, `liveness`, `effective_priority`), each task's `last_entry`, where a person's

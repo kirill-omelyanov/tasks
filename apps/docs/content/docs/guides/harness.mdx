@@ -135,10 +135,13 @@ hooks. The skill tells the agent to say so.
 
 ## What each hook does
 
-Claude Code puts no session id in the environment by itself. Every hook receives it as
-the `session_id` field of the JSON on its standard input, which `tasks hooks run` reads.
-A hook never fails a session: where there is no tree, where the tree is one this version
-cannot read, or where the input names no session, it prints nothing and exits `0`.
+Every hook receives the session's id as the `session_id` field of the JSON on its standard
+input, which `tasks hooks run` reads. Claude Code sets the same id for its hooks and shell
+commands as `CLAUDE_CODE_SESSION_ID`, a variable of its own that `tasks` does not read: the
+CLI takes a session from `--session` or `TASKS_SESSION` alone, which is why the session start
+exports the latter. A hook never fails a session: where there is no tree, where the tree is
+one this version cannot read, or where the input names no session, it prints nothing and
+exits `0`.
 
 ### `SessionStart`
 

@@ -3,17 +3,18 @@ import { stripVTControlCharacters } from "node:util";
 import pc from "picocolors";
 import stringWidth from "string-width";
 
-import type { DerivedTask, Namer } from "./core/derive.js";
+import type { DerivedTask, LabelItem, Namer } from "./core/derive.js";
 import { pickFields } from "./core/fields.js";
 import {
   FULL_IDS,
-  labelForms,
+  blockedParts,
+  blockedText,
+  labelItems,
   pendingText,
   labels,
   priorityInherited,
   priorityLabel,
   referenceText,
-  situationForms,
   situationText,
   troubleLabel,
 } from "./core/derive.js";
@@ -240,28 +241,41 @@ interface Fit {
 }
 
 /**
- * A cell that can say less before it is cut: its forms, the full one
- * first, as a list of tasks names fewer of them and counts the rest.
+ * A cell that can say less before it is cut, as a list of tasks names fewer
+ * of them and counts the rest. Its forms are numbered from the full one,
+ * measured without being built, and built only when printed: a list of
+ * thousands of tasks costs its names, not every shorter form of them.
  */
 interface Forms {
-  forms: readonly string[];
+  count: number;
+  /** The width of form `form` in columns. */
+  width(form: number): number;
+  /** Form `form` as printed. */
+  text(form: number): string;
 }
 
 /** A cell of a grid: its text, or the forms it may take. */
 type Cell = string | Forms;
 
-function formsOf(cell: Cell): readonly string[] {
-  return typeof cell === "string" ? [cell] : cell.forms;
-}
-
 /** The width of a cell printed whole. */
 function fullWidth(cell: Cell): number {
-  return visibleWidth(formsOf(cell)[0] ?? "");
+  return typeof cell === "string" ? visibleWidth(cell) : cell.width(0);
+}
+
+/** The narrowest form of a cell: what it takes before any of it is cut. */
+function shortestForm(cell: Forms): number {
+  let shortest = 0;
+  for (let form = 1; form < cell.count; form += 1) {
+    if (cell.width(form) < cell.width(shortest)) shortest = form;
+  }
+  return shortest;
 }
 
 /** The least width a cell takes before any of it is cut. */
 function leastWidth(cell: Cell): number {
-  return Math.min(...formsOf(cell).map(visibleWidth));
+  return typeof cell === "string"
+    ? visibleWidth(cell)
+    : cell.width(shortestForm(cell));
 }
 
 /**
@@ -269,13 +283,52 @@ function leastWidth(cell: Cell): number {
  * its shortest form cut with an ellipsis.
  */
 function fitCell(cell: Cell, width: number): string {
-  const forms = formsOf(cell);
-  const fitting = forms.find((form) => visibleWidth(form) <= width);
-  if (fitting !== undefined) return fitting;
-  const shortest = forms.reduce((a, b) =>
-    visibleWidth(b) < visibleWidth(a) ? b : a,
-  );
-  return cutVisible(shortest, width);
+  if (typeof cell === "string") return cutVisible(cell, width);
+  for (let form = 0; form < cell.count; form += 1) {
+    if (cell.width(form) <= width) return cell.text(form);
+  }
+  return cutVisible(cell.text(shortestForm(cell)), width);
+}
+
+/**
+ * A cell that holds a `blocked by` of `parts` between `before` and `after`,
+ * in its forms: every task named; then fewer, the rest counted
+ * (`blocked by A, B and 1 more`, down to one name); then the count alone
+ * (`blocked by 3 tasks`). `show` names them all.
+ */
+function blockedCell(
+  parts: readonly string[],
+  paint: (text: string) => string = (text) => text,
+  before = "",
+  after = "",
+): Forms {
+  const names = parts.map((part) => part.replace(/\t/g, " "));
+  const all = names.length;
+  // The width of the first k names with their separators, for every k.
+  const named = [0];
+  names.forEach((part, index) => {
+    named.push(named[index]! + visibleWidth(part) + (index === 0 ? 0 : 2));
+  });
+  const frame = visibleWidth(before) + visibleWidth(after);
+  const head = "blocked by ";
+  const count = `${head}${all} ${all === 1 ? "task" : "tasks"}`;
+  /** The names form `form` keeps: all of them first, one fewer each next. */
+  const kept = (form: number) => all - form;
+  const rest = (form: number) => (form === 0 ? "" : ` and ${form} more`);
+  return {
+    count: all + 1,
+    width: (form) =>
+      frame +
+      (form === all
+        ? count.length
+        : head.length + named[kept(form)]! + rest(form).length),
+    text: (form) =>
+      `${before}${paint(
+        form === all
+          ? count
+          : `${head}${names.slice(0, kept(form)).join(", ")}${rest(form)}`,
+      )}${after}`,
+  };
 }
 
 /** The widest cell of each column, free lines left out. */
@@ -416,11 +469,9 @@ function aligned(
   const rows = input.map((row) =>
     typeof row === "string"
       ? free(row)
-      : row.map(
-          (cell): Cell =>
-            typeof cell === "string"
-              ? untab(cell)
-              : { forms: cell.forms.map(untab) },
+      : // The forms of a cell are built without tabs.
+        row.map(
+          (cell): Cell => (typeof cell === "string" ? untab(cell) : cell),
         ),
   );
   const natural = naturalWidths(rows);
@@ -535,15 +586,18 @@ function paintSituation(
   }
 }
 
-/** The situation of an overview's row, in every form it may take. */
+/**
+ * The situation of an overview's row fitted to a terminal: a blocked task's
+ * may name fewer of the tasks that block it.
+ */
 function situationFormsCell(
   d: DerivedTask,
   actor: string | null | undefined,
   name: Namer,
 ): Cell {
-  const paint = paintSituation(d, actor);
-  const forms = situationForms(d, name).map((form) => paint(form));
-  return forms.length === 1 ? forms[0]! : { forms };
+  return d.derived.situation === "blocked"
+    ? blockedCell(blockedParts(d, name), paintSituation(d, actor))
+    : situationCell(d, actor, name);
 }
 
 /** The labels of a row, the one that reports trouble marked as a warning is. */
@@ -559,21 +613,31 @@ function labelCells(
 }
 
 /**
- * The labels of an overview's row, in every form they may take: the full
- * ones, then with `blocked by` saying less in turn.
+ * The labels of an overview's row fitted to a terminal: a `blocked by`
+ * among them may name fewer of the tasks, the other labels kept whole.
  */
 function labelsCell(d: DerivedTask, now: Date, name: Namer): Cell {
   const trouble = troubleLabel(d, now);
   const mark = (label: string) =>
     label === trouble ? `${out.yellow("!")} ${label}` : label;
-  const each = labelForms(d, now, name);
-  const depth = Math.max(1, ...each.map((forms) => forms.length));
-  const forms = Array.from({ length: depth }, (_, form) =>
-    each
-      .map((label) => mark(label[Math.min(form, label.length - 1)]!))
-      .join(" · "),
+  const items = labelItems(d, now, name);
+  const words = (from: readonly LabelItem[]) =>
+    from.map((item) =>
+      typeof item === "string" ? mark(item) : blockedText(item.blocked),
+    );
+  const at = items.findIndex((item) => typeof item !== "string");
+  const list = items[at];
+  if (list === undefined || typeof list === "string") {
+    return words(items).join(" · ");
+  }
+  const before = words(items.slice(0, at));
+  const after = words(items.slice(at + 1));
+  return blockedCell(
+    list.blocked,
+    undefined,
+    before.length === 0 ? "" : `${before.join(" · ")} · `,
+    after.length === 0 ? "" : ` · ${after.join(" · ")}`,
   );
-  return depth === 1 ? forms[0]! : { forms };
 }
 
 /** The situation followed by its secondary labels, as one line reads. */
@@ -758,6 +822,7 @@ function overviewColumns(
 ): Columns {
   const now = options.now ?? new Date();
   const name = namerFrom(options.shortNames?.());
+  const fitting = options.width !== undefined && options.width !== null;
   const priority = rows.some((d) => priorityLabel(d) !== null);
   const labelled = rows.some((d) => labels(d, now).length > 0);
   return {
@@ -769,11 +834,20 @@ function overviewColumns(
       ...(labelled ? ["LABELS"] : []),
       "TITLE",
     ],
+    // Piped, nothing is cut, and the cells are their whole text.
     cells: (d) => [
-      situationFormsCell(d, options.actor, name),
+      fitting
+        ? situationFormsCell(d, options.actor, name)
+        : situationCell(d, options.actor, name),
       ...timeCells(d, options),
       ...(priority ? [priorityCell(d)] : []),
-      ...(labelled ? [labelsCell(d, now, name)] : []),
+      ...(labelled
+        ? [
+            fitting
+              ? labelsCell(d, now, name)
+              : labelCells(d, now, name).join(" · "),
+          ]
+        : []),
       d.snapshot.task.title,
     ],
   };

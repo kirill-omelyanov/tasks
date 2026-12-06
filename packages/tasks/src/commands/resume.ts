@@ -1,6 +1,11 @@
 import { Command } from "commander";
 
-import { deriveWithin, openContext, resolveTaskArgument } from "../context.js";
+import {
+  deriveWithin,
+  openContext,
+  resolveTaskArgument,
+  shortNamesIn,
+} from "../context.js";
 import type { DerivedTask } from "../core/derive.js";
 import { docsLocations } from "../core/docs.js";
 import { awaitedEvent } from "../core/events.js";
@@ -109,6 +114,10 @@ export function resumeCommand(): Command {
           docs,
           event,
           actor: context.identity.actor,
+          shortNames: shortNamesIn(
+            context,
+            await context.projects.writableTrees(),
+          ),
         }),
       );
     });

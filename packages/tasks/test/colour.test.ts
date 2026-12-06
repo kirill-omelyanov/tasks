@@ -315,9 +315,7 @@ describe("the colour of a situation", () => {
     expect(row(out, "live")).toContain(paint(YELLOW, "working by agent"));
     expect(row(out, "finished")).toContain(paint(GREEN, "done"));
     // Bright red: red itself is too dim to read on a dark background.
-    expect(row(out, "stuck")).toContain(
-      paint(BRIGHT_RED, "blocked by ops/free"),
-    );
+    expect(row(out, "stuck")).toContain(paint(BRIGHT_RED, "blocked by free"));
     expect(out).not.toContain(`${ESC}[${RED}m`);
     // What is off the plan or given up recedes.
     for (const [id, word] of [

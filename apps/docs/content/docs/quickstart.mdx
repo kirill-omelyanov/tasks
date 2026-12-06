@@ -180,10 +180,10 @@ because its work is its children's until they close. `tasks list` shows every op
 with its situation:
 
 ```txt
-ID                        SITUATION                            UPDATED  TITLE
-auth-rework               open 0/2                             1m       Rework authentication
-auth-rework/token-schema  ready                                1m       Design the token schema
-auth-rework/wire-refresh  blocked by auth-rework/token-schema  now      Wire the refresh endpoint
+ID                        SITUATION                UPDATED  TITLE
+auth-rework               open 0/2                 1m       Rework authentication
+auth-rework/token-schema  ready                    1m       Design the token schema
+auth-rework/wire-refresh  blocked by token-schema  now      Wire the refresh endpoint
 ```
 
 Once the tree has grown, `tasks tree --top` shows the top level alone — the epics with their

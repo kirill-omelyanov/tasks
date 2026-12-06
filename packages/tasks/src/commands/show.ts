@@ -1,7 +1,12 @@
 import { Command } from "commander";
 
 import type { CommandContext } from "../context.js";
-import { deriveWithin, openContext, resolveTaskArgument } from "../context.js";
+import {
+  deriveWithin,
+  openContext,
+  resolveTaskArgument,
+  shortNamesIn,
+} from "../context.js";
 import { addressTree, readArchivedTask } from "../core/archive.js";
 import type { DerivedTask, SnapshotTask } from "../core/derive.js";
 import { deriveTree } from "../core/derive.js";
@@ -145,6 +150,10 @@ export function showCommand(): Command {
             stateWritten: written === null ? null : formatIso(written),
             width: terminalWidth(),
             actor: context.identity.actor,
+            shortNames: shortNamesIn(
+              context,
+              await context.projects.writableTrees(),
+            ),
           }),
         );
       },

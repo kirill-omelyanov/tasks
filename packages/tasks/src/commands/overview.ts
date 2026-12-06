@@ -1,7 +1,7 @@
 import type { Command } from "commander";
 
 import type { CommandContext, OpenOptions } from "../context.js";
-import { openContext, resolveScope } from "../context.js";
+import { openContext, resolveScope, shortNamesIn } from "../context.js";
 import type { DerivedTask, TimeKey } from "../core/derive.js";
 import {
   TIME_KEYS,
@@ -14,7 +14,7 @@ import {
 } from "../core/derive.js";
 import { unavailableReason } from "../core/gates.js";
 import type { IdForm } from "../core/ids.js";
-import { ID_FORMS, compareIds, shortestNames } from "../core/ids.js";
+import { ID_FORMS, compareIds } from "../core/ids.js";
 import type { UnavailableTree } from "../core/projects.js";
 import type { TreeDerivation } from "../core/snapshot.js";
 import { snapshotAll, snapshotFromContext } from "../core/snapshot.js";
@@ -402,6 +402,7 @@ export function timeOrder(
  * its tasks as `--ids` asks.
  */
 export function viewOptions(span: Span): OverviewOptions {
+  let names: Map<string, string> | undefined;
   return {
     project: true,
     now: span.now,
@@ -409,28 +410,13 @@ export function viewOptions(span: Span): OverviewOptions {
     width: terminalWidth(),
     actor: span.context.identity.actor,
     ids: span.ids ?? "full",
-    shortNames: () => shortNamesOf(span),
+    // Every task of the trees the span read, computed once when first asked.
+    shortNames: () =>
+      (names ??= shortNamesIn(
+        span.context,
+        span.trees.map(({ load }) => load),
+      )),
   };
-}
-
-/**
- * For every task of the span, by the id an overview shows (qualified for a
- * listed project), the shortest name the command line accepts: judged
- * against every live task of its own tree, shown or not, as the command
- * line judges it.
- */
-function shortNamesOf(span: Span): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const { load } of span.trees) {
-    const live = [...load.tree.byId.keys(), ...load.tree.malformedById.keys()];
-    for (const [id, name] of shortestNames(live)) {
-      out.set(
-        span.context.projects.qualify(load, id),
-        span.context.projects.qualify(load, name),
-      );
-    }
-  }
-  return out;
 }
 
 /** Every task of every spanned tree, unscoped, for `readySet` to filter. */

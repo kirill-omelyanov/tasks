@@ -10,7 +10,7 @@ import type { DiscoveryOptions } from "./core/discovery.js";
 import { requireProject } from "./core/discovery.js";
 import { GateResolver, requireAvailable } from "./core/gates.js";
 import { parseFields } from "./core/fields.js";
-import { assertTaskPath } from "./core/ids.js";
+import { assertTaskPath, shortestNames } from "./core/ids.js";
 import type { LoadedTree } from "./core/projects.js";
 import { Projects } from "./core/projects.js";
 import {
@@ -393,6 +393,29 @@ export async function resolveTaskArgument(
   const load = requireAvailable(target, arg);
   const id = resolveIdIn(context.projects, load, rest, arg);
   return { load, task: findTask(load.tree, id) };
+}
+
+/**
+ * For every live task of `trees`, by the id output shows (qualified for a
+ * listed project), the shortest name the command line accepts for it:
+ * judged against every live task of its own tree, shown or not, as the
+ * command line judges it.
+ */
+export function shortNamesIn(
+  context: CommandContext,
+  trees: readonly LoadedTree[],
+): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const load of trees) {
+    const live = [...load.tree.byId.keys(), ...load.tree.malformedById.keys()];
+    for (const [id, name] of shortestNames(live)) {
+      out.set(
+        context.projects.qualify(load, id),
+        context.projects.qualify(load, name),
+      );
+    }
+  }
+  return out;
 }
 
 /**

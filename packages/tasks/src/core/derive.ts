@@ -594,32 +594,44 @@ export function progressText(children: ChildrenProgress): string {
 }
 
 /**
+ * How a line names a task other than its own, given the id the caller
+ * sees (qualified for a listed project): by default the id itself.
+ */
+export type Namer = (id: string) => string;
+
+/** Every task by its id in full, as the JSON and `index.md` name them. */
+export const FULL_IDS: Namer = (id) => id;
+
+/**
  * A reference as a person reads it: the form the command line takes. A
  * resolved reference is named by its target from the caller's point of view,
  * whatever tree stores it — the alias of a listed project, the bare id of a
- * task in the local tree, the stored path of a tree that is not listed. One
- * that did not resolve is shown as stored, qualified with the task's own
- * alias when the task is foreign and the reference local.
+ * task in the local tree, the stored path of a tree that is not listed —
+ * and `name` may give it a shorter name the command line accepts. One that
+ * did not resolve is shown as stored, qualified with the task's own alias
+ * when the task is foreign and the reference local.
  */
 export function referenceText(
   ref: ResolvedRef | null,
   raw: string,
   taskProject: string | null,
+  name: Namer = FULL_IDS,
 ): string {
-  if (ref !== null) return qualifyId(ref.project, ref.id);
+  if (ref !== null) return name(qualifyId(ref.project, ref.id));
   return taskProject !== null && !raw.includes(":")
     ? qualifyId(taskProject, raw)
     : raw;
 }
 
 /** `blocked by A, B (cancelled)`: the reason only where waiting cannot help. */
-function blockedText(d: DerivedTask): string {
+function blockedText(d: DerivedTask, name: Namer): string {
   const byRef = new Map(d.snapshot.start.refs.map((ref) => [ref.ref, ref]));
   const parts = d.derived.blocked_by.map((blocked) => {
     const shown = referenceText(
       byRef.get(blocked.ref) ?? null,
       blocked.ref,
       d.snapshot.project,
+      name,
     );
     return blocked.reason === "not-done"
       ? shown
@@ -638,8 +650,11 @@ export function pendingText(wait: Wait): string {
     : `pending ${wait.for} (${wait.by})`;
 }
 
-/** The situation as an overview prints it, with its object. */
-export function situationText(d: DerivedTask): string {
+/**
+ * The situation as an overview prints it, with its object; `name` names the
+ * tasks it mentions (a holder, the blocking tasks).
+ */
+export function situationText(d: DerivedTask, name: Namer = FULL_IDS): string {
   const { derived } = d;
   switch (derived.situation) {
     case "working": {
@@ -647,7 +662,9 @@ export function situationText(d: DerivedTask): string {
       return by === null ? "working" : `working by ${by}`;
     }
     case "held":
-      return `held by ${derived.held_by}`;
+      return derived.held_by === null
+        ? derived.situation
+        : `held by ${name(derived.held_by)}`;
     case "pending": {
       const wait = d.snapshot.task.frontmatter.waits;
       return wait ? pendingText(wait) : derived.situation;
@@ -657,7 +674,7 @@ export function situationText(d: DerivedTask): string {
     case "assigned":
       return `assigned ${d.snapshot.task.frontmatter.assignee}`;
     case "blocked":
-      return blockedText(d);
+      return blockedText(d, name);
     case "open":
       return `open ${progressText(derived.children)}`;
     default:
@@ -734,7 +751,11 @@ const IMPLIES_STARTED: ReadonlySet<Situation> = new Set([
  * resolved task carries only `active`, which there flags a broken invariant;
  * everything else concerns work still to schedule.
  */
-export function labels(d: DerivedTask, now: Date = new Date()): string[] {
+export function labels(
+  d: DerivedTask,
+  now: Date = new Date(),
+  name: Namer = FULL_IDS,
+): string[] {
   const { derived } = d;
   const task = d.snapshot.task;
   if (isResolved(task.frontmatter.status)) {
@@ -746,7 +767,7 @@ export function labels(d: DerivedTask, now: Date = new Date()): string[] {
     out.push("started");
   }
   if (derived.blocked_by.length > 0 && derived.situation !== "blocked") {
-    out.push(blockedText(d));
+    out.push(blockedText(d, name));
   }
   if (derived.active) out.push("active");
   if (d.below.waiting > 0) out.push(`${d.below.waiting} waiting`);
@@ -760,7 +781,7 @@ export function labels(d: DerivedTask, now: Date = new Date()): string[] {
   const assignee = assigneeLabel(d);
   if (assignee !== null) out.push(assignee);
   if (derived.held_by !== null && derived.situation !== "held") {
-    out.push(`held by ${derived.held_by}`);
+    out.push(`held by ${name(derived.held_by)}`);
   }
   if (derived.closable && derived.situation !== "closable") {
     out.push("closable");

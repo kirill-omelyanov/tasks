@@ -383,10 +383,14 @@ The task: its fields, the project's own frontmatter keys when it has any, as a
 `custom fields` block after the fields (`custom_fields` in the JSON), its derived conditions (situation, blocked by, held by, liveness, …;
 the JSON carries every one, `ready` and `last_entry` included), the workspace files present, the live tasks that
 reference it through `depends_on` or `finishes_after` — here and in listed projects —
-and its body. References print as the command line takes them: `alias:path` for a task in
-a listed project, the bare id for a task of this tree, and the stored path only for a tree
-that is not listed; the JSON carries `depends_on`, `finishes_after` and `blocked_by[].ref`
-as stored. **Fails** with exit `3` for an unknown or archived task, and with exit `4`
+and its body. The other tasks the card names — the holder, the blocking tasks,
+`depends on`, `finishes after`, `referenced by` — print by the shortest name the command
+line takes for them, as [a listing names them](#naming-tasks-in-a-listing):
+`blocked by stable-keys`, `standalone/model-writer` beside `kernel/model-writer`,
+`api:retry-log` for a task of a listed project; the stored path only for a tree that is not
+listed. The card's own task keeps its id in full, in its heading and its `path`, and the JSON
+carries every id whole, with `depends_on`, `finishes_after` and `blocked_by[].ref` as
+stored. **Fails** with exit `3` for an unknown or archived task, and with exit `4`
 when its `task.md` is malformed.
 
 For a person every timestamp comes with its age beside it —
@@ -441,7 +445,9 @@ last log entry. A malformed ancestor or child is left out of these lists (the ta
 `children` count still includes it). Both forms carry the body, `state.md` and the project's
 own frontmatter keys (`custom_fields`), so an agent reads `task.md` and `state.md` through
 this command and opens `design.md`, `plan.md` and the ancestors' files afterwards: it is
-the second command of the [agent protocol](/docs/guides/agent-protocol), after `mine`.
+the second command of the [agent protocol](/docs/guides/agent-protocol), after `mine`. The
+tasks its fields and its children's situations mention are named as in `show`; the
+ancestors and children themselves by their ids in full.
 
 ### `tasks ready`
 
@@ -843,6 +849,12 @@ form is yours to ask for, in a terminal or piped; `--ids full` is the default, s
 aloud. `--json` carries the id in full either way, and `tree`, which names tasks beneath
 the line of their group, does not take the option. A form other than the two exits `2`.
 
+The tasks a row mentions are named so whatever `--ids` says, in every overview `tree`
+included: the holder (`held by standalone`), the blocking tasks
+(`blocked by stable-keys, standalone/model-writer`) and the joins under a task in `tree`
+(`↳ after test-engine (not-done)`). The JSON keeps those ids whole, and so does
+[`index.md`](#tasks-reindex), which is read in the repository, beside no command line.
+
 `--depth <n>` keeps the tasks at most *n* levels of containment deep, and `--top` is
 `--depth 1`: the top level alone — the epics, each with its `open 2/5` progress, and the
 tasks that stand on their own. The depth counts task ancestors within the scope, so
@@ -858,7 +870,7 @@ tasks tree [--scope <path>] [--all] [--local] [--depth <n> | --top] [--resolved]
 ```
 
 Open tasks nested by containment, with each task's `finishes_after` joins listed under
-it (`↳ after search (not-done)`), tagged with their project. Two or more siblings that share
+it (`↳ after search (not-done)`), each by its shortest name and tagged with its project. Two or more siblings that share
 a group directory or a project alias are gathered under one dimmed line naming it (`ops/`,
 `backend:`), each named by the path below it, as `index.md` lists a group; a prefix only one
 of them shows stays on its line (`platform/ci-pipeline`), as a file browser compacts a folder

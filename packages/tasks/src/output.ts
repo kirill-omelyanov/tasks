@@ -3,9 +3,10 @@ import { stripVTControlCharacters } from "node:util";
 import pc from "picocolors";
 import stringWidth from "string-width";
 
-import type { DerivedTask } from "./core/derive.js";
+import type { DerivedTask, Namer } from "./core/derive.js";
 import { pickFields } from "./core/fields.js";
 import {
+  FULL_IDS,
   pendingText,
   labels,
   priorityLabel,
@@ -372,8 +373,9 @@ function toneOf(d: DerivedTask, actor: string | null | undefined): Tone {
 function situationCell(
   d: DerivedTask,
   actor: string | null | undefined,
+  name: Namer = FULL_IDS,
 ): string {
-  const text = situationText(d);
+  const text = situationText(d, name);
   switch (toneOf(d, actor)) {
     case "mine":
       return out.bold(text);
@@ -393,9 +395,13 @@ function situationCell(
 }
 
 /** The labels of a row, the one that reports trouble marked as a warning is. */
-function labelCells(d: DerivedTask, now: Date = new Date()): string[] {
+function labelCells(
+  d: DerivedTask,
+  now: Date = new Date(),
+  name: Namer = FULL_IDS,
+): string[] {
   const trouble = troubleLabel(d, now);
-  return labels(d, now).map((label) =>
+  return labels(d, now, name).map((label) =>
     label === trouble ? `${out.yellow("!")} ${label}` : label,
   );
 }
@@ -404,8 +410,20 @@ function labelCells(d: DerivedTask, now: Date = new Date()): string[] {
 function situationLine(
   d: DerivedTask,
   actor: string | null | undefined,
+  name: Namer = FULL_IDS,
 ): string {
-  return [situationCell(d, actor), ...labelCells(d)].join(" · ");
+  return [
+    situationCell(d, actor, name),
+    ...labelCells(d, new Date(), name),
+  ].join(" · ");
+}
+
+/**
+ * Other tasks by the shortest names the command line accepts for them, as
+ * `names` holds them; a task it does not know keeps its id in full.
+ */
+function namerFrom(names: ReadonlyMap<string, string> | undefined): Namer {
+  return names === undefined ? FULL_IDS : (id) => names.get(id) ?? id;
 }
 
 /** Qualified in aggregated output, so ids of two trees cannot collide. */
@@ -447,9 +465,11 @@ export interface OverviewOptions {
   /** `--ids`: how a flat overview names a task (default: the id in full). */
   ids?: IdForm;
   /**
-   * For each id an overview shows, the shortest name the command line
-   * accepts for it. Read for `--ids short`, and to name that option under a
-   * table of full ids that the terminal cannot hold.
+   * For each live task of the trees an overview reads, the shortest name the
+   * command line accepts for it. The tasks a row mentions (a holder, the
+   * blocking tasks, a join) are named so; under `--ids short` the rows' own
+   * tasks too; and it names that option under a table of full ids that the
+   * terminal cannot hold.
    */
   shortNames?: () => ReadonlyMap<string, string>;
 }
@@ -531,6 +551,7 @@ function overviewColumns(
   first: string,
 ): Columns {
   const now = options.now ?? new Date();
+  const name = namerFrom(options.shortNames?.());
   const priority = rows.some((d) => priorityLabel(d) !== null);
   const labelled = rows.some((d) => labels(d, now).length > 0);
   return {
@@ -543,10 +564,10 @@ function overviewColumns(
       "TITLE",
     ],
     cells: (d) => [
-      situationCell(d, options.actor),
+      situationCell(d, options.actor, name),
       ...timeCells(d, options),
       ...(priority ? [priorityCell(d)] : []),
-      ...(labelled ? [labelCells(d, now).join(" · ")] : []),
+      ...(labelled ? [labelCells(d, now, name).join(" · ")] : []),
       d.snapshot.task.title,
     ],
   };
@@ -639,11 +660,15 @@ interface TreeNode {
 }
 
 /** The `↳ after` lines of a task: its finish-gate joins, tagged when foreign. */
-function finishesAfterLines(d: DerivedTask, indent: string): string[] {
+function finishesAfterLines(
+  d: DerivedTask,
+  indent: string,
+  name: Namer,
+): string[] {
   const resolved = new Map(d.snapshot.finish.refs.map((ref) => [ref.ref, ref]));
   return d.snapshot.task.frontmatter.finishes_after.map((raw) => {
     const ref = resolved.get(raw) ?? null;
-    const shown = referenceText(ref, raw, d.snapshot.project);
+    const shown = referenceText(ref, raw, d.snapshot.project, name);
     const state =
       ref === null
         ? ""
@@ -833,6 +858,7 @@ export function renderTree(
   if (rows.length === 0) return ui.dim(options.empty ?? "No tasks.");
   const roots = nestRows(rows, options);
   const columns = overviewColumns(rows, options, "TASK");
+  const name = namerFrom(options.shortNames?.());
   const lines: Array<string[] | string> = [headingRow(columns.head)];
   const walk = (list: TreeLine[], depth: number) => {
     const indent = "  ".repeat(depth);
@@ -843,7 +869,7 @@ export function renderTree(
       } else {
         const { d } = line.task;
         lines.push([`${indent}${line.name}`, ...columns.cells(d)]);
-        lines.push(...finishesAfterLines(d, `${indent}  `));
+        lines.push(...finishesAfterLines(d, `${indent}  `, name));
       }
       walk(line.children, depth + 1);
     }
@@ -1289,11 +1315,12 @@ function referenceList(
   d: DerivedTask,
   raws: readonly string[],
   refs: readonly ResolvedRef[],
+  name: Namer,
 ): string | null {
   const byRef = new Map(refs.map((ref) => [ref.ref, ref]));
   return listOrNull(
     raws.map((raw) =>
-      referenceText(byRef.get(raw) ?? null, raw, d.snapshot.project),
+      referenceText(byRef.get(raw) ?? null, raw, d.snapshot.project, name),
     ),
   );
 }
@@ -1337,7 +1364,7 @@ function childrenField(d: DerivedTask): string | null {
   return open + resolved === 0 ? null : `${open} open, ${resolved} resolved`;
 }
 
-function blockedSection(d: DerivedTask): string[] {
+function blockedSection(d: DerivedTask, name: Namer): string[] {
   if (d.derived.blocked_by.length === 0) return [];
   const byRef = new Map(d.snapshot.start.refs.map((ref) => [ref.ref, ref]));
   return [
@@ -1345,7 +1372,7 @@ function blockedSection(d: DerivedTask): string[] {
     out.bold("Blocked by"),
     aligned(
       d.derived.blocked_by.map((blocked) => [
-        `  ${referenceText(byRef.get(blocked.ref) ?? null, blocked.ref, d.snapshot.project)}`,
+        `  ${referenceText(byRef.get(blocked.ref) ?? null, blocked.ref, d.snapshot.project, name)}`,
         blockedDetail(blocked),
       ]),
     ),
@@ -1373,6 +1400,12 @@ export interface ShowExtras {
   actor?: string | null;
   /** The event a waiting task waits for, as the tree declares it. */
   event?: AwaitedEventJson;
+  /**
+   * The shortest name the command line accepts for each live task of the
+   * trees read, which names the other tasks the card mentions; without it
+   * they keep their ids in full.
+   */
+  shortNames?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -1432,26 +1465,27 @@ export function renderShow(d: DerivedTask, extras: ShowExtras): string {
   const { json } = d;
   const now = extras.now ?? new Date();
   const entry = d.derived.last_entry;
+  const name = namerFrom(extras.shortNames);
   const lines = [
     headerLine(d),
     ...fieldLines(
       [
         ["status", json.status],
-        ["situation", situationLine(d, extras.actor)],
+        ["situation", situationLine(d, extras.actor, name)],
         ...waitFields(d, extras.event, now),
         ["priority", priorityField(d)],
         ["assignee", json.assignee],
         ["claimed by", claimField(d, now)],
         [
           "depends on",
-          referenceList(d, json.depends_on, d.snapshot.start.refs),
+          referenceList(d, json.depends_on, d.snapshot.start.refs, name),
         ],
         [
           "finishes after",
-          referenceList(d, json.finishes_after, d.snapshot.finish.refs),
+          referenceList(d, json.finishes_after, d.snapshot.finish.refs, name),
         ],
         ["children", childrenField(d)],
-        ["referenced by", listOrNull(extras.referenced_by)],
+        ["referenced by", listOrNull(extras.referenced_by.map(name))],
         ["workspace", listOrNull(extras.workspace)],
         ["created", stamp(json.created, now)],
         ["updated", stamp(json.updated, now)],
@@ -1474,7 +1508,7 @@ export function renderShow(d: DerivedTask, extras: ShowExtras): string {
       extras.width ?? null,
     ),
     ...customFieldLines(extras.custom_fields),
-    ...blockedSection(d),
+    ...blockedSection(d, name),
   ];
   // The body as the file holds it: a first line that is indented, a code
   // block for instance, keeps its indentation.
@@ -1506,6 +1540,8 @@ export interface ResumeExtras {
   event?: AwaitedEventJson;
   /** Who is looking: a situation that waits on this actor is emphasised. */
   actor?: string | null;
+  /** As for `show`: names the other tasks the card mentions. */
+  shortNames?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -1517,29 +1553,30 @@ export interface ResumeExtras {
 export function renderResume(d: DerivedTask, extras: ResumeExtras): string {
   const { json } = d;
   const now = new Date();
+  const name = namerFrom(extras.shortNames);
   const sections: string[] = [
     [
       headerLine(d),
       ...fieldLines([
         ["status", json.status],
-        ["situation", situationLine(d, extras.actor)],
+        ["situation", situationLine(d, extras.actor, name)],
         ...waitFields(d, extras.event, now),
         ["priority", priorityField(d)],
         ["assignee", json.assignee],
         ["claimed by", claimField(d, now)],
         [
           "depends on",
-          referenceList(d, json.depends_on, d.snapshot.start.refs),
+          referenceList(d, json.depends_on, d.snapshot.start.refs, name),
         ],
         [
           "finishes after",
-          referenceList(d, json.finishes_after, d.snapshot.finish.refs),
+          referenceList(d, json.finishes_after, d.snapshot.finish.refs, name),
         ],
-        ["referenced by", listOrNull(extras.referenced_by)],
+        ["referenced by", listOrNull(extras.referenced_by.map(name))],
         ["path", json.path],
       ]),
       ...customFieldLines(extras.custom_fields),
-      ...blockedSection(d),
+      ...blockedSection(d, name),
     ].join("\n"),
   ];
 
@@ -1573,7 +1610,7 @@ export function renderResume(d: DerivedTask, extras: ResumeExtras): string {
           extras.children.map((child) => [
             `  ${child.json.id}`,
             child.json.status,
-            situationLine(child, extras.actor),
+            situationLine(child, extras.actor, name),
             child.snapshot.task.title,
           ]),
         ),

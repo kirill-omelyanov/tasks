@@ -817,10 +817,11 @@ first: the tasks a situation or a label lists are named fewer and the rest count
 (`blocked by stable-keys and 2 more`), down to the count alone (`blocked by 3 tasks`), while
 `show` names them all; then SITUATION, TITLE and LABELS give way together, the widest first,
 down to 40, 24 and 20 columns, cut with an ellipsis, so that no one long cell costs every row
-its title; a situation is that long only when it holds free text, the event of a wait. Ids,
-ages and priorities never give way. A window narrower than all that cuts each row at its
-edge, the end of the row first, rather than wrap it: widen the window, or show less of the
-tree (`--scope`, `--top`, `--ids short`). Output that is piped or redirected is never cut, and
+its title; a situation is that long only when it holds free text or a long name: the event of
+a wait, an actor, a holder. The ID, age and priority columns keep their width until the whole
+row is cut: a window narrower than all that cuts each row at its edge, the end of the row
+first, rather than wrap it, and in a very narrow one the cut reaches them too. Widen the
+window, or show less of the tree (`--scope`, `--top`, `--ids short`). Output that is piped or redirected is never cut, and
 neither is `--json`. The same holds for `ready`, `tree` and `mine`.
 
 #### Naming tasks in a listing

@@ -47,7 +47,11 @@ its deliverable: the parent is done only when its children are resolved. Overvie
 show one computed **situation** per task — `ready`, `blocked by X`,
 `waiting for alice`, `open 1/2`, `working by agent` — instead of the stored status.
 A task a line mentions is named by the shortest name the command line takes for
-it (`held by standalone`, `blocked by stable-keys`); the JSON keeps ids whole.
+it (`held by standalone`, `blocked by stable-keys`); the JSON keeps ids whole. In
+a terminal a row never wraps: a long list names fewer tasks
+(`blocked by stable-keys and 2 more`, then `blocked by 3 tasks`), and a row
+still too wide is cut at the window's edge; piped output and `--json` print
+everything.
 Its colour says what the row asks of you: bold for what waits on you, cyan for
 what someone can take next, yellow in work, bright red blocked, green done, and
 dimmed for what is off the plan.

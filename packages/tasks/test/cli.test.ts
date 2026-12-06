@@ -3493,6 +3493,51 @@ describe("an overview in a terminal", () => {
     expect((await sandbox.run("tree")).stdout).toContain("deep\tname:other");
   });
 
+  it("leaves no gap after a list that names fewer tasks than its column could hold", async () => {
+    sandbox = await treeSandbox({
+      tasks: {
+        x: {
+          title: "Wait for both",
+          depends_on: [
+            "long-blocker-name-number-one",
+            "long-blocker-name-number-two",
+          ],
+        },
+        "long-blocker-name-number-one": { title: "One" },
+        "long-blocker-name-number-two": { title: "Two" },
+      },
+    });
+    const piped = plain((await sandbox.run("list")).stdout);
+    const natural = Math.max(
+      ...piped.split("\n").map((line) => [...line].length),
+    );
+    // Five columns narrower the full list (69) no longer fits; the next
+    // form that does is one name and the count (50), well inside the 64
+    // the column was given: the column closes up behind it.
+    const { row } = await rowAt(natural - 5, "x", "list");
+    expect(row).toMatch(
+      /^x +blocked by long-blocker-name-number-one and 1 more {2}\S/,
+    );
+  });
+
+  it("lets the situation give way before the title when the two are as wide", async () => {
+    const event = "e".repeat(36);
+    const situation = `pending ${event} (bob)`;
+    const title = "t".repeat(situation.length);
+    sandbox = await treeSandbox({
+      events: { [event]: null },
+      tasks: { waits: { title, waits: { for: event, by: "bob" } } },
+    });
+    expect(situation.length).toBe(50);
+    const piped = plain((await sandbox.run("list")).stdout);
+    const natural = Math.max(
+      ...piped.split("\n").map((line) => [...line].length),
+    );
+    const { row } = await rowAt(natural - 1, "waits", "list");
+    expect(row).toContain(`${situation.slice(0, 48)}…  `);
+    expect(row.endsWith(title)).toBe(true);
+  });
+
   it("cuts a row at the edge of the window when nothing else gives way, so no line wraps", async () => {
     sandbox = await treeSandbox(BLOCKED);
     for (const argv of [["list"], ["tree"], ["ready"]]) {

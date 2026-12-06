@@ -3168,26 +3168,23 @@ describe("the tasks a line mentions", () => {
    */
   const MENTIONS: TreeSpec = {
     tasks: {
-      "runtime/standalone": { assignee: "alice" },
-      "runtime/standalone/runtime-model-api": {
-        title: "Serve the Model API from the runtime",
-        depends_on: [
-          "runtime/standalone/stable-keys",
-          "runtime/standalone/model-writer",
-        ],
-        finishes_after: ["runtime/standalone/test-engine"],
+      "billing/rework": { assignee: "alice" },
+      "billing/rework/invoice-api": {
+        title: "Serve invoices over the public API",
+        depends_on: ["billing/rework/tax-rules", "billing/rework/pdf-export"],
+        finishes_after: ["billing/rework/test-suite"],
       },
-      "runtime/standalone/stable-keys": {},
-      "runtime/standalone/model-writer": {},
-      "runtime/standalone/test-engine": {},
-      "kernel/model-writer": {},
-      "kernel/stable-keys": { status: "DONE" },
+      "billing/rework/tax-rules": {},
+      "billing/rework/pdf-export": {},
+      "billing/rework/test-suite": {},
+      "reports/pdf-export": {},
+      "legacy/tax-rules": { status: "DONE" },
       "docs/quickstart": {
-        depends_on: ["runtime/standalone/runtime-model-api"],
+        depends_on: ["billing/rework/invoice-api"],
       },
     },
   };
-  const BLOCKERS = "blocked by standalone/stable-keys, standalone/model-writer";
+  const BLOCKERS = "blocked by rework/tax-rules, rework/pdf-export";
 
   /** The line of `text` that names `name` first, colour stripped. */
   function lineOf(text: string, name: string): string {
@@ -3201,32 +3198,30 @@ describe("the tasks a line mentions", () => {
   it("names a holder and the blocking tasks by their shortest names in every overview", async () => {
     sandbox = await treeSandbox(MENTIONS);
     const list = (await sandbox.run("list")).stdout;
-    const api = lineOf(list, "runtime/standalone/runtime-model-api");
-    expect(api).toContain("held by standalone");
+    const api = lineOf(list, "billing/rework/invoice-api");
+    expect(api).toContain("held by rework");
     expect(api).toContain(BLOCKERS);
-    expect(lineOf(list, "docs/quickstart")).toContain(
-      "blocked by runtime-model-api",
-    );
-    expect(plain(list)).not.toContain("held by runtime/standalone");
+    expect(lineOf(list, "docs/quickstart")).toContain("blocked by invoice-api");
+    expect(plain(list)).not.toContain("held by billing/rework");
 
     const tree = (await sandbox.run("tree")).stdout;
-    const nested = lineOf(tree, "runtime-model-api");
-    expect(nested).toContain("held by standalone");
+    const nested = lineOf(tree, "invoice-api");
+    expect(nested).toContain("held by rework");
     expect(nested).toContain(BLOCKERS);
     // A join beneath its task is named the same way.
-    expect(plain(tree)).toContain("↳ after test-engine (not-done)");
+    expect(plain(tree)).toContain("↳ after test-suite (not-done)");
 
     // `--ids short` names the rows so too; the mentions do not depend on it.
     const short = (await sandbox.run("list", "--ids", "short")).stdout;
-    expect(lineOf(short, "runtime-model-api")).toContain(BLOCKERS);
+    expect(lineOf(short, "invoice-api")).toContain(BLOCKERS);
 
     // Each name shown is one the command line takes for that very task.
     for (const [name, id] of [
-      ["standalone", "runtime/standalone"],
-      ["standalone/stable-keys", "runtime/standalone/stable-keys"],
-      ["standalone/model-writer", "runtime/standalone/model-writer"],
-      ["runtime-model-api", "runtime/standalone/runtime-model-api"],
-      ["test-engine", "runtime/standalone/test-engine"],
+      ["rework", "billing/rework"],
+      ["rework/tax-rules", "billing/rework/tax-rules"],
+      ["rework/pdf-export", "billing/rework/pdf-export"],
+      ["invoice-api", "billing/rework/invoice-api"],
+      ["test-suite", "billing/rework/test-suite"],
     ]) {
       const shown = await sandbox.run("show", name!, "--json");
       expect(shown.json<ShowJson>().id, name).toBe(id);
@@ -3236,9 +3231,7 @@ describe("the tasks a line mentions", () => {
   it("names the other tasks of a card by their shortest names, the card's own task in full", async () => {
     sandbox = await treeSandbox(MENTIONS);
     for (const command of ["show", "resume"]) {
-      const card = plain(
-        (await sandbox.run(command, "runtime-model-api")).stdout,
-      );
+      const card = plain((await sandbox.run(command, "invoice-api")).stdout);
       const field = (label: string) =>
         card
           .split("\n")
@@ -3246,17 +3239,15 @@ describe("the tasks a line mentions", () => {
           ?.slice(label.length + 2)
           .trim();
       expect(card.split("\n")[0], command).toBe(
-        "Serve the Model API from the runtime  runtime/standalone/runtime-model-api",
+        "Serve invoices over the public API  billing/rework/invoice-api",
       );
-      expect(field("situation"), command).toBe(
-        `held by standalone · ${BLOCKERS}`,
-      );
+      expect(field("situation"), command).toBe(`held by rework · ${BLOCKERS}`);
       expect(field("depends on"), command).toBe(
-        "standalone/stable-keys, standalone/model-writer",
+        "rework/tax-rules, rework/pdf-export",
       );
-      expect(field("finishes after"), command).toBe("test-engine");
+      expect(field("finishes after"), command).toBe("test-suite");
       expect(field("path"), command).toMatch(
-        /\/\.tasks\/runtime\/standalone\/runtime-model-api$/,
+        /\/\.tasks\/billing\/rework\/invoice-api$/,
       );
       const blocked = card.split("\n");
       const heading = blocked.indexOf("Blocked by");
@@ -3267,14 +3258,14 @@ describe("the tasks a line mentions", () => {
           .map((line) => line.trim().split(/ {2,}/)),
         command,
       ).toEqual([
-        ["standalone/stable-keys", "not-done (TODO)"],
-        ["standalone/model-writer", "not-done (TODO)"],
+        ["rework/tax-rules", "not-done (TODO)"],
+        ["rework/pdf-export", "not-done (TODO)"],
       ]);
     }
     const referenced = plain(
-      (await sandbox.run("show", "standalone/stable-keys")).stdout,
+      (await sandbox.run("show", "rework/tax-rules")).stdout,
     );
-    expect(referenced).toMatch(/^ {2}referenced by +runtime-model-api$/m);
+    expect(referenced).toMatch(/^ {2}referenced by +invoice-api$/m);
   });
 
   it("keeps whole a reference into a tree no alias names, though its path reads like an alias", async () => {
@@ -3325,12 +3316,12 @@ describe("the tasks a line mentions", () => {
     sandbox = await treeSandbox(MENTIONS);
     const listed = collection(await sandbox.run("list", "--json")).tasks;
     const api = listed.find(
-      (task) => task.id === "runtime/standalone/runtime-model-api",
+      (task) => task.id === "billing/rework/invoice-api",
     )!;
-    expect(api.held_by).toBe("runtime/standalone");
+    expect(api.held_by).toBe("billing/rework");
     expect(api.blocked_by.map((blocked) => blocked.task)).toEqual([
-      "runtime/standalone/stable-keys",
-      "runtime/standalone/model-writer",
+      "billing/rework/tax-rules",
+      "billing/rework/pdf-export",
     ]);
 
     // index.md is read in the repository, beside no command line: whole ids.
@@ -3340,10 +3331,10 @@ describe("the tasks a line mentions", () => {
       "utf8",
     );
     expect(index).toContain(
-      "Serve the Model API from the runtime · held by runtime/standalone",
+      "Serve invoices over the public API · held by billing/rework",
     );
     expect(index).toContain(
-      "quickstart · blocked by runtime/standalone/runtime-model-api",
+      "quickstart · blocked by billing/rework/invoice-api",
     );
   });
 });
@@ -3352,17 +3343,17 @@ describe("an overview in a terminal", () => {
   /** A task blocked by three, beside long titles: what gives way, in order. */
   const BLOCKED: TreeSpec = {
     tasks: {
-      "runtime/standalone/model-api": {
-        title: "Serve the Model API from the runtime",
+      "billing/statements/send-mail": {
+        title: "Send the monthly statements by email",
         depends_on: [
-          "runtime/standalone/stable-keys",
-          "runtime/standalone/model-writer",
-          "runtime/standalone/test-engine",
+          "billing/statements/tax-ruleset",
+          "billing/statements/pdf-exporter",
+          "billing/statements/test-runner",
         ],
       },
-      "runtime/standalone/stable-keys": { title: "Give targets stable keys" },
-      "runtime/standalone/model-writer": { title: "Write the model" },
-      "runtime/standalone/test-engine": { title: "Extract the test engine" },
+      "billing/statements/tax-ruleset": { title: "Apply the tax ruleset" },
+      "billing/statements/pdf-exporter": { title: "Export statements as PDF" },
+      "billing/statements/test-runner": { title: "Run the test runner" },
     },
   };
 
@@ -3386,11 +3377,11 @@ describe("an overview in a terminal", () => {
 
   it("names fewer of the tasks a list holds before the title gives way, then counts them", async () => {
     sandbox = await treeSandbox(BLOCKED);
-    const id = "runtime/standalone/model-api";
-    const title = "Serve the Model API from the runtime";
+    const id = "billing/statements/send-mail";
+    const title = "Send the monthly statements by email";
     const piped = plain((await sandbox.run("list")).stdout);
     expect(piped).toContain(
-      "blocked by stable-keys, model-writer, test-engine",
+      "blocked by tax-ruleset, pdf-exporter, test-runner",
     );
     const natural = Math.max(
       ...piped.split("\n").map((line) => [...line].length),
@@ -3398,9 +3389,9 @@ describe("an overview in a terminal", () => {
     // The full list is 49 columns, two names and the count 47, one 33, the
     // count alone 18.
     for (const [narrower, list] of [
-      [0, "blocked by stable-keys, model-writer, test-engine"],
-      [2, "blocked by stable-keys, model-writer and 1 more"],
-      [16, "blocked by stable-keys and 2 more"],
+      [0, "blocked by tax-ruleset, pdf-exporter, test-runner"],
+      [2, "blocked by tax-ruleset, pdf-exporter and 1 more"],
+      [16, "blocked by tax-ruleset and 2 more"],
       [31, "blocked by 3 tasks"],
     ] as const) {
       const { row, widest } = await rowAt(natural - narrower, id, "list");
@@ -3412,24 +3403,24 @@ describe("an overview in a terminal", () => {
     // Then the title gives way.
     const { row } = await rowAt(natural - 40, id, "list");
     expect(row).toContain("blocked by 3 tasks");
-    expect(row).toMatch(/ {2}Serve the Model API \S.*…$/);
+    expect(row).toMatch(/ {2}Send the monthly \S.*…$/);
     expect(row).not.toContain(title);
   });
 
   it("cuts one long situation before it costs every row its title", async () => {
     const event = "threat-model-sign-off-by-the-security-and-platform-teams";
     const situation = `pending ${event} (bob)`;
-    const title = "Treat an explicit null projection like an omitted one";
+    const title = "Treat an empty search query like a query for any item";
     sandbox = await treeSandbox({
       events: { [event]: "the two teams sign the threat model off" },
       tasks: {
-        "starter/permission-point": {
-          title: "Accept the annotation value",
+        "security/review-gate": {
+          title: "Accept the reviewed value",
           waits: { for: event, by: "bob" },
         },
-        "kernel/null-projection": { title },
-        "kernel/workspace-filter": {
-          title: "Filter kernel queries by workspace explicitly",
+        "search/empty-query": { title },
+        "search/language-filter": {
+          title: "Filter search results by language explicitly",
         },
       },
     });
@@ -3441,18 +3432,18 @@ describe("an overview in a terminal", () => {
 
     // The situation is the widest: it alone gives way, and every title
     // stays whole.
-    const wait = await rowAt(natural - 16, "starter/permission-point", "list");
+    const wait = await rowAt(natural - 16, "security/review-gate", "list");
     expect(wait.widest).toBeLessThanOrEqual(natural - 16);
     expect(wait.row).toContain(situation.slice(0, 50));
     expect(wait.row).not.toContain(situation);
-    const whole = await rowAt(natural - 16, "kernel/null-projection", "list");
+    const whole = await rowAt(natural - 16, "search/empty-query", "list");
     expect(whole.row).toContain(title);
 
     // Narrower, the two give way in turn, neither to its floor yet.
-    const tight = await rowAt(natural - 40, "starter/permission-point", "list");
+    const tight = await rowAt(natural - 40, "security/review-gate", "list");
     expect(tight.widest).toBeLessThanOrEqual(natural - 40);
     expect(tight.row).toContain(situation.slice(0, 39));
-    const cut = await rowAt(natural - 40, "kernel/null-projection", "list");
+    const cut = await rowAt(natural - 40, "search/empty-query", "list");
     expect(cut.row).toContain(title.slice(0, 30));
     expect(cut.row).not.toContain(title);
   });
@@ -3591,11 +3582,11 @@ describe("an overview in a terminal", () => {
       }
     }
     // The id comes first and stays whole while it fits.
-    const { row } = await rowAt(40, "runtime/standalone/model-api", "list");
-    expect(row).toMatch(/^runtime\/standalone\/model-api +\S*…$/);
+    const { row } = await rowAt(40, "billing/statements/send-mail", "list");
+    expect(row).toMatch(/^billing\/statements\/send-mail +\S*…$/);
     // Piped, nothing is cut.
     const piped = plain((await sandbox.run("list")).stdout);
-    expect(piped).toContain("Serve the Model API from the runtime");
+    expect(piped).toContain("Send the monthly statements by email");
     expect(piped).not.toContain("…");
   });
 });

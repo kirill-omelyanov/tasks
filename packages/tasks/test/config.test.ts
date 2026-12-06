@@ -209,7 +209,7 @@ docs:
 custom_fields: [review_ticket, estimate_days]
 projects:
   backend: ../backend
-  cli: ../arkveil-cli
+  cli: ../cli
 `);
     expect(config.scope).toBe("auth-rework/tokens");
     expect(config.sessionTimeoutMinutes).toBe(45);
@@ -219,7 +219,7 @@ projects:
     ]);
     expect(Object.entries(config.projects)).toEqual([
       ["backend", "../backend"],
-      ["cli", "../arkveil-cli"],
+      ["cli", "../cli"],
     ]);
   });
 

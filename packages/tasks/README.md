@@ -47,9 +47,9 @@ its deliverable: the parent is done only when its children are resolved. Overvie
 show one computed **situation** per task — `ready`, `blocked by X`,
 `waiting for alice`, `open 1/2`, `working by agent` — instead of the stored status.
 A task a line mentions is named by the shortest name the command line takes for
-it (`held by standalone`, `blocked by stable-keys`); the JSON keeps ids whole. In
+it (`held by auth-rework`, `blocked by token-schema`); the JSON keeps ids whole. In
 a terminal a row never wraps: a long list names fewer tasks
-(`blocked by stable-keys and 2 more`, then `blocked by 3 tasks`), never leaving
+(`blocked by token-schema and 2 more`, then `blocked by 3 tasks`), never leaving
 out a reason such as `(cancelled)`, and a row
 still too wide is cut at the window's edge; piped output and `--json` print
 everything.

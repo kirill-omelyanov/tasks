@@ -344,7 +344,7 @@ this one; the complete option list, each with its syntax:
   `tree [--sort created|updated] [--reverse] [--top] [--depth <n>]`;
   (`--ids short` on `mine`, `ready` and `list` prints each task's shortest
   name for a person; the tasks a line or a card mentions, as in
-  `blocked by stable-keys`, are always named so, each a name the command
+  `blocked by token-schema`, are always named so, each a name the command
   line takes; the JSON keeps every id whole);
   `show <task> [--archived]`; `resume <task>`; `actors`; `events`;
   `events check [<event>…] [--every <age>] [--brief]` (asks the project which

@@ -386,7 +386,8 @@ reference it through `depends_on` or `finishes_after` — here and in listed pro
 and its body. The other tasks the card names — the holder, the blocking tasks,
 `depends on`, `finishes after`, `referenced by` — print by the shortest name the command
 line takes for them, as [a listing names them](#naming-tasks-in-a-listing):
-`blocked by stable-keys`, `standalone/model-writer` beside `kernel/model-writer`,
+`blocked by token-schema`, `ledger-reconciliation/monthly-export` beside
+`payments-reconciliation/monthly-export`,
 `api:retry-log` for a task of a listed project; the stored path only for a tree that is not
 listed. The card's own task keeps its id in full, in its heading and its `path`, and the JSON
 carries every id whole, with `depends_on`, `finishes_after` and `blocked_by[].ref` as
@@ -813,7 +814,7 @@ gives the task's own level beside it, and `index.md` writes `high (inherited)`.
 
 In a terminal, an overview fits the window, and no row of it wraps. What says least gives way
 first: the tasks a situation or a label lists are named fewer and the rest counted
-(`blocked by stable-keys and 2 more`), down to the count alone (`blocked by 3 tasks`), while
+(`blocked by token-schema and 2 more`), down to the count alone (`blocked by 3 tasks`), while
 `show` names them all. A task that waiting cannot help is never left out of such a list: it is
 named first (`blocked by old-exporter (cancelled) and 2 more`) or counted by its reason
 (`blocked by 3 tasks, 1 cancelled`), and no column is cut through it. Then SITUATION, TITLE and
@@ -863,9 +864,9 @@ aloud. `--json` carries the id in full either way, and `tree`, which names tasks
 the line of their group, does not take the option. A form other than the two exits `2`.
 
 The tasks a row mentions are named so whatever `--ids` says, in every overview `tree`
-included: the holder (`held by standalone`), the blocking tasks
-(`blocked by stable-keys, standalone/model-writer`) and the joins under a task in `tree`
-(`↳ after test-engine (not-done)`). The JSON keeps those ids whole, and so does
+included: the holder (`held by auth-rework`), the blocking tasks
+(`blocked by token-schema, ledger-reconciliation/monthly-export`) and the joins under a task in
+`tree` (`↳ after index-docs (not-done)`). The JSON keeps those ids whole, and so does
 [`index.md`](#tasks-reindex), which is read in the repository, beside no command line.
 
 `--depth <n>` keeps the tasks at most *n* levels of containment deep, and `--top` is

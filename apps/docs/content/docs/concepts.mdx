@@ -160,7 +160,8 @@ task in progress beneath it, `2 waiting`, `1 blocked` and `3 pending` for what a
 descendants wait on (a person, a dependency, an outside event), the claim's liveness (`live`, `orphaned 3d`), the wait where another situation
 comes first (`pending landing`), the assignee. In a terminal an
 overview fits the window without wrapping a line: a list of tasks names fewer and counts the
-rest first (`blocked by A and 2 more`), then the widest of the situation, the title and the
+rest first (`blocked by A and 2 more`), never leaving out a reason that waiting cannot help
+(`blocked by B (cancelled) and 1 more`), then the widest of the situation, the title and the
 labels is cut with an
 ellipsis; piped output is never cut.
 They never show the stored status; `show`,

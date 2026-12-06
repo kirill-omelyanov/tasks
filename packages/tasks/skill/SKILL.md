@@ -411,7 +411,8 @@ Use `--json` whenever you parse; the human output is not stable.
   `0`; the document then carries `"ignored": ["b"]`. Run a command once for
   each task, and treat an `ignored` key as work not done.
 - In a terminal an overview fits its width: a list of tasks names fewer
-  (`blocked by A and 2 more`, then `blocked by 3 tasks`), long situations,
+  (`blocked by A and 2 more`, then `blocked by 3 tasks`), never leaving out a
+  reason such as `(cancelled)` (`blocked by 2 tasks, 1 cancelled`), long situations,
   titles and labels end in `…`, and a row too wide for the window is cut at
   its edge;
   piped output and `--json` are never cut. Read `--json` when the text

@@ -100,6 +100,12 @@ SHOULD NOT show the stored status, which `show`, `resume`, the JSON `status` fie
 itself carry. `list` MUST accept a filter by situation (`--parked`, `--blocked`, `--waiting`, …)
 and by the `active` label (`--active`).
 
+Output for a person on a terminal MAY be fitted to its window. A situation or a label that lists
+tasks MAY name fewer of them and count the rest, but MUST keep every reason that waiting cannot
+help, by name or by count (`blocked by A (cancelled) and 2 more`, `blocked by 3 tasks, 1
+cancelled`); a line MAY be cut where the window ends. Output that is piped or redirected and
+`--json` MUST carry every condition in full, and `show` MUST name every condition of a task.
+
 <Callout type="info" title="Non-normative">
   The status is what a task says about itself; the situation is what the tree
   says about the task. Files and commands speak status — `pause`, `defer`, `done` name the fact

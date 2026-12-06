@@ -3,7 +3,12 @@ import { stripVTControlCharacters } from "node:util";
 import pc from "picocolors";
 import stringWidth from "string-width";
 
-import type { DerivedTask, LabelItem, Namer } from "./core/derive.js";
+import type {
+  BlockedPart,
+  DerivedTask,
+  LabelItem,
+  Namer,
+} from "./core/derive.js";
 import { pickFields } from "./core/fields.js";
 import {
   FULL_IDS,
@@ -252,6 +257,12 @@ interface Forms {
   width(form: number): number;
   /** Form `form` as printed. */
   text(form: number): string;
+  /**
+   * Its shortest form says what may not be lost (a reason that waiting
+   * cannot help): a column that holds it is not cut below its width, and
+   * only the edge of the window can take it.
+   */
+  firm: boolean;
 }
 
 /** A cell of a grid: its text, or the forms it may take. */
@@ -292,42 +303,65 @@ function fitCell(cell: Cell, width: number): string {
 
 /**
  * A cell that holds a `blocked by` of `parts` between `before` and `after`,
- * in its forms: every task named; then fewer, the rest counted
- * (`blocked by A, B and 1 more`, down to one name); then the count alone
- * (`blocked by 3 tasks`). `show` names them all.
+ * in its forms: every task named, in stored order; then fewer, the rest
+ * counted, with the tasks that waiting cannot help named first and never
+ * left out (`blocked by A (cancelled), B and 1 more`); then the count
+ * alone, with those counted by their reason (`blocked by 3 tasks,
+ * 1 cancelled`). `show` names them all.
  */
 function blockedCell(
-  parts: readonly string[],
+  parts: readonly BlockedPart[],
   paint: (text: string) => string = (text) => text,
   before = "",
   after = "",
 ): Forms {
-  const names = parts.map((part) => part.replace(/\t/g, " "));
-  const all = names.length;
-  // The width of the first k names with their separators, for every k.
+  const untab = (text: string) => text.replace(/\t/g, " ");
+  const all = parts.length;
+  const full = parts.map((part) => untab(part.text));
+  const reasoned = parts.flatMap((part) =>
+    part.reason === null ? [] : [{ ...part, reason: part.reason }],
+  );
+  const short = [
+    ...reasoned,
+    ...parts.filter((part) => part.reason === null),
+  ].map((part) => untab(part.text));
+  // The width of the first k names of `short` with their separators.
   const named = [0];
-  names.forEach((part, index) => {
-    named.push(named[index]! + visibleWidth(part) + (index === 0 ? 0 : 2));
+  short.forEach((text, index) => {
+    named.push(named[index]! + visibleWidth(text) + (index === 0 ? 0 : 2));
   });
-  const frame = visibleWidth(before) + visibleWidth(after);
+  const byReason = new Map<string, number>();
+  for (const { reason } of reasoned) {
+    byReason.set(reason, (byReason.get(reason) ?? 0) + 1);
+  }
   const head = "blocked by ";
-  const count = `${head}${all} ${all === 1 ? "task" : "tasks"}`;
-  /** The names form `form` keeps: all of them first, one fewer each next. */
+  const counted = [
+    `${head}${all} ${all === 1 ? "task" : "tasks"}`,
+    ...[...byReason].map(([reason, count]) => `${count} ${reason}`),
+  ].join(", ");
+  const frame = visibleWidth(before) + visibleWidth(after);
+  // Forms 1 to `shortened` name one task fewer each, down to the tasks
+  // with a reason, and at least one; the form after them counts.
+  const shortened = Math.max(0, all - Math.max(1, reasoned.length));
   const kept = (form: number) => all - form;
-  const rest = (form: number) => (form === 0 ? "" : ` and ${form} more`);
+  const rest = (form: number) => ` and ${form} more`;
+  const listed = (form: number) =>
+    form === 0
+      ? `${head}${full.join(", ")}`
+      : form <= shortened
+        ? `${head}${short.slice(0, kept(form)).join(", ")}${rest(form)}`
+        : counted;
   return {
-    count: all + 1,
+    count: shortened + 2,
+    firm: reasoned.length > 0,
     width: (form) =>
       frame +
-      (form === all
-        ? count.length
-        : head.length + named[kept(form)]! + rest(form).length),
-    text: (form) =>
-      `${before}${paint(
-        form === all
-          ? count
-          : `${head}${names.slice(0, kept(form)).join(", ")}${rest(form)}`,
-      )}${after}`,
+      (form === 0
+        ? head.length + named[all]!
+        : form <= shortened
+          ? head.length + named[kept(form)]! + rest(form).length
+          : visibleWidth(counted)),
+    text: (form) => `${before}${paint(listed(form))}${after}`,
   };
 }
 
@@ -740,14 +774,26 @@ function fitFor(
     const column = head.indexOf(name);
     return column === -1 ? [] : [{ column, floor: floor(column) }];
   };
+  /** The widest cell of a column in its shortest form, among `cells`. */
+  const shortest = (column: number, cells: (cell: Cell) => boolean) =>
+    Math.max(
+      0,
+      ...body.flatMap((row) => {
+        const cell = typeof row === "string" ? undefined : row[column];
+        return cell === undefined || !cells(cell) ? [] : [leastWidth(cell)];
+      }),
+    );
   /** The width of a column with every cell in its shortest form. */
   const least = (column: number) =>
     Math.max(
       visibleWidth(head[column] ?? ""),
-      ...body.flatMap((row) => {
-        const cell = typeof row === "string" ? undefined : row[column];
-        return cell === undefined ? [] : [leastWidth(cell)];
-      }),
+      shortest(column, () => true),
+    );
+  /** A floor, raised to keep whole what a firm cell may not lose. */
+  const kept = (floor: number) => (column: number) =>
+    Math.max(
+      floor,
+      shortest(column, (cell) => typeof cell !== "string" && cell.firm),
     );
   return {
     width: options.width,
@@ -757,8 +803,8 @@ function fitFor(
       // width that shorter forms free goes back to the title first.
       [
         ...step("TITLE", () => TITLE_FLOOR),
-        ...step("SITUATION", () => SITUATION_FLOOR),
-        ...step("LABELS", () => LABELS_FLOOR),
+        ...step("SITUATION", kept(SITUATION_FLOOR)),
+        ...step("LABELS", kept(LABELS_FLOOR)),
       ],
     ],
     edge: true,

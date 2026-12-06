@@ -630,11 +630,23 @@ export function referenceText(
 }
 
 /**
- * The tasks a `blocked by` names, in stored order, each as a person reads
- * it, with the reason beside one that waiting cannot help: `A`,
- * `B (cancelled)`. An overview in a terminal may name fewer of them.
+ * A task a `blocked by` names, as a person reads it, and the reason when
+ * waiting cannot help, which the text then carries: `B (cancelled)`.
  */
-export function blockedParts(d: DerivedTask, name: Namer = FULL_IDS): string[] {
+export interface BlockedPart {
+  text: string;
+  /** `null` for a task not done yet, which waiting can help. */
+  reason: string | null;
+}
+
+/**
+ * The tasks a `blocked by` names, in stored order. An overview in a
+ * terminal may name fewer of them, never dropping a reason.
+ */
+export function blockedParts(
+  d: DerivedTask,
+  name: Namer = FULL_IDS,
+): BlockedPart[] {
   const byRef = new Map(d.snapshot.start.refs.map((ref) => [ref.ref, ref]));
   return d.derived.blocked_by.map((blocked) => {
     const shown = referenceText(
@@ -644,14 +656,14 @@ export function blockedParts(d: DerivedTask, name: Namer = FULL_IDS): string[] {
       name,
     );
     return blocked.reason === "not-done"
-      ? shown
-      : `${shown} (${blocked.reason})`;
+      ? { text: shown, reason: null }
+      : { text: `${shown} (${blocked.reason})`, reason: blocked.reason };
   });
 }
 
-/** `blocked by A, B (cancelled)`: every part of `blockedParts`. */
-export function blockedText(parts: readonly string[]): string {
-  return `blocked by ${parts.join(", ")}`;
+/** `blocked by A, B (cancelled)`: every part of `blockedParts`, in order. */
+export function blockedText(parts: readonly BlockedPart[]): string {
+  return `blocked by ${parts.map((part) => part.text).join(", ")}`;
 }
 
 /**
@@ -788,7 +800,7 @@ export function labels(
 }
 
 /** A label as an overview holds it: words, or the parts of a `blocked by`. */
-export type LabelItem = string | { blocked: string[] };
+export type LabelItem = string | { blocked: BlockedPart[] };
 
 /**
  * The secondary labels of `labels`, with `blocked by` as its parts, so that

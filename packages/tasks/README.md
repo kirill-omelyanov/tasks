@@ -49,7 +49,8 @@ show one computed **situation** per task — `ready`, `blocked by X`,
 A task a line mentions is named by the shortest name the command line takes for
 it (`held by standalone`, `blocked by stable-keys`); the JSON keeps ids whole. In
 a terminal a row never wraps: a long list names fewer tasks
-(`blocked by stable-keys and 2 more`, then `blocked by 3 tasks`), and a row
+(`blocked by stable-keys and 2 more`, then `blocked by 3 tasks`), never leaving
+out a reason such as `(cancelled)`, and a row
 still too wide is cut at the window's edge; piped output and `--json` print
 everything.
 Its colour says what the row asks of you: bold for what waits on you, cyan for

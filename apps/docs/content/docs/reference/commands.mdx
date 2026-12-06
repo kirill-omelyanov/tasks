@@ -815,7 +815,10 @@ effective one, and `index.md` writes `high (inherited)`.
 In a terminal, an overview fits the window, and no row of it wraps. What says least gives way
 first: the tasks a situation or a label lists are named fewer and the rest counted
 (`blocked by stable-keys and 2 more`), down to the count alone (`blocked by 3 tasks`), while
-`show` names them all; then SITUATION, TITLE and LABELS give way together, the widest first,
+`show` names them all. A task that waiting cannot help is never left out of such a list: it is
+named first (`blocked by old-exporter (cancelled) and 2 more`) or counted by its reason
+(`blocked by 3 tasks, 1 cancelled`), and no column is cut through it. Then SITUATION, TITLE and
+LABELS give way together, the widest first,
 down to 40, 24 and 20 columns, cut with an ellipsis, so that no one long cell costs every row
 its title; a situation is that long only when it holds free text or a long name: the event of
 a wait, an actor, a holder. The ID, age and priority columns keep their width until the whole

@@ -3538,6 +3538,49 @@ describe("an overview in a terminal", () => {
     expect(row.endsWith(title)).toBe(true);
   });
 
+  it("never names fewer tasks at the cost of a reason that waiting cannot help", async () => {
+    sandbox = await treeSandbox({
+      tasks: {
+        rotate: {
+          title: "Rotate the signing keys",
+          depends_on: [
+            "a-long-blocker-name",
+            "old-exporter",
+            "gone",
+            "b-long-blocker-name",
+          ],
+        },
+        "a-long-blocker-name": {},
+        "b-long-blocker-name": {},
+        "old-exporter": { status: "CANCELLED" },
+      },
+    });
+    const full =
+      "blocked by a-long-blocker-name, old-exporter (cancelled), gone (missing), b-long-blocker-name";
+    const piped = plain((await sandbox.run("list")).stdout);
+    expect(piped).toContain(full);
+    const natural = Math.max(
+      ...piped.split("\n").map((line) => [...line].length),
+    );
+    const seen: string[] = [];
+    for (let narrower = 0; narrower <= 70; narrower += 1) {
+      const { row } = await rowAt(natural - narrower, "rotate", "list");
+      // Only the edge of the window may take a reason away.
+      if (row.endsWith("…")) break;
+      const situation = row.slice("rotate".length).trim().split(/ {2,}/)[0]!;
+      if (!seen.includes(situation)) seen.push(situation);
+      expect(situation, String(narrower)).toContain("cancelled");
+      expect(situation, String(narrower)).toContain("missing");
+    }
+    // In stored order whole; shortened, the tasks with a reason first.
+    expect(seen).toEqual([
+      full,
+      "blocked by old-exporter (cancelled), gone (missing), a-long-blocker-name and 1 more",
+      "blocked by old-exporter (cancelled), gone (missing) and 2 more",
+      "blocked by 4 tasks, 1 cancelled, 1 missing",
+    ]);
+  });
+
   it("cuts a row at the edge of the window when nothing else gives way, so no line wraps", async () => {
     sandbox = await treeSandbox(BLOCKED);
     for (const argv of [["list"], ["tree"], ["ready"]]) {

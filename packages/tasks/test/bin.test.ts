@@ -10,7 +10,7 @@ import type { CollectionJson } from "../src/core/types.js";
 import { ACTOR_ENV, SESSION_ENV, TASKS_DIRNAME } from "../src/core/types.js";
 import { readmeTemplate } from "../src/core/templates.js";
 import { ExitCode } from "../src/errors.js";
-import { buildBin } from "./built-bin.js";
+import { buildBin, feed } from "./built-bin.js";
 import type { TaskSpec } from "./fixtures.js";
 import { writeTree } from "./fixtures.js";
 import { ISOLATED_CONFIG_ENV } from "./helpers.js";
@@ -283,7 +283,8 @@ async function installedHooks(
         stdio: ["pipe", "pipe", "pipe"],
       },
     );
-    child.stdin.end(
+    feed(
+      child,
       JSON.stringify({ session_id: session, hook_event_name: event }),
     );
     const [stdout, stderr, code] = await Promise.all([
@@ -559,7 +560,7 @@ describe("the hooks of an older version", () => {
           },
           stdio: ["pipe", "pipe", "pipe"],
         });
-        child.stdin.end(JSON.stringify({ session_id: "old-1" }));
+        feed(child, JSON.stringify({ session_id: "old-1" }));
         const [stdout, stderr, code] = await Promise.all([
           collect(child.stdout),
           collect(child.stderr),

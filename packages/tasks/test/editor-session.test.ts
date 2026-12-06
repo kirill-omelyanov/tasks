@@ -10,7 +10,7 @@ import { taskBodyTemplate } from "../src/core/templates.js";
 import type { TaskWithDerivedJson } from "../src/core/types.js";
 import { ACTOR_ENV, SESSION_ENV, TASKS_DIRNAME } from "../src/core/types.js";
 import type { ChildResult } from "./built-bin.js";
-import { buildBin, runDetached } from "./built-bin.js";
+import { buildBin, feed, runDetached } from "./built-bin.js";
 import type { TreeSpec } from "./fixtures.js";
 import { writeTree } from "./fixtures.js";
 import { ISOLATED_CONFIG_ENV } from "./helpers.js";
@@ -353,7 +353,7 @@ describe("an editor whose task is replaced at its id while it is open", () => {
       expect((await runDetached(bin, dir, args)).code).toBe(0);
     }
     const replacement = await filesOf(path.join(dir, TASKS_DIRNAME, "work/x"));
-    child.stdin.end("## Next\n");
+    feed(child, "## Next\n");
     const code = await closed;
 
     expect(code).toBe(3);

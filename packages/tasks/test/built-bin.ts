@@ -1,3 +1,4 @@
+import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -8,6 +9,19 @@ import { build } from "tsup";
 import { VERSION } from "../src/cli.js";
 import { ACTOR_ENV, SESSION_ENV } from "../src/core/types.js";
 import { ISOLATED_CONFIG_ENV } from "./helpers.js";
+
+/**
+ * Give a child its standard input and close it. A child may exit without
+ * reading it, as a hook does that has nothing to do, and the write then
+ * fails with EPIPE once the pipe is closed: a harness takes that in its
+ * stride, and so does a test, whose verdict is the child's exit and output.
+ */
+export function feed(child: ChildProcess, input: string): void {
+  child.stdin?.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EPIPE") throw error;
+  });
+  child.stdin?.end(input);
+}
 
 /**
  * The entry point built as `tsup.config.ts` ships it, dependencies external,

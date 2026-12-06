@@ -807,7 +807,10 @@ grammar exit `2`.
 
 An overview prints the PRIORITY and LABELS columns only when some row has something there —
 a level other than `normal`, a label — so a listing where every priority is `normal` and
-nothing is labelled gives their width to the titles; one such row brings its column back.
+nothing is labelled gives their width to the titles; one such row brings its column back. A
+level that an ancestor gives is starred, `high*`, and only then does the line under the table
+end in `* priority inherited from an ancestor`; `show` gives the task's own level beside the
+effective one, and `index.md` writes `high (inherited)`.
 
 In a terminal, an overview fits the window, and no row of it wraps. What says least gives way
 first: the tasks a situation or a label lists are named fewer and the rest counted
@@ -891,16 +894,18 @@ unchanged and a group line standing where its first task sorts; the UPDATED colu
 `list`: every task carries `parent`, and no line stands for a group.
 
 ```txt
-TASK               SITUATION          UPDATED  PRIORITY          LABELS          TITLE
-auth-rework        open 1/2           3h                         active          Rework authentication
-  wire-refresh     working by agent   3h                         live            Wire the refresh endpoint
+TASK            SITUATION         UPDATED  PRIORITY  LABELS          TITLE
+auth-rework     open 1/2          3h                 active          Rework authentication
+  wire-refresh  working by agent  3h                 live            Wire the refresh endpoint
 ops/
-  renew-certs      ready              1d                                         Renew the TLS certificates
-  rotate-keys      assigned alice     3d                                         Rotate the signing keys
-release            backlog            2w       urgent            assigned alice  Release 2.0
+  renew-certs   ready             1d                                 Renew the TLS certificates
+  rotate-keys   assigned alice    3d                                 Rotate the signing keys
+release         backlog           2w       urgent    assigned alice  Release 2.0
   ↳ after search (not-done)
-search             open 0/3           5d       high                              Full-text search
-  index-docs       ready              5d       high (inherited)                  Index documents
+search          open 0/3          5d       high                      Full-text search
+  index-docs    ready             5d       high*                     Index documents
+
+7 tasks · * priority inherited from an ancestor
 ```
 
 ### `tasks log --since`

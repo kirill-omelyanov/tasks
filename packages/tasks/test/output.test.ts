@@ -179,7 +179,7 @@ describe("renderOverview", () => {
       "TITLE",
       "open 1/3",
       "waiting for alice",
-      "high (inherited)",
+      "high*",
       "live",
       "assigned alice",
       "blocked by auth-rework",
@@ -191,6 +191,8 @@ describe("renderOverview", () => {
     for (const status of ["BACKLOG", "TODO", "IN_PROGRESS", "PAUSED"]) {
       expect(text).not.toContain(status);
     }
+    // An inherited level is starred; the word is `index.md`'s.
+    expect(text).not.toContain("(inherited)");
   });
 
   it("leaves ids bare outside an aggregation, and names an empty list", async () => {

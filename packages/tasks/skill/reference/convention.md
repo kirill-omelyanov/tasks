@@ -127,7 +127,8 @@ and joins all resolved), `open N/M` (a parent with open children),
 the assignee, `held by X` and `closable` — the last three only when they are not
 the situation itself. The
 effective priority has a column of its own: blank for `normal`,
-`high (inherited)` when it is an ancestor's. UPDATED, after the situation, is the
+`high*` when it is an ancestor's (the line under the table then says what the
+star means; `show` gives both levels). UPDATED, after the situation, is the
 time since the manifest was last written by the tool, as a compact age (`3h`,
 `2d`, `5w`, `4mo`, `1y`); `state` and a narrative `log` entry do not move it.
 

@@ -2286,6 +2286,53 @@ describe("list", () => {
     ).toEqual(["c1", "cl/x", "d1"]);
   });
 
+  it("stars a level an ancestor gives, and says what the star means only under a table that shows one", async () => {
+    sandbox = await treeSandbox({
+      tasks: {
+        hot: { priority: "urgent" },
+        "hot/part": {},
+        imp: { priority: "high" },
+        plain: {},
+      },
+    });
+    const NOTE = "* priority inherited from an ancestor";
+    for (const argv of [["list"], ["tree"], ["ready"]]) {
+      const text = plain((await sandbox.run(...argv)).stdout);
+      const what = argv[0]!;
+      const row = (name: string) =>
+        text.split("\n").find((line) => line.trim().startsWith(`${name} `));
+      expect(row("hot/part") ?? row("part"), what).toMatch(/ urgent\* /);
+      // `ready` leaves out the epic, whose work is its part's.
+      if (what !== "ready") expect(row("hot"), what).toMatch(/ urgent /);
+      expect(row("imp"), what).toMatch(/ high /);
+      expect(text, what).not.toContain("(inherited)");
+      expect(text.trimEnd().split("\n").at(-1), what).toContain(NOTE);
+    }
+    // No star shown, no note: here only levels of their own.
+    const own = plain(
+      (await sandbox.run("list", "--priority", "high", "--scope", "imp"))
+        .stdout,
+    );
+    expect(own).toMatch(/ high /);
+    expect(own).not.toContain("*");
+
+    // The card gives both levels, index.md keeps the word, the JSON its fields.
+    expect(plain((await sandbox.run("show", "hot/part")).stdout)).toMatch(
+      /^ {2}priority +normal \(effective urgent\)$/m,
+    );
+    expect((await sandbox.run("reindex")).code).toBe(ExitCode.Success);
+    expect(
+      await fs.readFile(path.join(sandbox.tasksDir, "index.md"), "utf8"),
+    ).toContain("part · ready · urgent (inherited)");
+    const part = collection(await sandbox.run("list", "--json")).tasks.find(
+      (task) => task.id === "hot/part",
+    )!;
+    expect([part.priority, part.effective_priority]).toEqual([
+      "normal",
+      "urgent",
+    ]);
+  });
+
   it("keeps with --priority the tasks at that effective level or above, narrowing the situation filters", async () => {
     sandbox = await treeSandbox({
       tasks: {

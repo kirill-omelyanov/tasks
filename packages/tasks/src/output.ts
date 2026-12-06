@@ -10,6 +10,7 @@ import {
   labelForms,
   pendingText,
   labels,
+  priorityInherited,
   priorityLabel,
   referenceText,
   situationForms,
@@ -716,16 +717,22 @@ function timeCells(d: DerivedTask, options: OverviewOptions): string[] {
 }
 
 /**
- * The PRIORITY column: a level other than `normal`, marked when inherited.
- * `urgent` and `high` are bold: they are what the column is read for.
+ * The PRIORITY column: a level other than `normal`, marked `*` when an
+ * ancestor gives it (`STAR_NOTE` says so under the table; `show` gives both
+ * levels). `urgent` and `high` are bold: they are what the column is read
+ * for.
  */
 function priorityCell(d: DerivedTask): string {
-  const label = priorityLabel(d);
-  if (label === null) return "";
   const level = d.derived.effective_priority;
-  if (level !== "urgent" && level !== "high") return label;
-  return `${out.bold(level)}${label.slice(level.length)}`;
+  if (level === "normal") return "";
+  const star = priorityInherited(d) ? "*" : "";
+  return level === "urgent" || level === "high"
+    ? `${out.bold(level)}${star}`
+    : `${level}${star}`;
 }
+
+/** What a `*` beside a level means: said under a table that shows one. */
+const STAR_NOTE = "* priority inherited from an ancestor";
 
 /** The columns of one overview: its headings, and a task's cells beneath them. */
 interface Columns {
@@ -2064,13 +2071,15 @@ function unavailableWord(load: UnavailableTree): string {
  * The line under an overview: the count, the scope, the depth and, when
  * projects were spanned, how many rows came from them and which listed
  * projects could not be shown, each with the reason in a word (the full
- * sentence, with the remedy, is `validate`'s `project-unavailable`); then
- * malformed.
+ * sentence, with the remedy, is `validate`'s `project-unavailable`), and
+ * what a `*` in the PRIORITY column means when one of `rows` shows it;
+ * then malformed.
  */
 export function renderCollectionFooter(
   collection: CollectionJson<unknown>,
   depth: number | null = null,
   unavailable: readonly UnavailableTree[] = [],
+  rows: readonly DerivedTask[] = [],
 ): string {
   const parts = [plural(collection.count, "task")];
   if (collection.scope !== null) parts.push(`scope ${collection.scope}`);
@@ -2089,6 +2098,8 @@ export function renderCollectionFooter(
         .join(", ")}`,
     );
   }
+  // Only when the table above shows a `*`: a key to nothing is noise.
+  if (rows.some(priorityInherited)) parts.push(STAR_NOTE);
   return [
     ui.dim(parts.join(" · ")),
     ...renderMalformed(collection.malformed),

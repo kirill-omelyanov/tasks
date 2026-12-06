@@ -506,7 +506,9 @@ export function emitOverview(
   }
   writeOut(render([...rows]));
   writeOut("");
-  writeOut(renderCollectionFooter(collection, span.depth, span.unavailable));
+  writeOut(
+    renderCollectionFooter(collection, span.depth, span.unavailable, rows),
+  );
   const said = hint([...rows]);
   if (said !== null) writeOut(said);
 }

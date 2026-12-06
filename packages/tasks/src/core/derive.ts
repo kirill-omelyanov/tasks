@@ -607,7 +607,8 @@ export const FULL_IDS: Namer = (id) => id;
  * resolved reference is named by its target from the caller's point of view,
  * whatever tree stores it — the alias of a listed project, the bare id of a
  * task in the local tree, the stored path of a tree that is not listed —
- * and `name` may give it a shorter name the command line accepts. One that
+ * and `name` may give a task the command line can address (`ref.task`) a
+ * shorter name it accepts. One that
  * did not resolve is shown as stored, qualified with the task's own alias
  * when the task is foreign and the reference local.
  */
@@ -617,7 +618,12 @@ export function referenceText(
   taskProject: string | null,
   name: Namer = FULL_IDS,
 ): string {
-  if (ref !== null) return name(qualifyId(ref.project, ref.id));
+  if (ref !== null) {
+    const full = qualifyId(ref.project, ref.id);
+    // A tree that no alias names is reached by its stored path, which may
+    // read like an alias: a short name would then name another tree's task.
+    return ref.task === null ? full : name(full);
+  }
   return taskProject !== null && !raw.includes(":")
     ? qualifyId(taskProject, raw)
     : raw;

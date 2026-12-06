@@ -3285,6 +3285,32 @@ describe("the tasks a line mentions", () => {
     expect(referenced).toMatch(/^ {2}referenced by +runtime-model-api$/m);
   });
 
+  it("keeps whole a reference into a tree no alias names, though its path reads like an alias", async () => {
+    sandbox = await treeSandbox({
+      tasks: { "uses-check": { depends_on: ["api:internal/deep/check"] } },
+    });
+    // The stored reference leads to the tree at the path `api` of this
+    // project, which no alias names…
+    await writeTree(path.join(sandbox.dir, "api", ".tasks"), {
+      tasks: { "internal/deep/check": { title: "Check in the nested tree" } },
+    });
+    // …while the alias `api` names another project with the same id.
+    await sandbox.project("api", "../peer", {
+      tasks: { "internal/deep/check": { title: "Check in peer" } },
+    });
+    const whole = "api:internal/deep/check";
+    const card = plain((await sandbox.run("show", "uses-check")).stdout);
+    expect(card).toMatch(/^ {2}depends on +api:internal\/deep\/check$/m);
+    expect(card).toContain(`blocked by ${whole}`);
+    expect(card).not.toContain("api:check");
+    expect(lineOf((await sandbox.run("list")).stdout, "uses-check")).toContain(
+      `blocked by ${whole}`,
+    );
+    // The short name would have been the listed project's task.
+    const other = await sandbox.run("show", "api:check", "--json");
+    expect(other.json<ShowJson>().title).toBe("Check in peer");
+  });
+
   it("keeps the alias of a listed project, and the JSON keeps every id whole", async () => {
     sandbox = await treeSandbox({
       tasks: {

@@ -1,12 +1,14 @@
 ---
-id: edit
-phase: commands
-status: PENDING
+status: TODO
+priority: normal
 depends_on: []
-created: "2026-08-22T01:43:16Z"
-updated: "2026-08-22T01:43:16Z"
+finishes_after: []
+assignee: null
 claimed_by: null
 claimed_at: null
+claimed_session: null
+created: "2026-08-22T01:43:16Z"
+updated: "2026-08-22T01:43:16Z"
 ---
 
 # Add tasks edit to open a task in $EDITOR

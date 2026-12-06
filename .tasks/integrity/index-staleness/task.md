@@ -1,12 +1,14 @@
 ---
-id: index-staleness
-phase: integrity
 status: DONE
+priority: normal
 depends_on: []
-created: "2026-08-22T01:43:17Z"
-updated: "2026-08-22T21:59:00Z"
+finishes_after: []
+assignee: null
 claimed_by: null
 claimed_at: null
+claimed_session: null
+created: "2026-08-22T01:43:17Z"
+updated: "2026-08-22T21:59:00Z"
 ---
 
 # Report a stale _index.md in tasks validate

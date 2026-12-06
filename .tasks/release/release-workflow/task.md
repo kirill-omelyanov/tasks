@@ -1,12 +1,14 @@
 ---
-id: release-workflow
-phase: release
-status: PENDING
-depends_on: [versioning]
-created: "2026-08-22T01:43:16Z"
-updated: "2026-08-22T01:43:23Z"
+status: TODO
+priority: normal
+depends_on: [release/versioning]
+finishes_after: []
+assignee: null
 claimed_by: null
 claimed_at: null
+claimed_session: null
+created: "2026-08-22T01:43:16Z"
+updated: "2026-08-22T01:43:23Z"
 ---
 
 # Automate npm release from a git tag

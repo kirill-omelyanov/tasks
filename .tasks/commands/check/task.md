@@ -1,12 +1,14 @@
 ---
-id: check
-phase: commands
-status: PENDING
-depends_on: [note]
-created: "2026-08-22T01:43:16Z"
-updated: "2026-08-22T01:43:23Z"
+status: TODO
+priority: normal
+depends_on: [commands/note]
+finishes_after: []
+assignee: null
 claimed_by: null
 claimed_at: null
+claimed_session: null
+created: "2026-08-22T01:43:16Z"
+updated: "2026-08-22T01:43:23Z"
 ---
 
 # Add tasks check to tick acceptance criteria

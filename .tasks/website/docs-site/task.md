@@ -1,12 +1,14 @@
 ---
-id: docs-site
-phase: website
 status: DONE
-depends_on: [publish-v1]
-created: "2026-08-22T01:43:17Z"
-updated: "2026-08-23T00:28:49Z"
+priority: normal
+depends_on: [release/publish-v1]
+finishes_after: []
+assignee: null
 claimed_by: null
 claimed_at: null
+claimed_session: null
+created: "2026-08-22T01:43:17Z"
+updated: "2026-08-23T00:28:49Z"
 ---
 
 # Build the documentation site

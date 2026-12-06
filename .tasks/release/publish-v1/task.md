@@ -1,12 +1,14 @@
 ---
-id: publish-v1
-phase: release
-status: PENDING
-depends_on: [versioning, release-workflow, cross-platform-ci]
-created: "2026-08-22T01:43:16Z"
-updated: "2026-08-22T01:43:23Z"
+status: TODO
+priority: normal
+depends_on: [release/versioning, release/release-workflow]
+finishes_after: []
+assignee: null
 claimed_by: null
 claimed_at: null
+claimed_session: null
+created: "2026-08-22T01:43:16Z"
+updated: "2026-12-06T19:05:44Z"
 ---
 
 # Publish the first release to npm

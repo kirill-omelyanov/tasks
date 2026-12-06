@@ -1,12 +1,14 @@
 ---
-id: versioning
-phase: release
 status: DONE
+priority: normal
 depends_on: []
-created: "2026-08-22T01:43:16Z"
-updated: "2026-08-22T21:51:48Z"
+finishes_after: []
+assignee: null
 claimed_by: null
 claimed_at: null
+claimed_session: null
+created: "2026-08-22T01:43:16Z"
+updated: "2026-08-22T21:51:48Z"
 ---
 
 # Set up versioning and changelog

@@ -1,12 +1,14 @@
 ---
-id: stats
-phase: commands
-status: PENDING
+status: TODO
+priority: normal
 depends_on: []
-created: "2026-08-22T01:43:17Z"
-updated: "2026-08-22T01:43:17Z"
+finishes_after: []
+assignee: null
 claimed_by: null
 claimed_at: null
+claimed_session: null
+created: "2026-08-22T01:43:17Z"
+updated: "2026-08-22T01:43:17Z"
 ---
 
 # Add tasks stats for a status and phase summary

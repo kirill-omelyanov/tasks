@@ -712,7 +712,7 @@ export function situationText(d: DerivedTask, name: Namer = FULL_IDS): string {
  * Whether the effective priority, a level other than `normal`, is an
  * ancestor's rather than the task's own.
  */
-export function priorityInherited(d: DerivedTask): boolean {
+function priorityInherited(d: DerivedTask): boolean {
   const effective = d.derived.effective_priority;
   return (
     effective !== "normal" && d.snapshot.task.frontmatter.priority !== effective
@@ -721,7 +721,7 @@ export function priorityInherited(d: DerivedTask): boolean {
 
 /**
  * The effective priority when not normal, as `index.md` writes it:
- * `high (inherited)` from above. An overview marks it `high*` instead.
+ * `high (inherited)` from above. An overview shows the level alone.
  */
 export function priorityLabel(d: DerivedTask): string | null {
   const effective = d.derived.effective_priority;

@@ -121,8 +121,9 @@ cancelled`); a line MAY be cut where the window ends. Output that is piped or re
 `normal`. A task's **effective priority** is the highest level among its own and its ancestors':
 an urgent epic makes its parts urgent without a write to each of them. Effective priority is the
 first key of the ready order (see [Derived conditions](/docs/spec/lifecycle#derived-conditions)); among equals,
-finishing beats starting. Overviews show a level other than `normal` in a column of its own,
-marked when it is an ancestor's. `list` and `ready` SHOULD accept `--priority <level>`,
+finishing beats starting. Overviews show the effective level, when it is not `normal`, in a
+column of its own, whichever task it comes from; `show` and `resume` give the task's own level
+beside it. `list` and `ready` SHOULD accept `--priority <level>`,
 which keeps the tasks whose effective priority is at least that level; on `list` it narrows what the
 situation filters select instead of joining them.
 

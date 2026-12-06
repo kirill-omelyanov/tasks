@@ -808,9 +808,8 @@ grammar exit `2`.
 An overview prints the PRIORITY and LABELS columns only when some row has something there —
 a level other than `normal`, a label — so a listing where every priority is `normal` and
 nothing is labelled gives their width to the titles; one such row brings its column back. A
-level that an ancestor gives is starred, `high*`, and only then does the line under the table
-end in `* priority inherited from an ancestor`; `show` gives the task's own level beside the
-effective one, and `index.md` writes `high (inherited)`.
+level that an ancestor gives reads as the level itself, the one the task is worked at; `show`
+gives the task's own level beside it, and `index.md` writes `high (inherited)`.
 
 In a terminal, an overview fits the window, and no row of it wraps. What says least gives way
 first: the tasks a situation or a label lists are named fewer and the rest counted
@@ -907,9 +906,9 @@ ops/
 release         backlog           2w       urgent    assigned alice  Release 2.0
   ↳ after search (not-done)
 search          open 0/3          5d       high                      Full-text search
-  index-docs    ready             5d       high*                     Index documents
+  index-docs    ready             5d       high                      Index documents
 
-7 tasks · * priority inherited from an ancestor
+7 tasks
 ```
 
 ### `tasks log --since`

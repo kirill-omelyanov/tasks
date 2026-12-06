@@ -2,5 +2,16 @@
 
 # Task index
 
+- agent/
+  - [agent/agents-md-example](agent/agents-md-example/) — Ship a checked AGENTS.md example and a link option for the skill · ready
+  - [agent/codex-hooks](agent/codex-hooks/) — Install hooks for Codex · ready
+  - [agent/session-token-without-hooks](agent/session-token-without-hooks/) — Take the session token from the harness when no hook passes one · ready
 - commands/
   - [commands/config-cmd](commands/config-cmd/) — Add tasks config to read and write config.yml · ready
+  - [commands/delegation-json](commands/delegation-json/) — Print the delegation in force as JSON · ready
+  - [commands/events-check-projects](commands/events-check-projects/) — Run the event checks of every listed tree · backlog
+  - [commands/move-unreachable](commands/move-unreachable/) — Name the listed trees move could not reach · backlog
+- output/
+  - [output/alias-like-paths](output/alias-like-paths/) — Mark a stored path that reads like an alias · ready
+  - [output/grapheme-cut](output/grapheme-cut/) — Keep a grapheme whole when a colour code sits inside it at a cut · ready
+  - [output/narrow-window-title](output/narrow-window-title/) — Keep the title readable below the floors of a narrow window · backlog

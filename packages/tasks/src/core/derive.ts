@@ -623,8 +623,13 @@ export function referenceText(
     : raw;
 }
 
-/** `blocked by A, B (cancelled)`: the reason only where waiting cannot help. */
-function blockedText(d: DerivedTask, name: Namer): string {
+/**
+ * `blocked by A, B (cancelled)`: the reason only where waiting cannot help.
+ * Then the forms a narrow terminal takes in turn, each saying less: fewer
+ * names with the rest counted (`blocked by A and 1 more`), and last the
+ * count alone (`blocked by 2 tasks`). `show` names every one.
+ */
+function blockedForms(d: DerivedTask, name: Namer): string[] {
   const byRef = new Map(d.snapshot.start.refs.map((ref) => [ref.ref, ref]));
   const parts = d.derived.blocked_by.map((blocked) => {
     const shown = referenceText(
@@ -637,7 +642,16 @@ function blockedText(d: DerivedTask, name: Namer): string {
       ? shown
       : `${shown} (${blocked.reason})`;
   });
-  return `blocked by ${parts.join(", ")}`;
+  const forms = [`blocked by ${parts.join(", ")}`];
+  for (let kept = parts.length - 1; kept > 0; kept -= 1) {
+    const rest = parts.length - kept;
+    forms.push(
+      `blocked by ${parts.slice(0, kept).join(", ")} and ${rest} more`,
+    );
+  }
+  const tasks = parts.length === 1 ? "task" : "tasks";
+  forms.push(`blocked by ${parts.length} ${tasks}`);
+  return forms;
 }
 
 /**
@@ -674,12 +688,26 @@ export function situationText(d: DerivedTask, name: Namer = FULL_IDS): string {
     case "assigned":
       return `assigned ${d.snapshot.task.frontmatter.assignee}`;
     case "blocked":
-      return blockedText(d, name);
+      return blockedForms(d, name)[0]!;
     case "open":
       return `open ${progressText(derived.children)}`;
     default:
       return derived.situation;
   }
+}
+
+/**
+ * The situation in the forms an overview may print it, the full one first:
+ * a blocked task's says less in each next one (`blockedForms`), any other
+ * has one form.
+ */
+export function situationForms(
+  d: DerivedTask,
+  name: Namer = FULL_IDS,
+): string[] {
+  return d.derived.situation === "blocked"
+    ? blockedForms(d, name)
+    : [situationText(d, name)];
 }
 
 /** The effective priority when not normal; `high (inherited)` from above. */
@@ -756,35 +784,49 @@ export function labels(
   now: Date = new Date(),
   name: Namer = FULL_IDS,
 ): string[] {
+  return labelForms(d, now, name).map((forms) => forms[0]!);
+}
+
+/**
+ * The secondary labels of `labels`, each in the forms an overview may print
+ * it, the full one first: `blocked by` says less in each next one
+ * (`blockedForms`), every other label has one form.
+ */
+export function labelForms(
+  d: DerivedTask,
+  now: Date = new Date(),
+  name: Namer = FULL_IDS,
+): string[][] {
   const { derived } = d;
   const task = d.snapshot.task;
   if (isResolved(task.frontmatter.status)) {
-    return derived.active ? ["active"] : [];
+    return derived.active ? [["active"]] : [];
   }
 
-  const out: string[] = [];
+  const out: string[][] = [];
+  const push = (label: string) => out.push([label]);
   if (task.workspace.state && !IMPLIES_STARTED.has(derived.situation)) {
-    out.push("started");
+    push("started");
   }
   if (derived.blocked_by.length > 0 && derived.situation !== "blocked") {
-    out.push(blockedText(d, name));
+    out.push(blockedForms(d, name));
   }
-  if (derived.active) out.push("active");
-  if (d.below.waiting > 0) out.push(`${d.below.waiting} waiting`);
-  if (d.below.blocked > 0) out.push(`${d.below.blocked} blocked`);
+  if (derived.active) push("active");
+  if (d.below.waiting > 0) push(`${d.below.waiting} waiting`);
+  if (d.below.blocked > 0) push(`${d.below.blocked} blocked`);
   // After the two counts that were there before it.
-  if (d.below.pending > 0) out.push(`${d.below.pending} pending`);
+  if (d.below.pending > 0) push(`${d.below.pending} pending`);
   const liveness = livenessLabel(d, now);
-  if (liveness !== null) out.push(liveness);
+  if (liveness !== null) push(liveness);
   const wait = task.frontmatter.waits;
-  if (wait && derived.situation !== "pending") out.push(pendingText(wait));
+  if (wait && derived.situation !== "pending") push(pendingText(wait));
   const assignee = assigneeLabel(d);
-  if (assignee !== null) out.push(assignee);
+  if (assignee !== null) push(assignee);
   if (derived.held_by !== null && derived.situation !== "held") {
-    out.push(`held by ${name(derived.held_by)}`);
+    push(`held by ${name(derived.held_by)}`);
   }
   if (derived.closable && derived.situation !== "closable") {
-    out.push("closable");
+    push("closable");
   }
   return out;
 }

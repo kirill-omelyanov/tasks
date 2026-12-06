@@ -7,10 +7,12 @@ import type { DerivedTask, Namer } from "./core/derive.js";
 import { pickFields } from "./core/fields.js";
 import {
   FULL_IDS,
+  labelForms,
   pendingText,
   labels,
   priorityLabel,
   referenceText,
+  situationForms,
   situationText,
   troubleLabel,
 } from "./core/derive.js";
@@ -212,8 +214,15 @@ const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 /** How a grid is fitted into a width: which columns give way, down to what. */
 interface Fit {
   width: number;
-  /** In the order they shrink; a column is never cut below its floor. */
-  shrink: ReadonlyArray<{ column: number; floor: number }>;
+  /**
+   * The steps in which columns give way, in order, each taking what is still
+   * over the width from its columns and never cutting one below its floor;
+   * within a step the widest column gives way first, and of two as wide the
+   * one listed later. A column may come in two steps: down to what its cells
+   * say in their shortest forms, later down to a floor below which they are
+   * cut.
+   */
+  shrink: ReadonlyArray<ReadonlyArray<{ column: number; floor: number }>>;
   /**
    * The last column is left out, its cell and the gap before it, when the
    * rows still do not fit with every column at its floor: a line is then
@@ -221,6 +230,69 @@ interface Fit {
    * alone are wider.
    */
   dropLast?: boolean;
+  /**
+   * A line still wider than `width` with every column at its floor is cut
+   * at the edge of the window, so that no line wraps: what is at its end
+   * goes first. Free lines are cut there too.
+   */
+  edge?: boolean;
+}
+
+/**
+ * A cell that can say less before it is cut: its forms, the full one
+ * first, as a list of tasks names fewer of them and counts the rest.
+ */
+interface Forms {
+  forms: readonly string[];
+}
+
+/** A cell of a grid: its text, or the forms it may take. */
+type Cell = string | Forms;
+
+function formsOf(cell: Cell): readonly string[] {
+  return typeof cell === "string" ? [cell] : cell.forms;
+}
+
+/** The width of a cell printed whole. */
+function fullWidth(cell: Cell): number {
+  return visibleWidth(formsOf(cell)[0] ?? "");
+}
+
+/** The least width a cell takes before any of it is cut. */
+function leastWidth(cell: Cell): number {
+  return Math.min(...formsOf(cell).map(visibleWidth));
+}
+
+/**
+ * A cell in `width` columns: its first form that fits, and when none does,
+ * its shortest form cut with an ellipsis.
+ */
+function fitCell(cell: Cell, width: number): string {
+  const forms = formsOf(cell);
+  const fitting = forms.find((form) => visibleWidth(form) <= width);
+  if (fitting !== undefined) return fitting;
+  const shortest = forms.reduce((a, b) =>
+    visibleWidth(b) < visibleWidth(a) ? b : a,
+  );
+  return cutVisible(shortest, width);
+}
+
+/** The widest cell of each column, free lines left out. */
+function naturalWidths(rows: ReadonlyArray<readonly Cell[] | string>) {
+  const widths: number[] = [];
+  for (const row of rows) {
+    if (typeof row === "string") continue;
+    row.forEach((cell, index) => {
+      widths[index] = Math.max(widths[index] ?? 0, fullWidth(cell));
+    });
+  }
+  return widths;
+}
+
+/** The width of a line of columns this wide, two spaces apart. */
+function lineWidth(widths: readonly number[]): number {
+  const gaps = 2 * Math.max(0, widths.length - 1);
+  return widths.reduce((sum, width) => sum + width, 0) + gaps;
 }
 
 /**
@@ -228,16 +300,64 @@ interface Fit {
  * floors; what the rows are still over the width.
  */
 function fitWidths(widths: number[], fit: Fit): number {
-  const gaps = 2 * Math.max(0, widths.length - 1);
-  let excess = widths.reduce((sum, width) => sum + width, 0) + gaps - fit.width;
-  for (const { column, floor } of fit.shrink) {
-    if (excess <= 0) return excess;
-    const current = widths[column] ?? 0;
-    const take = Math.min(excess, Math.max(0, current - floor));
-    widths[column] = current - take;
-    excess -= take;
+  let excess = lineWidth(widths) - fit.width;
+  for (const step of fit.shrink) {
+    while (excess > 0) {
+      // A column at a time, the widest one above its floor.
+      let giving: number | undefined;
+      for (const { column, floor } of step) {
+        const width = widths[column] ?? 0;
+        if (
+          width > floor &&
+          (giving === undefined || width >= widths[giving]!)
+        ) {
+          giving = column;
+        }
+      }
+      if (giving === undefined) break;
+      widths[giving] = widths[giving]! - 1;
+      excess -= 1;
+    }
   }
   return excess;
+}
+
+/**
+ * Give back the width a column does not use. A cell that says less to fit
+ * (`blocked by A and 2 more`) can come out narrower than its column; each
+ * column is narrowed to its widest printed cell, and what that frees goes
+ * back to the columns that gave way, the last to give way first.
+ */
+function settle(
+  rows: ReadonlyArray<readonly Cell[] | string>,
+  widths: number[],
+  natural: readonly number[],
+  fit: Fit,
+): void {
+  const used = (column: number) =>
+    Math.max(
+      0,
+      ...rows.flatMap((row) => {
+        const cell = typeof row === "string" ? undefined : row[column];
+        return cell === undefined
+          ? []
+          : [visibleWidth(fitCell(cell, widths[column]!))];
+      }),
+    );
+  widths.forEach((_, column) => {
+    widths[column] = used(column);
+  });
+  let slack = fit.width - lineWidth(widths);
+  for (const { column } of [...fit.shrink].reverse().flat()) {
+    if (slack <= 0) return;
+    const before = widths[column] ?? 0;
+    const room = (natural[column] ?? 0) - before;
+    if (room <= 0) continue;
+    widths[column] = before + Math.min(slack, room);
+    const taken = used(column);
+    slack -= taken - before;
+    widths[column] = taken;
+  }
 }
 
 /** Splits text into visible runs and the colour codes between them. */
@@ -283,40 +403,50 @@ function cutVisible(text: string, width: number): string {
  * cells cut with an ellipsis; without one nothing is cut.
  */
 function aligned(
-  input: ReadonlyArray<readonly string[] | string>,
+  input: ReadonlyArray<readonly Cell[] | string>,
   fit?: Fit,
 ): string {
   // A tab in a cell would reach the next tab stop of the terminal, past any
   // width this arithmetic knows; it shows as one space.
+  const untab = (text: string) => text.replace(/\t/g, " ");
   const rows = input.map((row) =>
-    typeof row === "string" ? row : row.map((cell) => cell.replace(/\t/g, " ")),
+    typeof row === "string"
+      ? row
+      : row.map(
+          (cell): Cell =>
+            typeof cell === "string"
+              ? untab(cell)
+              : { forms: cell.forms.map(untab) },
+        ),
   );
-  const widths: number[] = [];
-  for (const row of rows) {
-    if (typeof row === "string") continue;
-    row.forEach((cell, index) => {
-      widths[index] = Math.max(widths[index] ?? 0, visibleWidth(cell));
-    });
+  const natural = naturalWidths(rows);
+  const widths = [...natural];
+  let excess = 0;
+  if (fit !== undefined) {
+    excess = fitWidths(widths, fit);
+    settle(rows, widths, natural, fit);
   }
-  const excess = fit === undefined ? 0 : fitWidths(widths, fit);
   // Not even its floor fits: the last column is left out of every row.
   const kept =
     fit?.dropLast === true && excess > 0 ? widths.length - 1 : widths.length;
-  return rows
-    .map((row) => {
-      if (typeof row === "string") return row.trimEnd();
-      return row
-        .slice(0, kept)
-        .map((cell, index, cells) => {
-          const shown = cutVisible(cell, widths[index]!);
-          return index === cells.length - 1
-            ? shown
-            : shown + " ".repeat(widths[index]! - visibleWidth(shown) + 2);
-        })
-        .join("")
-        .trimEnd();
-    })
-    .join("\n");
+  const lines = rows.map((row) => {
+    if (typeof row === "string") return row.trimEnd();
+    return row
+      .slice(0, kept)
+      .map((cell, index, cells) => {
+        const shown = fitCell(cell, widths[index]!);
+        return index === cells.length - 1
+          ? shown
+          : shown + " ".repeat(widths[index]! - visibleWidth(shown) + 2);
+      })
+      .join("")
+      .trimEnd();
+  });
+  return (
+    fit?.edge === true
+      ? lines.map((line) => cutVisible(line, fit.width))
+      : lines
+  ).join("\n");
 }
 
 function indentLines(text: string, indent: string): string[] {
@@ -375,23 +505,41 @@ function situationCell(
   actor: string | null | undefined,
   name: Namer = FULL_IDS,
 ): string {
-  const text = situationText(d, name);
+  return paintSituation(d, actor)(situationText(d, name));
+}
+
+/** The colour of a row's situation, as `situationCell` gives it. */
+function paintSituation(
+  d: DerivedTask,
+  actor: string | null | undefined,
+): (text: string) => string {
   switch (toneOf(d, actor)) {
     case "mine":
-      return out.bold(text);
+      return out.bold;
     case "act":
-      return out.cyan(text);
+      return out.cyan;
     case "busy":
-      return out.yellow(text);
+      return out.yellow;
     case "stuck":
-      return out.redBright(text);
+      return out.redBright;
     case "over":
-      return out.green(text);
+      return out.green;
     case "faint":
-      return out.dim(text);
+      return out.dim;
     default:
-      return text;
+      return (text) => text;
   }
+}
+
+/** The situation of an overview's row, in every form it may take. */
+function situationFormsCell(
+  d: DerivedTask,
+  actor: string | null | undefined,
+  name: Namer,
+): Cell {
+  const paint = paintSituation(d, actor);
+  const forms = situationForms(d, name).map((form) => paint(form));
+  return forms.length === 1 ? forms[0]! : { forms };
 }
 
 /** The labels of a row, the one that reports trouble marked as a warning is. */
@@ -404,6 +552,24 @@ function labelCells(
   return labels(d, now, name).map((label) =>
     label === trouble ? `${out.yellow("!")} ${label}` : label,
   );
+}
+
+/**
+ * The labels of an overview's row, in every form they may take: the full
+ * ones, then with `blocked by` saying less in turn.
+ */
+function labelsCell(d: DerivedTask, now: Date, name: Namer): Cell {
+  const trouble = troubleLabel(d, now);
+  const mark = (label: string) =>
+    label === trouble ? `${out.yellow("!")} ${label}` : label;
+  const each = labelForms(d, now, name);
+  const depth = Math.max(1, ...each.map((forms) => forms.length));
+  const forms = Array.from({ length: depth }, (_, form) =>
+    each
+      .map((label) => mark(label[Math.min(form, label.length - 1)]!))
+      .join(" · "),
+  );
+  return depth === 1 ? forms[0]! : { forms };
 }
 
 /** The situation followed by its secondary labels, as one line reads. */
@@ -475,29 +641,59 @@ export interface OverviewOptions {
 }
 
 /**
- * The columns an overview lets give way, in order, and their floors. The
- * title is free text and goes first; the situation and the labels are words
- * that lose their meaning when cut, so only an extreme one (a `blocked by`
- * naming several long ids) is touched, and never the ids, ages or priority.
+ * The most an overview compresses a row. The situation is words that lose
+ * their meaning when cut, so only a long free text there (the event of a
+ * wait) is, and not below 40; a title still says what the task is at 24;
+ * the labels keep a `blocked by 2 tasks` at 20. A narrower window cuts the
+ * row at its edge.
  */
-const GIVES_WAY: ReadonlyArray<readonly [string, number]> = [
-  ["TITLE", 12],
-  ["SITUATION", 40],
-  ["LABELS", 40],
-];
+const SITUATION_FLOOR = 40;
+const TITLE_FLOOR = 24;
+const LABELS_FLOOR = 20;
 
-/** The fit for an overview with these headings, or none outside a terminal. */
+/**
+ * How an overview fits a terminal, or nothing outside one. What says least
+ * gives way first. The tasks a situation or a label lists are named fewer
+ * and counted (`blocked by A and 2 more`, then `blocked by 3 tasks`; `show`
+ * names them all). Then the situation, the title and the labels give way
+ * together, the widest first, down to their floors, so that no one long
+ * cell costs every row its title. Ids, ages and priorities never give way.
+ * A row still wider than the window is cut at its edge, so no line of an
+ * overview wraps.
+ */
 function fitFor(
   head: readonly string[],
+  body: ReadonlyArray<readonly Cell[] | string>,
   options: OverviewOptions,
 ): Fit | undefined {
   if (options.width === undefined || options.width === null) return undefined;
+  /** The step of `name` down to `floor`, none where the column is absent. */
+  const step = (name: string, floor: (column: number) => number) => {
+    const column = head.indexOf(name);
+    return column === -1 ? [] : [{ column, floor: floor(column) }];
+  };
+  /** The width of a column with every cell in its shortest form. */
+  const least = (column: number) =>
+    Math.max(
+      visibleWidth(head[column] ?? ""),
+      ...body.flatMap((row) => {
+        const cell = typeof row === "string" ? undefined : row[column];
+        return cell === undefined ? [] : [leastWidth(cell)];
+      }),
+    );
   return {
     width: options.width,
-    shrink: GIVES_WAY.flatMap(([name, floor]) => {
-      const column = head.indexOf(name);
-      return column === -1 ? [] : [{ column, floor }];
-    }),
+    shrink: [
+      [...step("SITUATION", least), ...step("LABELS", least)],
+      // Of two as wide the labels give way first and the title last, and a
+      // width that shorter forms free goes back to the title first.
+      [
+        ...step("TITLE", () => TITLE_FLOOR),
+        ...step("SITUATION", () => SITUATION_FLOOR),
+        ...step("LABELS", () => LABELS_FLOOR),
+      ],
+    ],
+    edge: true,
   };
 }
 
@@ -535,7 +731,7 @@ function priorityCell(d: DerivedTask): string {
 interface Columns {
   head: string[];
   /** The cells after the task's name: from SITUATION to TITLE. */
-  cells(d: DerivedTask): string[];
+  cells(d: DerivedTask): Cell[];
 }
 
 /**
@@ -564,10 +760,10 @@ function overviewColumns(
       "TITLE",
     ],
     cells: (d) => [
-      situationCell(d, options.actor, name),
+      situationFormsCell(d, options.actor, name),
       ...timeCells(d, options),
       ...(priority ? [priorityCell(d)] : []),
-      ...(labelled ? [labelCells(d, now, name).join(" · ")] : []),
+      ...(labelled ? [labelsCell(d, now, name)] : []),
       d.snapshot.task.title,
     ],
   };
@@ -582,7 +778,7 @@ function overviewTable(
   rows: readonly DerivedTask[],
   options: OverviewOptions,
   form: IdForm,
-): { head: string[]; body: string[][] } {
+): { head: string[]; body: Cell[][] } {
   const short = form === "short" ? options.shortNames?.() : undefined;
   const columns = overviewColumns(
     rows,
@@ -605,32 +801,29 @@ export function renderOverview(
 ): string {
   if (rows.length === 0) return ui.dim(options.empty ?? "No tasks.");
   const { head, body } = overviewTable(rows, options, options.ids ?? "full");
-  return aligned([headingRow(head), ...body], fitFor(head, options));
+  return aligned([headingRow(head), ...body], fitFor(head, body, options));
 }
 
 /**
- * The least width a table takes in a terminal: every column at its widest,
- * the ones that give way at their floors.
+ * The least width a table takes in a terminal before its rows are cut at
+ * the edge: every column at its widest, the ones that give way at their
+ * floors.
  */
 function fittedWidth(
   head: readonly string[],
-  body: ReadonlyArray<readonly string[]>,
+  body: ReadonlyArray<readonly Cell[]>,
+  options: OverviewOptions,
 ): number {
-  let total = 2 * Math.max(0, head.length - 1);
-  head.forEach((name, column) => {
-    const widest = Math.max(
-      visibleWidth(name),
-      ...body.map((row) => visibleWidth(row[column] ?? "")),
-    );
-    const floor = GIVES_WAY.find(([giving]) => giving === name)?.[1];
-    total += floor === undefined ? widest : Math.min(widest, floor);
-  });
-  return total;
+  const rows = [headingRow(head), ...body];
+  const fit = fitFor(head, body, options);
+  const widths = naturalWidths(rows);
+  if (fit !== undefined) fitWidths(widths, { ...fit, width: 0 });
+  return lineWidth(widths);
 }
 
 /**
  * What to say under an overview of full ids that the terminal cannot hold
- * even with its title cut to the least: the option that names each task by
+ * without cutting its rows at the edge: the option that names each task by
  * its shortest name, when that would make the table narrower. The table
  * itself never changes with the width of the terminal; `null` when there is
  * nothing to say, and always outside a terminal.
@@ -643,10 +836,10 @@ export function idsHint(
   if (width === undefined || width === null || rows.length === 0) return null;
   if (options.shortNames === undefined) return null;
   const full = overviewTable(rows, options, "full");
-  const needed = fittedWidth(full.head, full.body);
+  const needed = fittedWidth(full.head, full.body, options);
   if (needed <= width) return null;
   const short = overviewTable(rows, options, "short");
-  if (fittedWidth(short.head, short.body) >= needed) return null;
+  if (fittedWidth(short.head, short.body, options) >= needed) return null;
   return ui.dim(
     "wider than this terminal; --ids short prints the shortest name of each task",
   );
@@ -859,7 +1052,7 @@ export function renderTree(
   const roots = nestRows(rows, options);
   const columns = overviewColumns(rows, options, "TASK");
   const name = namerFrom(options.shortNames?.());
-  const lines: Array<string[] | string> = [headingRow(columns.head)];
+  const lines: Array<Cell[] | string> = [headingRow(columns.head)];
   const walk = (list: TreeLine[], depth: number) => {
     const indent = "  ".repeat(depth);
     for (const line of list) {
@@ -875,7 +1068,7 @@ export function renderTree(
     }
   };
   walk(foldSiblings(roots.map(foldingOf)), 0);
-  return aligned(lines, fitFor(columns.head, options));
+  return aligned(lines, fitFor(columns.head, lines.slice(1), options));
 }
 
 /**
@@ -1748,7 +1941,7 @@ export function renderLogOneline(
       ? undefined
       : {
           width: options.width,
-          shrink: [{ column: text, floor: 1 }],
+          shrink: [[{ column: text, floor: 1 }]],
           dropLast: true,
         },
   );

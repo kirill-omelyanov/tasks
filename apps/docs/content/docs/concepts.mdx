@@ -159,7 +159,10 @@ as a secondary label: `started`, `blocked by A (cancelled)`, `active` for a pare
 task in progress beneath it, `2 waiting`, `1 blocked` and `3 pending` for what a parent's
 descendants wait on (a person, a dependency, an outside event), the claim's liveness (`live`, `orphaned 3d`), the wait where another situation
 comes first (`pending landing`), the assignee. In a terminal an
-overview fits the window, cutting the title first with an ellipsis; piped output is never cut.
+overview fits the window without wrapping a line: a list of tasks names fewer and counts the
+rest first (`blocked by A and 2 more`), then the widest of the situation, the title and the
+labels is cut with an
+ellipsis; piped output is never cut.
 They never show the stored status; `show`,
 `resume`, the JSON `status` field and the file do. So an epic whose child is being
 worked reads `open 2/5 · active`, not `TODO`, and a task paused for review reads

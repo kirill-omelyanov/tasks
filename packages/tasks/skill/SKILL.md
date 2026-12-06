@@ -410,8 +410,12 @@ Use `--json` whenever you parse; the human output is not stable.
 - **One task per command.** `tasks done a b -m …` closes `a` alone and exits
   `0`; the document then carries `"ignored": ["b"]`. Run a command once for
   each task, and treat an `ignored` key as work not done.
-- In a terminal an overview fits its width and cuts long titles with `…`;
-  piped output and `--json` are never cut. Read `--json` when the text matters.
+- In a terminal an overview fits its width: a list of tasks names fewer
+  (`blocked by A and 2 more`, then `blocked by 3 tasks`), long situations,
+  titles and labels end in `…`, and a row too wide for the window is cut at
+  its edge;
+  piped output and `--json` are never cut. Read `--json` when the text
+  matters.
 - In the text for people a `!` stands before a label that reports a claim in
   trouble (`! orphaned 3d`): a mark for a person's eye, never part of the
   label. In the JSON the claim's state is `liveness`.

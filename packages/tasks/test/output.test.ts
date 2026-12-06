@@ -222,7 +222,7 @@ describe("renderOverview", () => {
     expect(both[0]).toMatch(/SITUATION\s+CREATED\s+UPDATED\s+PRIORITY/);
   });
 
-  it("fits a terminal's width by cutting the title, then the situation, then the labels, and cuts nothing otherwise", async () => {
+  it("fits a terminal's width: a list of tasks names fewer first, then the title gives way, and nothing is cut otherwise", async () => {
     const { local, foreign } = await fixture();
     const rows = [...local.values(), ...foreign.values()];
     const now = new Date("2027-01-01T00:00:00Z");
@@ -234,8 +234,10 @@ describe("renderOverview", () => {
       .map((d) => d.snapshot.task.title)
       .sort((a, b) => b.length - a.length)[0]!;
     expect(full.join("\n")).toContain(longest);
+    expect(full.join("\n")).toContain("blocked by auth-rework");
 
-    // Eight columns narrower: the title alone gives way, above its floor.
+    // Eight columns narrower: the blocking task is counted instead of named,
+    // which frees four, and the title gives the other four.
     const width = widest - 8;
     const fitted = plain(
       renderOverview(rows, { now, project: true, width }),
@@ -243,8 +245,9 @@ describe("renderOverview", () => {
     expect(fitted).toHaveLength(full.length);
     for (const line of fitted) expect(line.length).toBeLessThanOrEqual(width);
     expect(fitted.join("\n")).toContain("backend:api/tokens/tests");
+    expect(fitted.join("\n")).toContain("blocked by 1 task");
     expect(fitted.join("\n")).not.toContain(longest);
-    expect(fitted.join("\n")).toContain(`${longest.slice(0, -9)}…`);
+    expect(fitted.join("\n")).toContain(`${longest.slice(0, -5)}…`);
 
     // Colour codes survive the cut: only the closers follow the ellipsis.
     const coloured = renderOverview(rows, { now, project: true, width });

@@ -3036,8 +3036,10 @@ describe("--ids", () => {
       // gives way.
       expect(firstColumn(narrow), what).toEqual(firstColumn(piped));
       expect(firstColumn(narrow)[0], what).toBe("ID");
-      // Too wide for 80 columns even so; the last line names what helps.
-      expect(widest(narrow), what).toBeGreaterThan(80);
+      // Too wide for 80 columns even so: the rows are cut at the edge of
+      // the window, and the last line names what helps.
+      expect(widest(narrow), what).toBeLessThanOrEqual(80);
+      expect(narrow, what).toMatch(/…$/m);
       expect(narrow.trimEnd().split("\n").at(-1), what).toBe(HINT);
       expect(HINT.length).toBeLessThanOrEqual(80);
 
@@ -3089,7 +3091,9 @@ describe("--ids", () => {
       "a-task-at-the-top-whose-own-name-is-as-long-as-a-line-of-a-terminal";
     sandbox = await treeSandbox({ tasks: { [name]: {}, [`${name}-b`]: {} } });
     const narrow = await asTerminal({ stdout: 80 }, () => sandbox.run("list"));
-    expect(widest(narrow.stdout)).toBeGreaterThan(80);
+    // Cut at the edge of the window, as no short name would spare it.
+    expect(widest(narrow.stdout)).toBeLessThanOrEqual(80);
+    expect(plain(narrow.stdout)).toMatch(/…$/m);
     expect(plain(narrow.stdout)).not.toContain("--ids");
   });
 
@@ -3276,6 +3280,142 @@ describe("the tasks a line mentions", () => {
     expect(index).toContain(
       "quickstart · blocked by runtime/standalone/runtime-model-api",
     );
+  });
+});
+
+describe("an overview in a terminal", () => {
+  /** A task blocked by three, beside long titles: what gives way, in order. */
+  const BLOCKED: TreeSpec = {
+    tasks: {
+      "runtime/standalone/model-api": {
+        title: "Serve the Model API from the runtime",
+        depends_on: [
+          "runtime/standalone/stable-keys",
+          "runtime/standalone/model-writer",
+          "runtime/standalone/test-engine",
+        ],
+      },
+      "runtime/standalone/stable-keys": { title: "Give targets stable keys" },
+      "runtime/standalone/model-writer": { title: "Write the model" },
+      "runtime/standalone/test-engine": { title: "Extract the test engine" },
+    },
+  };
+
+  /** The row of `id` in `command`'s output at `width` columns, and its widest line. */
+  async function rowAt(
+    width: number,
+    id: string,
+    ...argv: string[]
+  ): Promise<{ row: string; widest: number }> {
+    const result = await asTerminal({ stdout: width }, () =>
+      sandbox.run(...argv),
+    );
+    const lines = plain(result.stdout).split("\n");
+    const row = lines.find((line) => line.trim().startsWith(`${id} `));
+    expect(row, `${id} at ${width}`).toBeDefined();
+    return {
+      row: row!,
+      widest: Math.max(...lines.map((line) => [...line].length)),
+    };
+  }
+
+  it("names fewer of the tasks a list holds before the title gives way, then counts them", async () => {
+    sandbox = await treeSandbox(BLOCKED);
+    const id = "runtime/standalone/model-api";
+    const title = "Serve the Model API from the runtime";
+    const piped = plain((await sandbox.run("list")).stdout);
+    expect(piped).toContain(
+      "blocked by stable-keys, model-writer, test-engine",
+    );
+    const natural = Math.max(
+      ...piped.split("\n").map((line) => [...line].length),
+    );
+    // The full list is 49 columns, two names and the count 47, one 33, the
+    // count alone 18.
+    for (const [narrower, list] of [
+      [0, "blocked by stable-keys, model-writer, test-engine"],
+      [2, "blocked by stable-keys, model-writer and 1 more"],
+      [16, "blocked by stable-keys and 2 more"],
+      [31, "blocked by 3 tasks"],
+    ] as const) {
+      const { row, widest } = await rowAt(natural - narrower, id, "list");
+      expect(widest, String(narrower)).toBeLessThanOrEqual(natural - narrower);
+      expect(row, String(narrower)).toContain(list);
+      // The title keeps every word while the list can still give.
+      expect(row, String(narrower)).toContain(title);
+    }
+    // Then the title gives way.
+    const { row } = await rowAt(natural - 40, id, "list");
+    expect(row).toContain("blocked by 3 tasks");
+    expect(row).toMatch(/ {2}Serve the Model API \S.*…$/);
+    expect(row).not.toContain(title);
+  });
+
+  it("cuts one long situation before it costs every row its title", async () => {
+    const event = "threat-model-sign-off-by-the-security-and-platform-teams";
+    const situation = `pending ${event} (bob)`;
+    const title = "Treat an explicit null projection like an omitted one";
+    sandbox = await treeSandbox({
+      events: { [event]: "the two teams sign the threat model off" },
+      tasks: {
+        "starter/permission-point": {
+          title: "Accept the annotation value",
+          waits: { for: event, by: "bob" },
+        },
+        "kernel/null-projection": { title },
+        "kernel/workspace-filter": {
+          title: "Filter kernel queries by workspace explicitly",
+        },
+      },
+    });
+    const piped = plain((await sandbox.run("list")).stdout);
+    expect(piped).toContain(situation);
+    const natural = Math.max(
+      ...piped.split("\n").map((line) => [...line].length),
+    );
+
+    // The situation is the widest: it alone gives way, and every title
+    // stays whole.
+    const wait = await rowAt(natural - 16, "starter/permission-point", "list");
+    expect(wait.widest).toBeLessThanOrEqual(natural - 16);
+    expect(wait.row).toContain(situation.slice(0, 50));
+    expect(wait.row).not.toContain(situation);
+    const whole = await rowAt(natural - 16, "kernel/null-projection", "list");
+    expect(whole.row).toContain(title);
+
+    // Narrower, the two give way in turn, neither to its floor yet.
+    const tight = await rowAt(natural - 40, "starter/permission-point", "list");
+    expect(tight.widest).toBeLessThanOrEqual(natural - 40);
+    expect(tight.row).toContain(situation.slice(0, 39));
+    const cut = await rowAt(natural - 40, "kernel/null-projection", "list");
+    expect(cut.row).toContain(title.slice(0, 30));
+    expect(cut.row).not.toContain(title);
+  });
+
+  it("cuts a row at the edge of the window when nothing else gives way, so no line wraps", async () => {
+    sandbox = await treeSandbox(BLOCKED);
+    for (const argv of [["list"], ["tree"], ["ready"]]) {
+      for (const width of [80, 60, 40]) {
+        const result = await asTerminal({ stdout: width }, () =>
+          sandbox.run(...argv),
+        );
+        // The table: what follows its blank line is the footer.
+        const lines = plain(result.stdout).split("\n");
+        const table = lines.slice(0, lines.indexOf(""));
+        const what = `${argv[0]} at ${width}`;
+        expect(table.length, what).toBeGreaterThan(1);
+        for (const line of table) {
+          expect([...line].length, what).toBeLessThanOrEqual(width);
+        }
+      }
+    }
+    // The id comes first and stays whole while it fits.
+    const { row } = await rowAt(40, "runtime/standalone/model-api", "list");
+    expect(row).toMatch(/^runtime\/standalone\/model-api +\S*…$/);
+    // Piped, nothing is cut.
+    const piped = plain((await sandbox.run("list")).stdout);
+    expect(piped).toContain("Serve the Model API from the runtime");
+    expect(piped).not.toContain("…");
   });
 });
 

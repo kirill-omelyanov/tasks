@@ -1,5 +1,13 @@
 # @speekl/tasks
 
+## 1.1.1
+
+### Patch Changes
+
+- f696a21: `list`, `tree`, `ready` and `mine` show a priority that an ancestor gives as the level itself, `urgent`, where they wrote `urgent (inherited)`, which made the PRIORITY column ten columns wider for one such row: the level is the one the task is worked at, and where it comes from is a detail of the task. `show` and `resume` (`normal (effective urgent)`), `index.md` (`urgent (inherited)`) and the JSON are unchanged.
+- b265ef5: In a terminal, `list`, `tree`, `ready` and `mine` no longer cut every title to a dozen characters because one row has a long `blocked by` list, and no longer wrap their rows in a window too narrow for the table. What says least gives way first: a list of tasks names fewer of them and counts the rest (`blocked by stable-keys and 2 more`), down to the count alone (`blocked by 3 tasks`), while `show` names them all, and a task that waiting cannot help is never left out: it is named first (`blocked by old-exporter (cancelled) and 2 more`) or counted by its reason (`blocked by 3 tasks, 1 cancelled`), and no column is cut through it; then the situation, the title and the labels give way together, the widest first, down to 40, 24 and 20 columns, so that no one long cell costs every row its title. Ids, ages and priorities never give way, and a row still wider than the window is cut at its edge instead of wrapping. Piped output and `--json` are never cut, as before.
+- 88c99af: Overviews and cards name the other tasks they mention by the shortest name the command line takes for them, where they used to print each id in full: `held by standalone` and `blocked by stable-keys, standalone/model-writer` in `list`, `ready`, `mine` and `tree`, a join under its task in `tree` (`↳ after test-engine (not-done)`), and the situation, `depends on`, `finishes after`, `referenced by` and the Blocked by section of `show` and `resume`. The name is the task's last name, or as many last names as tell it from another live task that ends alike, with the alias of a listed project (`api:retry-log`), so each name can be typed back as a `<task>` argument. The card's own task, the rows' own names (as `--ids` says), the JSON and `index.md` keep the ids whole.
+
 ## 1.1.0
 
 ### Minor Changes

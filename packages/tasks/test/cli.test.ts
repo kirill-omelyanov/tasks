@@ -3465,6 +3465,34 @@ describe("an overview in a terminal", () => {
     expect(cut.row).not.toContain(title);
   });
 
+  it("measures a tab in a join's line as the cells' tabs are, so the line stays inside the window", async () => {
+    sandbox = await treeSandbox({
+      tasks: { release: { finishes_after: ["deep\tname:other"] } },
+    });
+    /** Columns a line takes, a tab reaching the next stop of eight. */
+    const columns = (line: string) =>
+      [...line].reduce(
+        (at, char) => (char === "\t" ? at + 8 - (at % 8) : at + 1),
+        0,
+      );
+    for (const width of [25, 30, 40]) {
+      const shown = await asTerminal({ stdout: width }, () =>
+        sandbox.run("tree"),
+      );
+      const lines = plain(shown.stdout).split("\n");
+      const table = lines.slice(0, lines.indexOf(""));
+      expect(
+        table.some((line) => line.includes("↳ after")),
+        String(width),
+      ).toBe(true);
+      for (const line of table) {
+        expect(columns(line), `${width}: ${line}`).toBeLessThanOrEqual(width);
+      }
+    }
+    // Piped, the line is printed as it is.
+    expect((await sandbox.run("tree")).stdout).toContain("deep\tname:other");
+  });
+
   it("cuts a row at the edge of the window when nothing else gives way, so no line wraps", async () => {
     sandbox = await treeSandbox(BLOCKED);
     for (const argv of [["list"], ["tree"], ["ready"]]) {

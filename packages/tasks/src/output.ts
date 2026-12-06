@@ -410,9 +410,12 @@ function aligned(
   // A tab in a cell would reach the next tab stop of the terminal, past any
   // width this arithmetic knows; it shows as one space.
   const untab = (text: string) => text.replace(/\t/g, " ");
+  // A free line is printed as it is, unless lines are cut at the edge of
+  // the window: then it is measured as the cells are.
+  const free = (line: string) => (fit?.edge === true ? untab(line) : line);
   const rows = input.map((row) =>
     typeof row === "string"
-      ? row
+      ? free(row)
       : row.map(
           (cell): Cell =>
             typeof cell === "string"
